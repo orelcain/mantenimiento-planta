@@ -12,6 +12,8 @@ import { equipoBase, nombreCorto, piezasDe, sufijoLinea } from './repeticion'
 export type EstadoBarrera = 'con' | 'pendiente' | 'sin'
 
 export interface RamaArbol {
+  /** ACR de donde sale la causa (un tope puede agrupar varios ACR). */
+  acrId: string
   causaId: string
   texto: string
   nivel: NivelCausa
@@ -135,7 +137,7 @@ function armarTope(clave: string, grupo: readonly Acr[], eventos: readonly Event
     .flatMap((a) =>
       a.causas.map((c) => {
         const { barrera, accion } = barreraDeCausa(a, c.id)
-        return { causaId: c.id, texto: c.texto, nivel: c.nivel, casos: 1, ultimoCaso: a.fechaTurno, accion, barrera, verificacion: a.verificacion.resultado }
+        return { acrId: a.id, causaId: c.id, texto: c.texto, nivel: c.nivel, casos: 1, ultimoCaso: a.fechaTurno, accion, barrera, verificacion: a.verificacion.resultado }
       }),
     )
     .sort((x, y) => ORDEN_NIVEL[x.nivel] - ORDEN_NIVEL[y.nivel])

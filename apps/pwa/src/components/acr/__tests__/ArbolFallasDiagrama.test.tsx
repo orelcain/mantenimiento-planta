@@ -7,6 +7,12 @@ vi.mock('@/services/acr/acrFirestore', () => ({
   listarAcrsConCache: vi.fn(),
   listarEventosRecientes: vi.fn(),
 }))
+vi.mock('@/services/acr/arbolFirestore', () => ({
+  listarArbolesConCache: vi.fn(async () => []),
+  guardarArbol: vi.fn(),
+}))
+vi.mock('@/services/firebase', () => ({ auth: { currentUser: null } }))
+vi.mock('@/store', () => ({ useAuthStore: (sel: (s: { user: null }) => unknown) => sel({ user: null }) }))
 const esPC = vi.hoisted(() => ({ valor: true }))
 vi.mock('@/hooks/useEsPC', () => ({ useEsPC: () => esPC.valor }))
 
@@ -49,14 +55,18 @@ describe('ArbolFallasVista · diagrama de PC', () => {
     expect(screen.queryByTestId('matriz-barreras')).toBeNull()
   })
 
-  it('el ejemplo se abre a pedido, trae la guía de 4 pasos y no cambia la cifra de la planta', () => {
+  it('el ejemplo se abre a pedido, trae la guía de 6 pasos y no cambia la cifra de la planta', () => {
     esPC.valor = false
     render(<ArbolFallasVista arboles={ARBOLES} />)
-    expect(screen.queryByText('Falla el rodamiento del motor de la bomba')).toBeNull()
+    expect(screen.queryByText('Falla el rodamiento del motor de la bomba de agua de lavado')).toBeNull()
     fireEvent.click(screen.getByText('Ver ejemplo'))
-    expect(screen.getByText('Falla el rodamiento del motor de la bomba')).toBeTruthy()
+    expect(screen.getByText('Falla el rodamiento del motor de la bomba de agua de lavado')).toBeTruthy()
     expect(screen.getByText('Con barrera')).toBeTruthy()
-    expect(screen.getByText('4. Cerrar la barrera')).toBeTruthy()
+    expect(screen.getByText('5. Una acción por causa')).toBeTruthy()
+    expect(screen.getByText('1 de 5 caminos cortados por una barrera')).toBeTruthy()
+    expect(screen.getByText('Y · tienen que darse juntas')).toBeTruthy()
+    expect(screen.getByText('Historial')).toBeTruthy()
+    // La cifra de la planta (etapa 1) no cambia por el ejemplo.
     expect(screen.getByText('0 de 3 ramas con barrera')).toBeTruthy()
     fireEvent.click(screen.getByText('Ocultar ejemplo'))
     expect(screen.queryByText('Con barrera')).toBeNull()

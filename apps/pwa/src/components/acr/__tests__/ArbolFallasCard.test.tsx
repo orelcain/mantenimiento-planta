@@ -7,6 +7,12 @@ vi.mock('@/services/acr/acrFirestore', () => ({
   listarAcrsConCache: vi.fn(async () => []),
   listarEventosRecientes: vi.fn(async () => []),
 }))
+vi.mock('@/services/acr/arbolFirestore', () => ({
+  listarArbolesConCache: vi.fn(async () => []),
+  guardarArbol: vi.fn(),
+}))
+vi.mock('@/services/firebase', () => ({ auth: { currentUser: null } }))
+vi.mock('@/store', () => ({ useAuthStore: (sel: (s: { user: null }) => unknown) => sel({ user: null }) }))
 
 import { listarAcrsConCache, listarEventosRecientes } from '@/services/acr/acrFirestore'
 import { ArbolFallasCard } from '../ArbolFallasCard'
