@@ -9,13 +9,21 @@ import type { Acr } from '@/services/acr/acr.types'
 import type { EventoBitacora } from '@/services/bitacora/bitacora.types'
 import { ETIQUETA_FUERZA, ETIQUETA_NIVEL, ETIQUETA_RESULTADO } from '@/services/acr/acr.types'
 import { Button, SegmentedControl } from '@/components/piel'
-import { ARBOL_EJEMPLO, PASOS_EJEMPLO } from '@/services/acr/arbolFallasEjemplo'
+import { EJEMPLO_COMPLETO } from '@/services/acr/arbolFallasEjemplo'
+import { ArbolAnidado, type VistaArbol } from './ArbolAnidado'
+import { CLASE_BARRERA, ETIQUETA_BARRERA } from './arbolEtiquetas'
+import { EditarNodoSheet } from './EditarNodoSheet'
+import { NarracionEjemplo } from './NarracionEjemplo'
+import { guardarArbol, listarArbolesConCache } from '@/services/acr/arbolFirestore'
+import { arbolDesdeFamilia, type ArbolGuardado, type Quien } from '@/services/acr/arbolEditable'
+import { BITACORA_PLANTA } from '@/config/bitacora'
+import { auth } from '@/services/firebase'
+import { useAuthStore } from '@/store'
 import {
   armarArboles,
   resumenBarreras,
   type ArbolFamilia,
   type CandidatoArbol,
-  type EstadoBarrera,
   type EventoArbol,
   type EventoTopeArbol,
   type RamaArbol,
@@ -27,19 +35,6 @@ import { cn } from '@/lib/utils'
 interface DatosArbol {
   acrs: Acr[]
   eventos: EventoArbol[]
-}
-
-const ETIQUETA_BARRERA: Record<EstadoBarrera, string> = {
-  sin: 'Sin barrera',
-  pendiente: 'Barrera pendiente',
-  con: 'Con barrera',
-}
-
-/** Colores semánticos de texto (los mismos de la Pill: crítico, advertencia, ok). */
-const CLASE_BARRERA: Record<EstadoBarrera, string> = {
-  sin: 'text-ink-crit',
-  pendiente: 'text-ink-warn',
-  con: 'text-ink-ok',
 }
 
 /** Los documentos de la Bitácora vienen sin tipar: se completan los campos que el árbol lee. */
@@ -148,7 +143,7 @@ function Candidato({ candidato }: { candidato: CandidatoArbol }) {
   )
 }
 
-export type VistaArbol = 'esquema' | 'diagrama' | 'matriz'
+export type { VistaArbol }
 
 const VISTAS: readonly { value: VistaArbol; label: string }[] = [
   { value: 'esquema', label: 'Esquema' },
@@ -204,12 +199,33 @@ function MatrizFamilia({ familia }: { familia: ArbolFamilia }) {
   )
 }
 
-function Familia({ familia, vista }: { familia: ArbolFamilia; vista: VistaArbol }) {
+/** Qué puede hacer el usuario en una familia: editar su árbol guardado, o crearlo desde la etapa 1. */
+interface AccionesFamilia {
+  onEditar?: (nodoId: string) => void
+  onCrear?: () => void
+}
+
+function Familia({
+  familia,
+  vista,
+  acrs,
+  guardado,
+  acciones,
+}: {
+  familia: ArbolFamilia
+  vista: VistaArbol
+  acrs: readonly Acr[]
+  guardado?: ArbolGuardado
+  acciones?: AccionesFamilia
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <h3 className="text-subhead font-semibold text-muted-foreground">{familia.nombre}</h3>
-      {vista === 'matriz' && <MatrizFamilia familia={familia} />}
-      {vista !== 'matriz' && familia.topes.map((tope) => {
+      {guardado && (
+        <ArbolAnidado arbol={guardado} acrs={acrs} vista={vista} editable={!!acciones?.onEditar} onEditar={acciones?.onEditar} />
+      )}
+      {!guardado && vista === 'matriz' && <MatrizFamilia familia={familia} />}
+      {!guardado && vista !== 'matriz' && familia.topes.map((tope) => {
         const partesMeta = [
           `${plural(tope.eventos, 'evento', 'eventos')}${tope.lineas.length ? ` (${tope.lineas.join(', ')})` : ''}`,
           tope.minutos > 0 ? `${tope.minutos} min` : 'sin detención',
@@ -228,6 +244,11 @@ function Familia({ familia, vista }: { familia: ArbolFamilia; vista: VistaArbol 
           </div>
         )
       })}
+      {!guardado && acciones?.onCrear && familia.topes.length > 0 && (
+        <Button variant="tinted" size="sm" className="self-start" onClick={acciones.onCrear}>
+          Crear árbol editable
+        </Button>
+      )}
       {familia.candidatos.length > 0 && (
         <div className="flex min-w-0 flex-col gap-2">
           <p className="text-footnote font-semibold text-muted-foreground">Candidatos de la Bitácora, sin análisis</p>
@@ -258,31 +279,55 @@ function Ejemplo({ vista }: { vista: VistaArbol }) {
       </div>
       {abierto && (
         <>
-          <ol className="flex min-w-0 flex-col gap-3">
-            {PASOS_EJEMPLO.map((paso, i) => (
-              <li key={paso.titulo} className="flex min-w-0 flex-col gap-1">
-                <span className="text-footnote font-semibold tabular-nums text-foreground">{`${i + 1}. ${paso.titulo}`}</span>
-                <span className="text-footnote text-muted-foreground">{paso.texto}</span>
-              </li>
-            ))}
-          </ol>
-          <p className="text-footnote tabular-nums text-muted-foreground">
-            {`En el ejemplo: ${ARBOL_EJEMPLO.ramasConBarrera} de ${ARBOL_EJEMPLO.ramas} ramas con barrera. La pauta con firma no cuenta, y el protector aún no está instalado.`}
-          </p>
-          <Familia familia={ARBOL_EJEMPLO} vista={vista} />
+          <NarracionEjemplo />
+          <ArbolAnidado arbol={EJEMPLO_COMPLETO} acrs={[]} vista={vista} />
         </>
       )}
     </div>
   )
 }
 
-/** La vista sin carga de datos: la usa la tarjeta y la vitrina `/dev/acr`. */
-export function ArbolFallasVista({ arboles, className }: { arboles: readonly ArbolFamilia[]; className?: string }) {
-  const { ramas, conBarrera } = resumenBarreras(arboles)
+/** Cómo se guarda el árbol editable: quién lo hace, en qué planta, y la escritura real. */
+export interface ContextoEdicion {
+  quien: Quien
+  plantId: string
+  onGuardar: (arbol: ArbolGuardado, esNuevo: boolean) => Promise<void>
+}
+
+/** La vista sin carga de datos: la usa la tarjeta y la vitrina `/dev/acr`. Sin `editable`, es solo lectura. */
+export function ArbolFallasVista({
+  arboles,
+  className,
+  guardados = [],
+  acrs = [],
+  editable,
+}: {
+  arboles: readonly ArbolFamilia[]
+  className?: string
+  guardados?: readonly ArbolGuardado[]
+  acrs?: readonly Acr[]
+  editable?: ContextoEdicion
+}) {
+  // El número de ramas es de las familias SIN árbol guardado: las guardadas muestran sus caminos.
+  const { ramas, conBarrera } = resumenBarreras(arboles.filter((a) => !guardados.some((g) => g.familia === a.base)))
   const esPC = useEsPC()
   const [elegida, setElegida] = useState<VistaArbol | null>(null)
+  const [edicion, setEdicion] = useState<{ arbolId: string; nodoId: string; modo: 'editar' | 'hija' } | null>(null)
+  const [errorCrear, setErrorCrear] = useState<string | null>(null)
   // Sin elección: diagrama en PC y esquema en celular.
   const vista = elegida ?? (esPC ? 'diagrama' : 'esquema')
+
+  const crear = async (familia: ArbolFamilia) => {
+    if (!editable) return
+    setErrorCrear(null)
+    try {
+      await editable.onGuardar(arbolDesdeFamilia(familia, editable.quien, editable.plantId, new Date().toISOString()), true)
+    } catch (e: unknown) {
+      setErrorCrear(e instanceof Error ? e.message : 'No se pudo crear el árbol.')
+    }
+  }
+
+  const arbolEditando = edicion ? guardados.find((g) => g.id === edicion.arbolId) : undefined
   return (
     <section className={cn('flex flex-col gap-5 rounded-card bg-card p-4', className)}>
       <h2 className="text-headline font-semibold">Árbol de fallas</h2>
@@ -297,18 +342,52 @@ export function ArbolFallasVista({ arboles, className }: { arboles: readonly Arb
         <p className="text-footnote text-muted-foreground">{PROPOSITO[vista]}</p>
       </div>
 
-      {arboles.map((familia) => (
-        <Familia key={familia.base} familia={familia} vista={vista} />
-      ))}
+      {errorCrear && (
+        <p role="alert" className="text-footnote font-semibold text-ink-crit">
+          {errorCrear}
+        </p>
+      )}
+
+      {arboles.map((familia) => {
+        const guardado = guardados.find((g) => g.familia === familia.base)
+        const acciones: AccionesFamilia | undefined = editable
+          ? guardado
+            ? { onEditar: (nodoId: string) => setEdicion({ arbolId: guardado.id, nodoId, modo: 'editar' }) }
+            : { onCrear: () => void crear(familia) }
+          : undefined
+        return (
+          <Familia key={familia.base} familia={familia} vista={vista} acrs={acrs} guardado={guardado} acciones={acciones} />
+        )
+      })}
+
+      {editable && arbolEditando && edicion && (
+        <EditarNodoSheet
+          key={`${edicion.arbolId}:${edicion.nodoId}:${edicion.modo}`}
+          arbol={arbolEditando}
+          nodoId={edicion.nodoId}
+          modoInicial={edicion.modo}
+          quien={editable.quien}
+          onGuardar={(nuevo) => editable.onGuardar(nuevo, false)}
+          onCerrar={() => setEdicion(null)}
+        />
+      )}
 
       <Ejemplo vista={vista} />
     </section>
   )
 }
 
+/** Nombre de quien guarda: el mismo origen que la hoja de ACR (perfil de la sesión, o Auth). */
+function nombreDe(user: { nombre?: string; apellido?: string } | null | undefined): string {
+  const nombre = [user?.nombre?.split(' ')[0], user?.apellido?.split(' ')[0]].filter(Boolean).join(' ')
+  return nombre || auth.currentUser?.displayName || auth.currentUser?.email || 'Sin nombre'
+}
+
 export function ArbolFallasCard({ className }: { className?: string }) {
   const [datos, setDatos] = useState<DatosArbol | null>(null)
+  const [guardados, setGuardados] = useState<ArbolGuardado[]>([])
   const [error, setError] = useState(false)
+  const user = useAuthStore((s) => s.user)
 
   useEffect(() => {
     let vivo = true
@@ -320,10 +399,27 @@ export function ArbolFallasCard({ className }: { className?: string }) {
         logger.error('No se pudo armar el árbol de fallas', e instanceof Error ? e : undefined)
         if (vivo) setError(true)
       })
+    // Los árboles editables son un extra: si no se leen, la etapa 1 sigue funcionando.
+    listarArbolesConCache()
+      .then((lista) => {
+        if (vivo) setGuardados(lista)
+      })
+      .catch((e: unknown) => {
+        logger.error('No se pudieron leer los árboles editables', e instanceof Error ? e : undefined)
+      })
     return () => {
       vivo = false
     }
   }, [])
+
+  const editable: ContextoEdicion = {
+    quien: { uid: auth.currentUser?.uid ?? '', nombre: nombreDe(user) },
+    plantId: BITACORA_PLANTA.id,
+    onGuardar: async (arbol, esNuevo) => {
+      await guardarArbol(arbol, esNuevo)
+      setGuardados(await listarArbolesConCache())
+    },
+  }
 
   const arboles = useMemo(() => (datos ? armarArboles(datos.acrs, datos.eventos) : null), [datos])
 
@@ -358,5 +454,7 @@ export function ArbolFallasCard({ className }: { className?: string }) {
     )
   }
 
-  return <ArbolFallasVista arboles={arboles} className={className} />
+  return (
+    <ArbolFallasVista arboles={arboles} className={className} guardados={guardados} acrs={datos?.acrs ?? []} editable={editable} />
+  )
 }

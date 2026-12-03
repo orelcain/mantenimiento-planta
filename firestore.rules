@@ -1112,6 +1112,28 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Árbol de fallas editable (etapa 2): un documento por familia. Cada guardado sube la versión
+    // en 1 (evita pisar cambios simultáneos) y deja su motivo en el historial. Solo el admin borra.
+    match /arbolesFalla/{arbolId} {
+      allow read: if isActiveUser();
+      allow create: if isActiveUser()
+        && request.resource.data.keys().hasOnly(['plantId', 'familia', 'nombre', 'version', 'nodos', 'historial', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.version == 1
+        && request.resource.data.historial.size() == 1
+        && request.resource.data.nodos.size() <= 200
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isActiveUser()
+        && request.resource.data.keys().hasOnly(['plantId', 'familia', 'nombre', 'version', 'nodos', 'historial', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.version == resource.data.version + 1
+        && request.resource.data.historial.size() >= 1
+        && request.resource.data.historial.size() <= 50
+        && request.resource.data.nodos.size() <= 200
+        && request.resource.data.plantId == resource.data.plantId
+        && request.resource.data.familia == resource.data.familia
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
     // ============================================
     // INVENTARIO Y REPUESTOS
     // ============================================
