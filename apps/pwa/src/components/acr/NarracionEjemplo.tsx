@@ -1,7 +1,7 @@
 /**
- * Guía del ejemplo narrada por Aiko (voz local grabada en `public/tutorial-arbol/`): introducción,
+ * Guía del ejemplo narrada (voz local grabada en `public/tutorial-arbol/`): introducción,
  * un audio por paso de `PASOS_EJEMPLO` y cierre. Resalta el paso que suena. Sin respaldo de voz del
- * navegador: no sería la voz de Aiko; si un audio falla, se detiene y lo avisa.
+ * navegador: no sería la misma voz; si un audio falla, se detiene y lo avisa.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/piel'
@@ -105,7 +105,7 @@ export function NarracionEjemplo() {
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <Button variant="tinted" className="self-start" onClick={alternar}>
-        {estado === 'sonando' ? 'Pausar a Aiko' : estado === 'pausado' ? 'Seguir escuchando' : 'Escuchar a Aiko'}
+        {estado === 'sonando' ? 'Pausar' : estado === 'pausado' ? 'Seguir escuchando' : 'Escuchar la guía'}
       </Button>
       {error && (
         <p role="alert" className="text-footnote font-semibold text-ink-crit">
