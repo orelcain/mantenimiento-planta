@@ -16,6 +16,10 @@ import { RevisionSemanalSheet } from '@/components/acr/RevisionSemanalSheet'
 import { iniciarVerificacion, type ResultadoGesto } from '@/components/acr/verificarSincronia'
 import type { Acr, AccionAcr, CausaAcr, EventoRefAcr } from '@/services/acr/acr.types'
 import { detectarRepeticion, type EventoRepeticion } from '@/services/acr/repeticion'
+import { armarArboles } from '@/services/acr/arbolFallas'
+import { ArbolFallasVista } from '@/components/acr/ArbolFallasCard'
+import { ACR_BAADER_142, EVENTOS_BAADER_142 } from './arbolFallasDemo'
+import { ArbolEditableDemo } from './ArbolEditableDemo'
 import type { PropuestaIA, ProponerAcr } from '@/services/acr/proponerAcr'
 import type { PreguntarPorQue } from '@/services/acr/preguntarPorQue'
 
@@ -331,6 +335,16 @@ export function AcrDevPage() {
           value={`${EVENTO_DEMO.minutosParada} min`}
         />
       </ListGroup>
+
+      <section className="flex flex-col gap-2" data-testid="demo-arbol-fallas">
+        <p className="text-footnote font-semibold text-muted-foreground">Árbol de fallas (etapa 1)</p>
+        <ArbolFallasVista arboles={armarArboles([ACR_BAADER_142], EVENTOS_BAADER_142)} />
+      </section>
+
+      <section className="flex flex-col gap-2" data-testid="demo-arbol-editable">
+        <p className="text-footnote font-semibold text-muted-foreground">Árbol editable (etapa 2), solo en memoria</p>
+        <ArbolEditableDemo />
+      </section>
 
       <section className="flex flex-col gap-2">
         <p className="text-footnote font-semibold text-muted-foreground">Fila del evento, con repetición</p>

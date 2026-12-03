@@ -3,6 +3,7 @@
  * acciones» va arriba en PC y abajo en celular.
  */
 import { EfectoAccionesCard } from '@/components/acr/EfectoAccionesCard'
+import { ArbolFallasCard } from '@/components/acr/ArbolFallasCard'
 import { HistorialAcr } from '@/components/acr/HistorialAcr'
 
 export function CausaRaizPage() {
@@ -12,6 +13,7 @@ export function CausaRaizPage() {
       <div className="flex flex-col gap-8">
         <EfectoAccionesCard className="order-last lg:order-first" />
         <HistorialAcr />
+        <ArbolFallasCard className="order-1 lg:order-last" />
       </div>
     </div>
   )
