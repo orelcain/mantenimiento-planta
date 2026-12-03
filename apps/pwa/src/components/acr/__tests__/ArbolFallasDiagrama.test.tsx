@@ -1,0 +1,51 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { ACR_BAADER_142, EVENTOS_BAADER_142 } from '@/pages/dev/arbolFallasDemo'
+import { armarArboles } from '@/services/acr/arbolFallas'
+
+vi.mock('@/services/acr/acrFirestore', () => ({
+  listarAcrsConCache: vi.fn(),
+  listarEventosRecientes: vi.fn(),
+}))
+const esPC = vi.hoisted(() => ({ valor: true }))
+vi.mock('@/hooks/useEsPC', () => ({ useEsPC: () => esPC.valor }))
+
+import { ArbolFallasVista } from '../ArbolFallasCard'
+
+const ARBOLES = armarArboles([ACR_BAADER_142], EVENTOS_BAADER_142)
+
+afterEach(() => cleanup())
+
+describe('ArbolFallasVista · diagrama de PC', () => {
+  it('en PC dibuja el diagrama: evento tope, compuerta O y una caja por causa', () => {
+    esPC.valor = true
+    render(<ArbolFallasVista arboles={ARBOLES} />)
+    expect(screen.getByTestId('diagrama-tope')).toBeTruthy()
+    expect(screen.getByText('Compuerta O')).toBeTruthy()
+    expect(screen.getByText(/Para explicar la falla en una reunión/)).toBeTruthy()
+    expect(screen.getAllByText('Sin barrera')).toHaveLength(2)
+    expect(screen.getByText('Barrera pendiente')).toBeTruthy()
+  })
+
+  it('en celular no hay diagrama: queda la lista', () => {
+    esPC.valor = false
+    render(<ArbolFallasVista arboles={ARBOLES} />)
+    expect(screen.queryByTestId('diagrama-tope')).toBeNull()
+    expect(screen.getByText('Compuerta O: basta una de las causas')).toBeTruthy()
+    expect(screen.getByText(/Para el día a día y el celular/)).toBeTruthy()
+  })
+
+  it('el selector cambia a la matriz: una fila por causa con fuerza, hecha y verificación', () => {
+    esPC.valor = false
+    render(<ArbolFallasVista arboles={ARBOLES} />)
+    fireEvent.click(screen.getByText('Matriz'))
+    const matriz = screen.getByTestId('matriz-barreras')
+    expect(matriz.querySelectorAll('tbody tr')).toHaveLength(3)
+    expect(screen.getByText(/Para la revisión semanal/)).toBeTruthy()
+    expect(screen.getByText('Fuerte')).toBeTruthy()
+    expect(screen.getByText('Ninguna')).toBeTruthy()
+    fireEvent.click(screen.getByText('Diagrama'))
+    expect(screen.getByTestId('diagrama-tope')).toBeTruthy()
+    expect(screen.queryByTestId('matriz-barreras')).toBeNull()
+  })
+})

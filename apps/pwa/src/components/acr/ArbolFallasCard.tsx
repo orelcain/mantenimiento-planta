@@ -7,7 +7,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { listarAcrsConCache, listarEventosRecientes } from '@/services/acr/acrFirestore'
 import type { Acr } from '@/services/acr/acr.types'
 import type { EventoBitacora } from '@/services/bitacora/bitacora.types'
-import { ETIQUETA_FUERZA, ETIQUETA_NIVEL } from '@/services/acr/acr.types'
+import { ETIQUETA_FUERZA, ETIQUETA_NIVEL, ETIQUETA_RESULTADO } from '@/services/acr/acr.types'
+import { SegmentedControl } from '@/components/piel'
 import {
   armarArboles,
   resumenBarreras,
@@ -15,8 +16,10 @@ import {
   type CandidatoArbol,
   type EstadoBarrera,
   type EventoArbol,
+  type EventoTopeArbol,
   type RamaArbol,
 } from '@/services/acr/arbolFallas'
+import { useEsPC } from '@/hooks/useEsPC'
 import { logger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
 
@@ -66,15 +69,63 @@ function textoAccion(rama: RamaArbol): string {
   return `Acción ${ETIQUETA_FUERZA[a.fuerza].toLowerCase()}, ${a.estado === 'hecha' ? 'hecha' : 'pendiente'}: ${a.texto}`
 }
 
-function Rama({ rama }: { rama: RamaArbol }) {
+function CuerpoRama({ rama }: { rama: RamaArbol }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 border-t border-border pt-3">
+    <>
       <p className="text-body font-semibold text-foreground">{rama.texto}</p>
       <p className="text-footnote tabular-nums text-muted-foreground">
         {`Causa ${ETIQUETA_NIVEL[rama.nivel].toLowerCase()} · último caso ${fecha(rama.ultimoCaso)} · ${rama.casos} análisis`}
       </p>
       <p className="text-footnote text-muted-foreground">{textoAccion(rama)}</p>
       <p className={cn('text-footnote font-semibold', CLASE_BARRERA[rama.barrera])}>{ETIQUETA_BARRERA[rama.barrera]}</p>
+    </>
+  )
+}
+
+function Rama({ rama }: { rama: RamaArbol }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1 border-t border-border pt-3">
+      <CuerpoRama rama={rama} />
+    </div>
+  )
+}
+
+/** Vista de PC: el evento tope arriba, la compuerta y una caja por causa, unidas por líneas. */
+function DiagramaTope({ tope, meta }: { tope: EventoTopeArbol; meta: string }) {
+  const n = tope.ramas.length
+  return (
+    <div className="overflow-x-auto pb-1" data-testid="diagrama-tope">
+      <div className="flex w-full flex-col items-center">
+        <div className="flex w-96 max-w-full flex-col gap-1 rounded-ctl bg-muted p-3">
+          <span className="text-footnote text-muted-foreground">Evento tope</span>
+          <p className="text-body font-semibold text-foreground">{tope.titulo}</p>
+          <p className="text-footnote tabular-nums text-muted-foreground">{meta}</p>
+        </div>
+        <span className="h-5 w-px bg-border" aria-hidden />
+        <p className="rounded-full bg-muted px-4 py-1 text-footnote text-muted-foreground">
+          <span className="font-semibold text-foreground">Compuerta O</span>: basta una de las causas
+        </p>
+        <span className="h-5 w-px bg-border" aria-hidden />
+        <div className="flex w-full items-stretch">
+          {tope.ramas.map((rama, i) => (
+            <div key={`${rama.causaId}:${i}`} className="relative flex min-w-48 flex-1 flex-col px-2 pt-5">
+              {n > 1 && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    'absolute top-0 h-px bg-border',
+                    i === 0 ? 'left-1/2 right-0' : i === n - 1 ? 'left-0 right-1/2' : 'left-0 right-0',
+                  )}
+                />
+              )}
+              <span className="absolute left-1/2 top-0 h-5 w-px bg-border" aria-hidden />
+              <div className="flex flex-1 flex-col gap-1 rounded-ctl bg-muted p-3">
+                <CuerpoRama rama={rama} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   )
 }
@@ -96,16 +147,74 @@ function Candidato({ candidato }: { candidato: CandidatoArbol }) {
   )
 }
 
-function Familia({ familia }: { familia: ArbolFamilia }) {
+export type VistaArbol = 'esquema' | 'diagrama' | 'matriz'
+
+const VISTAS: readonly { value: VistaArbol; label: string }[] = [
+  { value: 'esquema', label: 'Esquema' },
+  { value: 'diagrama', label: 'Diagrama' },
+  { value: 'matriz', label: 'Matriz' },
+]
+
+/** Para qué sirve cada vista: se muestra bajo el selector. */
+const PROPOSITO: Record<VistaArbol, string> = {
+  esquema: 'Para el día a día y el celular: cada causa con su acción y lo que le falta para tener barrera.',
+  diagrama: 'Para explicar la falla en una reunión: se ve de un vistazo cómo las causas llevan al evento tope.',
+  matriz: 'Para la revisión semanal: compara las causas y muestra qué falta cerrar en cada una.',
+}
+
+/** Vista de revisión: una fila por causa con su acción y lo que falta (fuerza, hecha, verificada). */
+function MatrizFamilia({ familia }: { familia: ArbolFamilia }) {
+  const filas = familia.topes.flatMap((tope) => tope.ramas.map((rama, i) => ({ tope, rama, clave: `${tope.clave}:${rama.causaId}:${i}` })))
+  if (filas.length === 0) return null
+  const th = 'py-2 pr-4 text-left text-footnote font-semibold text-muted-foreground'
+  const td = 'border-t border-border py-3 pr-4 align-top text-footnote text-foreground'
+  return (
+    <div className="overflow-x-auto" data-testid="matriz-barreras">
+      <table className="w-full min-w-[860px] border-collapse tabular-nums">
+        <thead>
+          <tr>
+            <th className={th}>Causa</th>
+            <th className={th}>Último caso</th>
+            <th className={th}>Acción</th>
+            <th className={th}>Fuerza</th>
+            <th className={th}>Hecha</th>
+            <th className={th}>Verificación</th>
+            <th className={th}>Estado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map(({ tope, rama, clave }) => (
+            <tr key={clave}>
+              <td className={cn(td, 'min-w-[240px]')}>
+                <span className="block text-body font-semibold">{rama.texto}</span>
+                <span className="block text-muted-foreground">{`${tope.titulo} · ${ETIQUETA_NIVEL[rama.nivel].toLowerCase()}`}</span>
+              </td>
+              <td className={cn(td, 'whitespace-nowrap')}>{fecha(rama.ultimoCaso)}</td>
+              <td className={cn(td, 'min-w-[220px]', !rama.accion && 'text-muted-foreground')}>{rama.accion?.texto ?? 'Ninguna'}</td>
+              <td className={td}>{rama.accion ? ETIQUETA_FUERZA[rama.accion.fuerza] : '—'}</td>
+              <td className={td}>{rama.accion ? (rama.accion.estado === 'hecha' ? 'Sí' : 'No') : '—'}</td>
+              <td className={td}>{rama.accion ? ETIQUETA_RESULTADO[rama.verificacion] : '—'}</td>
+              <td className={cn(td, 'whitespace-nowrap font-semibold', CLASE_BARRERA[rama.barrera])}>{ETIQUETA_BARRERA[rama.barrera]}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function Familia({ familia, vista }: { familia: ArbolFamilia; vista: VistaArbol }) {
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <h3 className="text-subhead font-semibold text-muted-foreground">{familia.nombre}</h3>
-      {familia.topes.map((tope) => {
+      {vista === 'matriz' && <MatrizFamilia familia={familia} />}
+      {vista !== 'matriz' && familia.topes.map((tope) => {
         const partesMeta = [
           `${plural(tope.eventos, 'evento', 'eventos')}${tope.lineas.length ? ` (${tope.lineas.join(', ')})` : ''}`,
           tope.minutos > 0 ? `${tope.minutos} min` : 'sin detención',
           `${tope.acrIds.length} análisis`,
         ]
+        if (vista === 'diagrama') return <DiagramaTope key={tope.clave} tope={tope} meta={partesMeta.join(' · ')} />
         return (
           <div key={tope.clave} className="flex min-w-0 flex-col gap-2">
             <span className="text-footnote text-muted-foreground">Evento tope</span>
@@ -133,6 +242,10 @@ function Familia({ familia }: { familia: ArbolFamilia }) {
 /** La vista sin carga de datos: la usa la tarjeta y la vitrina `/dev/acr`. */
 export function ArbolFallasVista({ arboles, className }: { arboles: readonly ArbolFamilia[]; className?: string }) {
   const { ramas, conBarrera } = resumenBarreras(arboles)
+  const esPC = useEsPC()
+  const [elegida, setElegida] = useState<VistaArbol | null>(null)
+  // Sin elección: diagrama en PC y esquema en celular.
+  const vista = elegida ?? (esPC ? 'diagrama' : 'esquema')
   return (
     <section className={cn('flex flex-col gap-5 rounded-card bg-card p-4', className)}>
       <h2 className="text-headline font-semibold">Árbol de fallas</h2>
@@ -142,8 +255,13 @@ export function ArbolFallasVista({ arboles, className }: { arboles: readonly Arb
         <p className="text-footnote text-muted-foreground">Barrera: acción fuerte, hecha y con verificación eficaz.</p>
       </div>
 
+      <div className="flex min-w-0 flex-col gap-2">
+        <SegmentedControl value={vista} onChange={setElegida} segments={VISTAS} ariaLabel="Vista del árbol de fallas" className="self-start" />
+        <p className="text-footnote text-muted-foreground">{PROPOSITO[vista]}</p>
+      </div>
+
       {arboles.map((familia) => (
-        <Familia key={familia.base} familia={familia} />
+        <Familia key={familia.base} familia={familia} vista={vista} />
       ))}
     </section>
   )

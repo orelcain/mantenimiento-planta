@@ -5,7 +5,7 @@
  * Jack-Knife, o un ACR suelto). Sus causas son las ramas, en compuerta O (basta una). Los eventos de
  * la Bitácora que requieren análisis y no están en ningún ACR son candidatos, sin análisis.
  */
-import type { Acr, AccionAcr, FuerzaAccion, NivelCausa } from './acr.types'
+import type { Acr, AccionAcr, FuerzaAccion, NivelCausa, ResultadoVerificacion } from './acr.types'
 import { eventoRequiereAcr } from './acrLogica'
 import { equipoBase, nombreCorto, piezasDe, sufijoLinea } from './repeticion'
 
@@ -19,6 +19,8 @@ export interface RamaArbol {
   ultimoCaso: string
   accion: AccionAcr | null
   barrera: EstadoBarrera
+  /** Resultado de la verificación del análisis de donde sale la causa. */
+  verificacion: ResultadoVerificacion
 }
 
 export interface EventoTopeArbol {
@@ -133,7 +135,7 @@ function armarTope(clave: string, grupo: readonly Acr[], eventos: readonly Event
     .flatMap((a) =>
       a.causas.map((c) => {
         const { barrera, accion } = barreraDeCausa(a, c.id)
-        return { causaId: c.id, texto: c.texto, nivel: c.nivel, casos: 1, ultimoCaso: a.fechaTurno, accion, barrera }
+        return { causaId: c.id, texto: c.texto, nivel: c.nivel, casos: 1, ultimoCaso: a.fechaTurno, accion, barrera, verificacion: a.verificacion.resultado }
       }),
     )
     .sort((x, y) => ORDEN_NIVEL[x.nivel] - ORDEN_NIVEL[y.nivel])
