@@ -9,10 +9,11 @@ import type { Acr } from '@/services/acr/acr.types'
 import type { EventoBitacora } from '@/services/bitacora/bitacora.types'
 import { ETIQUETA_FUERZA, ETIQUETA_NIVEL, ETIQUETA_RESULTADO } from '@/services/acr/acr.types'
 import { Button, SegmentedControl } from '@/components/piel'
-import { EJEMPLO_COMPLETO, PASOS_EJEMPLO } from '@/services/acr/arbolFallasEjemplo'
+import { EJEMPLO_COMPLETO } from '@/services/acr/arbolFallasEjemplo'
 import { ArbolAnidado, type VistaArbol } from './ArbolAnidado'
 import { CLASE_BARRERA, ETIQUETA_BARRERA } from './arbolEtiquetas'
 import { EditarNodoSheet } from './EditarNodoSheet'
+import { NarracionEjemplo } from './NarracionEjemplo'
 import { guardarArbol, listarArbolesConCache } from '@/services/acr/arbolFirestore'
 import { arbolDesdeFamilia, type ArbolGuardado, type Quien } from '@/services/acr/arbolEditable'
 import { BITACORA_PLANTA } from '@/config/bitacora'
@@ -278,14 +279,7 @@ function Ejemplo({ vista }: { vista: VistaArbol }) {
       </div>
       {abierto && (
         <>
-          <ol className="flex min-w-0 flex-col gap-3">
-            {PASOS_EJEMPLO.map((paso, i) => (
-              <li key={paso.titulo} className="flex min-w-0 flex-col gap-1">
-                <span className="text-footnote font-semibold tabular-nums text-foreground">{`${i + 1}. ${paso.titulo}`}</span>
-                <span className="text-footnote text-muted-foreground">{paso.texto}</span>
-              </li>
-            ))}
-          </ol>
+          <NarracionEjemplo />
           <ArbolAnidado arbol={EJEMPLO_COMPLETO} acrs={[]} vista={vista} />
         </>
       )}
