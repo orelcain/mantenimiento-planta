@@ -77,12 +77,12 @@ export function equipoBase(equipo: string): string {
 }
 
 /** Sufijo de línea, si lo tiene: «… N2» → «N2». */
-function sufijoLinea(equipo: string): string | null {
+export function sufijoLinea(equipo: string): string | null {
   return equipo.trim().match(/\bN(\d+)\s*$/i)?.[0].toUpperCase() ?? null
 }
 
 /** Nombre corto para mostrar: «EVISCERADORA BAADER 142 N1» → «Baader 142». */
-function nombreCorto(base: string): string {
+export function nombreCorto(base: string): string {
   const palabras = base.split(' ').filter((p) => !TIPO_EQUIPO.has(p))
   const texto = palabras.join(' ')
   return texto.charAt(0).toUpperCase() + texto.slice(1)
