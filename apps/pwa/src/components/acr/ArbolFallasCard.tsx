@@ -90,7 +90,8 @@ function Candidato({ candidato }: { candidato: CandidatoArbol }) {
     <div className="flex min-w-0 flex-col gap-1 border-t border-border pt-3">
       <p className="text-body text-foreground">{candidato.titulo}</p>
       <p className="text-footnote tabular-nums text-muted-foreground">{partes.join(' · ')}</p>
-      <p className="text-footnote text-muted-foreground">{candidato.detalle}</p>
+      {/* Con un solo evento el título ya es la descripción: no se repite. */}
+      {candidato.eventos > 1 && <p className="text-footnote text-muted-foreground">{candidato.detalle}</p>}
     </div>
   )
 }
