@@ -8,7 +8,8 @@ import { listarAcrsConCache, listarEventosRecientes } from '@/services/acr/acrFi
 import type { Acr } from '@/services/acr/acr.types'
 import type { EventoBitacora } from '@/services/bitacora/bitacora.types'
 import { ETIQUETA_FUERZA, ETIQUETA_NIVEL, ETIQUETA_RESULTADO } from '@/services/acr/acr.types'
-import { SegmentedControl } from '@/components/piel'
+import { Button, SegmentedControl } from '@/components/piel'
+import { ARBOL_EJEMPLO, PASOS_EJEMPLO } from '@/services/acr/arbolFallasEjemplo'
 import {
   armarArboles,
   resumenBarreras,
@@ -239,6 +240,42 @@ function Familia({ familia, vista }: { familia: ArbolFamilia; vista: VistaArbol 
   )
 }
 
+/** Ejemplo completo y guía práctica: se abre a pedido y no suma a las cifras de la planta. */
+function Ejemplo({ vista }: { vista: VistaArbol }) {
+  const [abierto, setAbierto] = useState(false)
+  return (
+    <div className="flex min-w-0 flex-col gap-4 border-t border-border pt-4" data-testid="ejemplo-arbol">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="text-body font-semibold text-foreground">Ejemplo completo</p>
+          <p className="text-footnote text-muted-foreground">
+            Un caso típico bien cerrado, para guiarse al llenar los propios. No es un dato de la planta.
+          </p>
+        </div>
+        <Button variant="tinted" size="sm" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>
+          {abierto ? 'Ocultar ejemplo' : 'Ver ejemplo'}
+        </Button>
+      </div>
+      {abierto && (
+        <>
+          <ol className="flex min-w-0 flex-col gap-3">
+            {PASOS_EJEMPLO.map((paso, i) => (
+              <li key={paso.titulo} className="flex min-w-0 flex-col gap-1">
+                <span className="text-footnote font-semibold tabular-nums text-foreground">{`${i + 1}. ${paso.titulo}`}</span>
+                <span className="text-footnote text-muted-foreground">{paso.texto}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="text-footnote tabular-nums text-muted-foreground">
+            {`En el ejemplo: ${ARBOL_EJEMPLO.ramasConBarrera} de ${ARBOL_EJEMPLO.ramas} ramas con barrera. La pauta con firma no cuenta, y el protector aún no está instalado.`}
+          </p>
+          <Familia familia={ARBOL_EJEMPLO} vista={vista} />
+        </>
+      )}
+    </div>
+  )
+}
+
 /** La vista sin carga de datos: la usa la tarjeta y la vitrina `/dev/acr`. */
 export function ArbolFallasVista({ arboles, className }: { arboles: readonly ArbolFamilia[]; className?: string }) {
   const { ramas, conBarrera } = resumenBarreras(arboles)
@@ -263,6 +300,8 @@ export function ArbolFallasVista({ arboles, className }: { arboles: readonly Arb
       {arboles.map((familia) => (
         <Familia key={familia.base} familia={familia} vista={vista} />
       ))}
+
+      <Ejemplo vista={vista} />
     </section>
   )
 }

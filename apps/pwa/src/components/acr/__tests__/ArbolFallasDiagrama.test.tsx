@@ -48,4 +48,17 @@ describe('ArbolFallasVista · diagrama de PC', () => {
     expect(screen.getByTestId('diagrama-tope')).toBeTruthy()
     expect(screen.queryByTestId('matriz-barreras')).toBeNull()
   })
+
+  it('el ejemplo se abre a pedido, trae la guía de 4 pasos y no cambia la cifra de la planta', () => {
+    esPC.valor = false
+    render(<ArbolFallasVista arboles={ARBOLES} />)
+    expect(screen.queryByText('Falla el rodamiento del motor de la bomba')).toBeNull()
+    fireEvent.click(screen.getByText('Ver ejemplo'))
+    expect(screen.getByText('Falla el rodamiento del motor de la bomba')).toBeTruthy()
+    expect(screen.getByText('Con barrera')).toBeTruthy()
+    expect(screen.getByText('4. Cerrar la barrera')).toBeTruthy()
+    expect(screen.getByText('0 de 3 ramas con barrera')).toBeTruthy()
+    fireEvent.click(screen.getByText('Ocultar ejemplo'))
+    expect(screen.queryByText('Con barrera')).toBeNull()
+  })
 })
