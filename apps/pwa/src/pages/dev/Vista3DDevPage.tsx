@@ -13,6 +13,10 @@ const PIEZAS: AreaRepuestoRow[] = [
   { ...base, rowKey: 'baader-142-1422001022', codigoSAP: '', codigoFabricante: '1422001022', textoBreve: '', descripcion: 'Prisma, montado' },
   { ...base, rowKey: 'baader-142-1422001011', codigoSAP: '', codigoFabricante: '1422001011', textoBreve: 'Prisma', descripcion: 'Prisma' },
   { ...base, rowKey: 'baader-142-1422001032', codigoSAP: '', codigoFabricante: '1422001032', textoBreve: 'Perno', descripcion: 'Perno' },
+  { ...base, rowKey: 'baader-142-1421720000', codigoSAP: '3300115239', codigoFabricante: '1421720000', textoBreve: '', descripcion: 'Carro con grapa de cola' },
+  { ...base, rowKey: 'baader-142-1422003001', codigoSAP: '', codigoFabricante: '1422003001', textoBreve: '', descripcion: 'Placa inferior del carro' },
+  { ...base, rowKey: '3300140920', codigoSAP: '3300140920', codigoFabricante: '1422003103', textoBreve: '', descripcion: 'Perno con collar (pos. 11 y 12)' },
+  { ...base, rowKey: '3300107039', codigoSAP: '3300107039', codigoFabricante: '1422003019', textoBreve: '', descripcion: 'Grapa de cola izquierda' },
   { ...base, rowKey: '3300012209', codigoSAP: '3300012209', codigoFabricante: '30810612', textoBreve: 'TORNILLO 30810612', descripcion: 'Tornillo hexagonal', bodegaId: '3300012209', stockActual: 36, ubicacionBodega: 'C-7' },
 ] as unknown as AreaRepuestoRow[]
 

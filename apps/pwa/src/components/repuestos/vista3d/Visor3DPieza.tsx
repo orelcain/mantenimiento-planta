@@ -13,6 +13,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Modelo3D, Pieza3D } from '@/data/modelos3d'
+import { calcularSilueta, prepararSilueta, type Silueta } from './silueta'
 
 const TINTA = '#161b26'
 const COLOR: Record<Pieza3D['material'] | 'resaltado', string> = {
@@ -41,8 +42,8 @@ export interface Visor3DPiezaProps {
   modelo: Modelo3D
   variante: string
   explosionado: boolean
-  resaltar: number | null
-  /** Con una pieza resaltada: «conjunto» = el resto translúcido; «pieza» = solo ella. */
+  resaltar: readonly number[]
+  /** Con piezas resaltadas: «conjunto» = el resto translúcido; «pieza» = solo ellas. */
   contexto?: 'conjunto' | 'pieza'
   /** Cambia para volver a la isométrica de la lámina. */
   vista: number
@@ -56,40 +57,57 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
   const objetivo = useRef({ zoom: 1, centro: new THREE.Vector3() })
   const primera = useRef(true)
 
-  // Un clon por pieza (comparte geometría con el GLB en caché), con sus materiales.
+  // Un clon por pieza (comparte geometría con el GLB en caché), con sus materiales y una línea de
+  // silueta por malla: el contorno de cilindros y curvas depende del punto de vista (no viene en el GLB).
   const piezas = useMemo(() => modelo.piezas.map((p) => {
     // Mirando una pieza: ella con su material real; el resto translúcido o fuera.
-    const fuera = resaltar != null && resaltar !== p.pos
+    const fuera = resaltar.length > 0 && !resaltar.includes(p.pos)
     if (fuera && contexto === 'pieza') return null
     const nombre = p.nodo.replace('{v}', variante)
     const src = scene.getObjectByName(nombre)
     if (!src) return null
     const o = src.clone(true)
+    const siluetas: { malla: THREE.Mesh; s: Silueta; linea: THREE.LineSegments }[] = []
     o.traverse((c) => {
       if ((c as THREE.LineSegments).isLineSegments) (c as THREE.LineSegments).material = fuera ? MAT_TINTA_FANTASMA : MAT_TINTA
-      else if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).material = (fuera ? MAT_FANTASMA : MATERIALES)[p.material]
+      else if ((c as THREE.Mesh).isMesh) {
+        const malla = c as THREE.Mesh
+        malla.material = (fuera ? MAT_FANTASMA : MATERIALES)[p.material]
+        siluetas.push({ malla, s: prepararSilueta(malla.geometry), linea: new THREE.LineSegments(new THREE.BufferGeometry(), fuera ? MAT_TINTA_FANTASMA : MAT_TINTA) })
+      }
       if (fuera) c.renderOrder = 1 // el vidrio se dibuja después de la pieza opaca
     })
+    for (const x of siluetas) x.malla.add(x.linea)
     const caja = new THREE.Box3().setFromObject(o)
-    return { p, o, caja }
+    return { p, o, caja, siluetas }
   }), [scene, modelo, variante, resaltar, contexto])
+  const ultimaDir = useRef('')
 
   // Otra variante o resaltado: piezas nuevas en su sitio, sin animar desde el origen.
-  useEffect(() => { primera.current = true; invalidate() }, [piezas, invalidate])
+  useEffect(() => { primera.current = true; ultimaDir.current = ''; invalidate() }, [piezas, invalidate])
 
   // Encuadre: esfera que envuelve las piezas en su posición final.
   useEffect(() => {
     const caja = new THREE.Box3()
     for (const x of piezas) {
-      if (!x) continue
+      if (!x || (x.p.soloExplosionado && !explosionado)) continue
       const d = explosionado ? x.p.explosionado : x.p.montado
       caja.union(x.caja.clone().translate(new THREE.Vector3(...d)))
     }
-    const esfera = caja.getBoundingSphere(new THREE.Sphere())
-    objetivo.current.centro.copy(esfera.center)
-    objetivo.current.zoom = Math.min(size.width, size.height) / (2 * esfera.radius * 1.04)
+    // Ajuste en el plano de la lámina (no la esfera envolvente): un conjunto alto explosionado llena el lienzo.
+    const dir = new THREE.Vector3(...modelo.vistaLamina.dir).normalize()
+    const der = new THREE.Vector3(0, 1, 0).cross(dir).normalize(), arr = dir.clone().cross(der)
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity
+    for (let k = 0; k < 8; k++) {
+      const q = new THREE.Vector3(k & 1 ? caja.max.x : caja.min.x, k & 2 ? caja.max.y : caja.min.y, k & 4 ? caja.max.z : caja.min.z)
+      const u = q.dot(der), v = q.dot(arr)
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v)
+    }
+    const c = caja.getCenter(new THREE.Vector3())
+    objetivo.current.centro.copy(der.clone().multiplyScalar((u0 + u1) / 2).addScaledVector(arr, (v0 + v1) / 2).addScaledVector(dir, c.dot(dir)))
+    objetivo.current.zoom = 0.92 * Math.min(size.width / (u1 - u0), size.height / (v1 - v0))
     invalidate()
-  }, [piezas, explosionado, size.width, size.height, invalidate])
+  }, [piezas, explosionado, modelo, size.width, size.height, invalidate])
 
   // Vista lámina: cámara en la dirección isométrica del catálogo.
   useEffect(() => {
@@ -109,6 +127,7 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
     piezas.forEach((x, i) => {
       const g = grupos.current[i]
       if (!x || !g) return
+      g.visible = explosionado || !x.p.soloExplosionado
       const d = explosionado ? x.p.explosionado : x.p.montado
       const destino = new THREE.Vector3(...d)
       if (g.position.distanceTo(destino) > 0.05) { g.position.lerp(destino, k); quieto = false } else g.position.copy(destino)
@@ -123,6 +142,17 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
       ctl.target.add(delta); cam.position.add(delta); ctl.update(); quieto = false
     }
     primera.current = false
+    // Siluetas: solo cuando cambia la dirección de la cámara (girar), no en cada cuadro.
+    const dir = cam.position.clone().sub(ctl?.target ?? centro).normalize()
+    const clave = dir.toArray().map(v => v.toFixed(3)).join()
+    if (clave !== ultimaDir.current) {
+      ultimaDir.current = clave
+      const q = new THREE.Quaternion()
+      for (const x of piezas) for (const s of x?.siluetas ?? []) {
+        s.malla.getWorldQuaternion(q)
+        calcularSilueta(s.s, dir.clone().applyQuaternion(q.invert()), s.linea.geometry)
+      }
+    }
     if (!quieto) invalidate()
   })
 
@@ -131,7 +161,8 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
       <hemisphereLight args={[0xffffff, 0x8a96aa, 1.5]} />
       <directionalLight position={[400, 800, 600]} intensity={2.2} />
       {piezas.map((x, i) => x && (
-        <group key={`${variante}-${x.p.pos}`} ref={(g) => { grupos.current[i] = g }}>
+        <group key={`${variante}-${i}`} ref={(g) => { grupos.current[i] = g }}
+          rotation={x.p.rot ? new THREE.Euler(...x.p.rot.map(d => d * Math.PI / 180) as [number, number, number]) : undefined}>
           <primitive object={x.o} />
         </group>
       ))}
