@@ -49,6 +49,8 @@ export interface Visor3DPiezaProps {
   vista: number
 }
 
+const CERO = [0, 0, 0] as const
+
 function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto', vista }: Visor3DPiezaProps) {
   const { scene } = useGLTF(url(modelo.glb))
   const { camera, size, invalidate } = useThree()
@@ -131,6 +133,9 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
       const d = explosionado ? x.p.explosionado : x.p.montado
       const destino = new THREE.Vector3(...d)
       if (g.position.distanceTo(destino) > 0.05) { g.position.lerp(destino, k); quieto = false } else g.position.copy(destino)
+      const r = (explosionado && x.p.rotExplosionado) || x.p.rot || CERO
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...r.map(v => v * Math.PI / 180) as [number, number, number]))
+      if (g.quaternion.angleTo(q) > 0.001) { g.quaternion.slerp(q, k); quieto = false } else g.quaternion.copy(q)
     })
     const cam = camera as THREE.OrthographicCamera
     const { zoom, centro } = objetivo.current
@@ -161,8 +166,7 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
       <hemisphereLight args={[0xffffff, 0x8a96aa, 1.5]} />
       <directionalLight position={[400, 800, 600]} intensity={2.2} />
       {piezas.map((x, i) => x && (
-        <group key={`${variante}-${i}`} ref={(g) => { grupos.current[i] = g }}
-          rotation={x.p.rot ? new THREE.Euler(...x.p.rot.map(d => d * Math.PI / 180) as [number, number, number]) : undefined}>
+        <group key={`${variante}-${i}`} ref={(g) => { grupos.current[i] = g }}>
           <primitive object={x.o} />
         </group>
       ))}
