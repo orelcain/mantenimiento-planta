@@ -1373,3 +1373,10 @@ Estos seguían abiertos cuando se compactó el historial (2026-07-30):
 
 - 2026-12-03 · Claude · Excavador A BAADER 142 en 3D (fig. 103, 105, 82, 83, 87): 5 GLB + registro, coincidencia 55–92 %. PR #1522 (apilado sobre #1520). Agent: Claude
 - 2026-12-04 · Claude · Parte trasera del excavador A BAADER 142 en 3D (placa de motores fig. 27: placa, soporte, palanca, P130, piñón P26, tensor, motor, sensor, encoder, 2 correas; un GLB, 40 filas) + ficha «Taller del excavador A» en Aprendizaje (en preparación). v4.31.0. Agent: Claude
+
+## 2026-12-03 · Repuestos 3D en serie · fase 1, plan e inventario (Claude)
+
+- Inventario de láminas: BAADER 142 (catálogo 499) 309 figuras / 3.372 posiciones; BAADER 200 (549) 213 / 3.801; GEA 184 mecánico 361 / 3.854, herramental 72 / 522; GEA 108 mecánico 275 / 2.075.
+- Cruce de solo lectura con Firestore (`repuestos`, `bodega`, movimientos, bitácora, solicitudes). Lectores validados contra `posicionManual`: 142 99,9 %, 200 95 %.
+- La 200 es escaneada y la GEA sin escala verificada: ambas piden una pieza canario. Señal de consumo casi nula (0 salidas): el orden usa SAP y stock.
+- `docs/repuestos-3d/PLAN.md` con 590 filas y 5 piezas propuestas (fig. 65, 57, 25, 77 y 259 de la 142). Espera el OK de Orel.
