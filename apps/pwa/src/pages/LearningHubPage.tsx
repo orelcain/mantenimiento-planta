@@ -8,7 +8,10 @@
  * viva en el editor admin y en planos hasta que migren.
  *
  * Contenido:
- *   · Simuladores (SPECIAL_MODULES) como filas: los inDevelopment solo los ven admins.
+ *   · Simuladores y talleres (SPECIAL_MODULES) cuelgan de su máquina (04-12-2026):
+ *     en PC como columna desplegable de la tabla, en celular dentro de la fila de
+ *     la máquina, que se despliega. Lo que no es de una máquina va en «Para todas
+ *     las máquinas». Los inDevelopment solo los ven admins.
  *   · Máquinas por área en orden de proceso físico; el color de identidad de la
  *     máquina vive solo en el tile de 40 px, nunca tiñe la fila.
  *   · Búsqueda por nombre (sin acentos) + por síntoma de diagnóstico (carga lazy).
@@ -27,6 +30,7 @@ import {
   groupMachinesByArea,
   isCourseMachine,
   type LearningMachine,
+  type LearningSection,
 } from '@/data/learningMachines'
 import {
   getMachineContentMeta,
@@ -50,7 +54,9 @@ const NEW_WINDOW_MS = 14 * 24 * 60 * 60 * 1000
 /** lowercase + sin acentos, para búsqueda tolerante */
 const norm = normHub
 
-import { SPECIAL_MODULES, type SpecialModule } from '@/data/learningSpecialModules'
+import { SPECIAL_MODULES, agruparModulosPorMaquina, type SpecialModule } from '@/data/learningSpecialModules'
+import { ContenidoMaquina } from '@/components/learning/ContenidoMaquina'
+import { SECCIONES_HUB, type HerramientaMaquina, type TipoContenido } from '@/components/learning/contenidoMaquinaDatos'
 
 const SECTION_META = [
   { key: 'manual' as const,     label: 'manual',         icon: FileText },
@@ -111,6 +117,21 @@ export function LearningHubPage() {
 
   // Simuladores visibles: los inDevelopment solo los ven admins (con etiqueta).
   const visibleSims = SPECIAL_MODULES.filter(s => !s.inDevelopment || isAdmin)
+  const { porMaquina: simsPorMaquina, generales: simsGenerales } =
+    agruparModulosPorMaquina(visibleSims, allMachines.map(m => m.slug))
+  const herramientas: Record<string, HerramientaMaquina[]> = Object.fromEntries(
+    Object.entries(simsPorMaquina).map(([slug, mods]) => [slug, mods.map(s => ({
+      id: s.id,
+      titulo: s.tituloCorto ?? s.title,
+      detalle: `${s.subtitle} · ${s.stats}`,
+      tipo: s.tipo ?? 'Simulador',
+      icon: s.icon,
+      enDesarrollo: s.inDevelopment,
+      onAbrir: () => navigate(s.href),
+    }))]),
+  )
+  // Máquina desplegada en el celular (una a la vez) y qué sección muestra.
+  const [abierta, setAbierta] = useState<{ slug: string; tipo: TipoContenido } | null>(null)
 
   // Métricas: catálogo = máquinas + simuladores (los simuladores siempre tienen contenido).
   const documentedMachines = allMachines.filter(m => hasAnyContent(m, metaMap[m.slug])).length
@@ -144,6 +165,23 @@ export function LearningHubPage() {
     navigate(m.customRoute || `/aprendizaje/maquina/${m.slug}`)
   }
   const handleToggleFav = (slug: string) => setFavorites(toggleFavorite(slug))
+  const goSeccion = (m: LearningMachine, s: LearningSection) => {
+    pushRecent(m.slug)
+    navigate(m.customRoute || `/aprendizaje/maquina/${m.slug}?tab=${s}`)
+  }
+  /** Primera sección con material, para abrir la máquina en algo útil. */
+  const primeraSeccion = (m: LearningMachine): TipoContenido | null => {
+    const meta = metaMap[m.slug]
+    const s = SECCIONES_HUB.find(x => (meta?.[x.key] ?? 0) > 0)
+    if (s) return s.key
+    return (herramientas[m.slug]?.length ?? 0) > 0 ? 'herramientas' : null
+  }
+  const toggleMaquina = (m: LearningMachine) => {
+    if (abierta?.slug === m.slug) { setAbierta(null); return }
+    const tipo = primeraSeccion(m)
+    if (!tipo) { goMachine(m); return }
+    setAbierta({ slug: m.slug, tipo })
+  }
 
   const heightClass = isAuthenticated ? 'min-h-full' : 'min-h-dvh'
 
@@ -155,6 +193,22 @@ export function LearningHubPage() {
       isFav={favorites.includes(machine.slug)}
       onToggleFav={() => handleToggleFav(machine.slug)}
       onClick={() => goMachine(machine)}
+    />
+  )
+  // Fila del celular: se despliega con sus secciones y herramientas.
+  const machineRowMovil = (machine: LearningMachine) => (
+    <MachineRow
+      key={machine.slug}
+      machine={machine}
+      meta={metaMap[machine.slug]}
+      isFav={favorites.includes(machine.slug)}
+      onToggleFav={() => handleToggleFav(machine.slug)}
+      onClick={() => toggleMaquina(machine)}
+      herramientas={herramientas[machine.slug]}
+      abierta={abierta?.slug === machine.slug ? abierta.tipo : null}
+      onTipo={tipo => setAbierta({ slug: machine.slug, tipo })}
+      onSeccion={s => goSeccion(machine, s)}
+      onFicha={() => goMachine(machine)}
     />
   )
 
@@ -254,7 +308,9 @@ export function LearningHubPage() {
               areas={sinCursos}
               cursos={allMachines.filter(isCourseMachine)}
               metaMap={metaMap}
-              simuladores={visibleSims.map(s => ({
+              herramientas={herramientas}
+              onSeccion={goSeccion}
+              generales={simsGenerales.map(s => ({
                 id: s.id,
                 titulo: s.title,
                 detalle: `${s.subtitle} · ${s.stats}`,
@@ -344,22 +400,24 @@ export function LearningHubPage() {
               </div>
             )}
 
-            {/* ── Simuladores ── */}
-            <ListGroup title="Simuladores">
-              {visibleSims.map(mod => <SimRow key={mod.id} mod={mod} onClick={() => navigate(mod.href)} />)}
-            </ListGroup>
-
             {/* ── Máquinas — orden de proceso físico; con material primero ── */}
             {Object.entries(machinesByArea).map(([area, machines]) => {
               const documented = machines.filter(m => hasAnyContent(m, metaMap[m.slug]))
               const pending = machines.filter(m => !hasAnyContent(m, metaMap[m.slug]))
               return (
                 <ListGroup key={area} title={formatNombreSAP(area).nombre || area}>
-                  {documented.map(machineRow)}
-                  {pending.map(machineRow)}
+                  {documented.map(machineRowMovil)}
+                  {pending.map(machineRowMovil)}
                 </ListGroup>
               )
             })}
+
+            {/* ── Lo que no es de una máquina ── */}
+            {simsGenerales.length > 0 && (
+              <ListGroup title="Para todas las máquinas">
+                {simsGenerales.map(mod => <SimRow key={mod.id} mod={mod} onClick={() => navigate(mod.href)} />)}
+              </ListGroup>
+            )}
           </>
         )}
       </div>
@@ -405,12 +463,20 @@ function SimRow({ mod, onClick }: { mod: SpecialModule; onClick: () => void }) {
 // ── Fila de máquina ──────────────────────────────────────────────────────────
 function MachineRow({
   machine, meta, isFav, onToggleFav, onClick,
+  herramientas, abierta = null, onTipo, onSeccion, onFicha,
 }: {
   machine: LearningMachine
   meta?: MachineContentMeta
   isFav: boolean
   onToggleFav: () => void
   onClick: () => void
+  /** Solo en el celular: simuladores y talleres de la máquina. */
+  herramientas?: HerramientaMaquina[]
+  /** Solo en el celular: sección desplegada bajo la fila (null = compactada). */
+  abierta?: TipoContenido | null
+  onTipo?: (t: TipoContenido) => void
+  onSeccion?: (s: LearningSection) => void
+  onFicha?: () => void
 }) {
   const Icon = machine.icon
   const ready = hasAnyContent(machine, meta)
@@ -432,15 +498,21 @@ function MachineRow({
           return `${n > 0 ? (n > 9 ? '9+ ' : `${n} `) : ''}${s.label}`
         })
         .join(' · ')
+  const nHerr = herramientas?.length ?? 0
+  // Los simuladores van primero: la línea se trunca por la derecha en el celular.
+  const subtitulo = [nHerr > 0 ? `${nHerr} sim. y talleres` : null, ready ? countLine : 'Sin material todavía']
+    .filter(Boolean).join(' · ')
 
   // Estado de evaluación local: lo único que "progresa" en material de consulta.
   const quizBest = getQuizBest(machine.slug)
   const quizPassed = quizBest != null && quizBest >= QUIZ_PASS_PCT
 
   return (
+    <>
     <SwipeRow leading={{ label: isFav ? 'Quitar' : 'Favorito', icon: <Star className={cn('size-5', isFav && 'fill-current')} />, onClick: onToggleFav }}>
       <ListCell
-        className="bg-card"
+        className={cn('bg-card', abierta && 'bg-primary/[0.09]')}
+        aria-expanded={onTipo ? !!abierta : undefined}
         leading={
           // El color de identidad de la máquina vive solo aquí.
           <span className="flex size-10 items-center justify-center rounded-ctl bg-muted" style={{ color: machine.color }}>
@@ -448,14 +520,14 @@ function MachineRow({
           </span>
         }
         title={
-          <span className="font-normal">
+          <span className={abierta ? 'font-semibold' : 'font-normal'}>
             {!ready && <Tag tone="neutral" className="mr-1.5 align-[2px]">En preparación</Tag>}
             {isNew && <Tag tone="neutral" className="mr-1.5 align-[2px]">Nuevo</Tag>}
             {isFav && <Star className="mr-1 inline size-3.5 fill-current align-[-1px] text-ink-warn" aria-label="Favorito" />}
             {machine.name}
           </span>
         }
-        subtitle={ready ? countLine : 'Sin material todavía'}
+        subtitle={<span className="font-normal">{subtitulo}</span>}
         trailing={
           quizBest != null
             ? <span className={cn('text-footnote font-medium tabular-nums', quizPassed ? 'text-ink-ok' : 'text-muted-foreground')}>
@@ -466,5 +538,57 @@ function MachineRow({
         onClick={onClick}
       />
     </SwipeRow>
+    {abierta && onTipo && (
+      <div className="bg-primary/[0.09] px-4 pb-3 pt-1">
+        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-2 no-scrollbar" role="tablist" aria-label={`Contenido de ${machine.name}`}>
+          {SECCIONES_HUB.map(s => {
+            const n = meta?.[s.key] ?? 0
+            return (
+              <button
+                key={s.key}
+                type="button"
+                role="tab"
+                aria-selected={abierta === s.key}
+                disabled={n === 0}
+                onClick={() => onTipo(s.key)}
+                className={cn(
+                  'inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-3 text-[13px] disabled:opacity-45',
+                  abierta === s.key ? 'border-primary bg-primary text-primary-foreground' : 'border-foreground/20 bg-card text-foreground',
+                )}
+              >
+                {s.label}<span className="font-mono font-semibold tabular-nums">{n}</span>
+              </button>
+            )
+          })}
+          {nHerr > 0 && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={abierta === 'herramientas'}
+              onClick={() => onTipo('herramientas')}
+              className={cn(
+                'inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full border px-3 text-[13px]',
+                abierta === 'herramientas' ? 'border-primary bg-primary text-primary-foreground' : 'border-foreground/20 bg-card text-foreground',
+              )}
+            >
+              Simuladores y talleres<span className="font-mono font-semibold tabular-nums">{nHerr}</span>
+            </button>
+          )}
+        </div>
+        <div className="rounded-ctl bg-card px-3">
+          <ContenidoMaquina
+            slug={machine.slug}
+            tipo={abierta}
+            total={abierta === 'herramientas' ? nHerr : (meta?.[abierta] ?? 0)}
+            herramientas={herramientas ?? []}
+            onAbrirSeccion={s => onSeccion?.(s)}
+          />
+        </div>
+        <button type="button" onClick={onFicha} className="mt-1 inline-flex min-h-[44px] items-center text-[15px] text-brand-ink">
+          Abrir la ficha completa
+        </button>
+      </div>
+    )}
+    </>
   )
 }
