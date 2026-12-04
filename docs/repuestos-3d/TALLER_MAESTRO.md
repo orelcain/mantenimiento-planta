@@ -120,10 +120,10 @@ Fuera de este plan: no tocar `punzon-b142` (otra sesión) ni el kit `sandbox\ink
 
 ## Decisiones
 
-- [propuesta 04-12 #taller] Motor del taller · elegí: PWA (R3F) sobre el registro `modelos3d.ts` + capa `talleres3d.ts` · alternativa: extender el kit Inkworks y embeberlo en iframe (más rápido, pero duplica la geometría y deja el SAP fuera de la app)
-- [propuesta 04-12 #taller] Distribución · elegí: A, línea de proceso con riel de estaciones · alternativa: B, banco por herramienta con pestañas
-- [propuesta 04-12 #taller] «Todas andando» · elegí: siluetas livianas (LOD) + carga perezosa de la elegida · alternativa: cargar todos los GLB (cientos de MB)
-- [propuesta 04-12 #taller] Lo que falta modelar · elegí: caja fantasma punteada con su nº de figura · alternativa: ocultar la estación hasta tenerla
-- [propuesta 04-12 #taller] Medida del 95 % · elegí: por pieza (eje ≥ 95, sobra ≤ 5) y la herramienta muestra % de piezas cerradas · alternativa: % de tinta del conjunto a ≤ 1 mm
-- [propuesta 04-12 #taller] Numeración de estaciones · elegí: 1–9 en el orden del pescado, declarada nuestra, con el nombre del manual 498 y el de la 499 debajo · alternativa: agrupar por motor SM1–SM5
-- [propuesta 04-12 #taller] Orden de producción · elegí: esqueleto con A → puntero → B → aspirador → cuchilla → medición/centraje → expulsor y guillotina · alternativa: orden del recorrido del pescado (1 a 9)
+- [aprobada 04-12 #taller] Motor del taller · elegí: PWA (R3F) sobre el registro `modelos3d.ts` + capa `talleres3d.ts` · alternativa: extender el kit Inkworks y embeberlo en iframe (más rápido, pero duplica la geometría y deja el SAP fuera de la app)
+- [aprobada 04-12 #taller] Distribución · elegí: A, línea de proceso con riel de estaciones · alternativa: B, banco por herramienta con pestañas
+- [aprobada 04-12 #taller] «Todas andando» · elegí: siluetas livianas (LOD) + carga perezosa de la elegida · alternativa: cargar todos los GLB (cientos de MB)
+- [aprobada 04-12 #taller] Lo que falta modelar · elegí: caja fantasma punteada con su nº de figura · alternativa: ocultar la estación hasta tenerla
+- [aprobada 04-12 #taller] Medida del 95 % · elegí: por pieza (eje ≥ 95, sobra ≤ 5) y la herramienta muestra % de piezas cerradas · alternativa: % de tinta del conjunto a ≤ 1 mm
+- [aprobada 04-12 #taller] Numeración de estaciones · elegí: 1–9 en el orden del pescado, declarada nuestra, con el nombre del manual 498 y el de la 499 debajo · alternativa: agrupar por motor SM1–SM5
+- [aprobada 04-12 #taller] Orden de producción · elegí: esqueleto con A → puntero → B → aspirador → cuchilla → medición/centraje → expulsor y guillotina · alternativa: orden del recorrido del pescado (1 a 9)
