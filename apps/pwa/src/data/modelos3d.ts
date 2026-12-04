@@ -303,8 +303,84 @@ export const AMORTIGUADOR_C_B142: Modelo3D = {
   fuente: 'Catálogo 499 BAADER 142, fig. 87',
 }
 
+/*
+ * Parte de atrás del excavador «A» de la BAADER 142: placa de los motores paso a paso con su accionamiento (fig. 27;
+ * fig. 18, 23, 25, 28, 30 y 34 para las piezas de la placa). Taller inkworks, ronda 10; convertida con
+ * `scripts/modelos3d/excavador-b142-trasera-a-glb.py` (todas las piezas con f = 1, ya en mm reales).
+ * Un solo GLB: las piezas comparten el montaje de la placa. Marco en mm: origen en el eje de la polea (agujero de
+ * arriba de la columna del medio), b = 0 la cara del motor de la placa, las poleas del lado +b.
+ * Explosionado: separado a lo largo de cada eje, no el de las láminas. Los balancines del tensor y la polea van con su
+ * giro de montaje ya horneado. Las dos bielas del excavador (barra de tracción y amortiguador) están en sus figuras
+ * 105 y 87; el resorte de la biela no tiene modelo.
+ */
+export const CAJA_ACCIONAMIENTO_B142: Modelo3D = {
+  id: 'baader-142-caja-accionamiento',
+  titulo: 'Placa de motores del excavador A · BAADER 142',
+  enConjunto: 'la placa de motores',
+  glb: 'modelos3d/baader-142-caja-accionamiento.glb',
+  piezas: [
+    { pos: 4, nombre: 'Placa de los motores paso a paso 686x375x6', nodo: 'placaSM', material: 'acero', montado: [0, 0, 0], explosionado: [0, 0, 0] },
+    { pos: 14, nombre: 'Palanca 20/30x120', nodo: 'palanca14_palanca', material: 'acero', montado: [-114.5, 0, 0], explosionado: [-444.5, 0, 0] },
+    { pos: 12, nombre: 'Tornillo de tope M10x40', nodo: 'palanca14_tope_arriba', material: 'oscuro', montado: [-114.5, 0, 0], explosionado: [-444.5, 60, 0] },
+    { pos: 13, nombre: 'Tuerca hexagonal M10', nodo: 'palanca14_tuerca_arriba', material: 'oscuro', montado: [-114.5, 0, 0], explosionado: [-444.5, 45, 0] },
+    { pos: 12, nombre: 'Tornillo de tope M10x40', nodo: 'palanca14_tope_abajo', material: 'oscuro', montado: [-114.5, 0, 0], explosionado: [-444.5, -75, 0] },
+    { pos: 13, nombre: 'Tuerca hexagonal M10', nodo: 'palanca14_tuerca_abajo', material: 'oscuro', montado: [-114.5, 0, 0], explosionado: [-444.5, -45, 0] },
+    { pos: 23, nombre: 'Tornillo cilíndrico M10x30', nodo: 'palanca14_tornillo23', material: 'oscuro', montado: [-114.5, 0, 0], explosionado: [-444.5, 45, 0] },
+    { pos: 10, nombre: 'Soporte de eje con cojinete de brida', nodo: 'lager10_cuerpo', material: 'acero', montado: [0, 0, 0], explosionado: [-140, 0, 0] },
+    { pos: 10, nombre: 'Eje del soporte', nodo: 'lager10_eje', material: 'acero', montado: [0, 0, 0], explosionado: [190, 0, 0] },
+    { pos: 10, nombre: 'Rodamiento S6205-2RS', nodo: 'lager10_rodamiento_a', material: 'oscuro', montado: [0, 0, 0], explosionado: [-230, 0, 0] },
+    { pos: 10, nombre: 'Rodamiento S6205-2RS', nodo: 'lager10_rodamiento_b', material: 'oscuro', montado: [0, 0, 0], explosionado: [-50, 0, 0] },
+    { pos: 10, nombre: 'Anillo distanciador 25,2/35x12', nodo: 'lager10_distanciador', material: 'acero', montado: [0, 0, 0], explosionado: [-60, 0, 0] },
+    { pos: 10, nombre: 'Anillo de seguridad 25x1,2', nodo: 'lager10_seguro25', material: 'oscuro', montado: [0, 0, 0], explosionado: [-260, 0, 0] },
+    { pos: 10, nombre: 'Anillo de seguridad 52x2', nodo: 'lager10_seguro52', material: 'oscuro', montado: [0, 0, 0], explosionado: [-290, 0, 0] },
+    { pos: 43, nombre: 'Segmento dentado P130-5M-25', nodo: 'polea130_polea', material: 'acero', montado: [46.5, 0, 0], explosionado: [316.5, 0, 0] },
+    { pos: 43, nombre: 'Casquillo 20 del segmento dentado', nodo: 'polea130_casquillo20', material: 'acero', montado: [46.5, 0, 0], explosionado: [436.5, 0, 0] },
+    { pos: 9, nombre: 'Motor paso a paso 1,8°', nodo: 'motor9', material: 'oscuro', montado: [0, -183.2, 0], explosionado: [-230, -183.2, 0] },
+    { pos: 8, nombre: 'Cubo de apriete con piñón P26', nodo: 'pinon8_pinon', material: 'oscuro', montado: [6, -183.2, 0], explosionado: [176, -183.2, 0] },
+    { pos: 8, nombre: 'Pasador estriado 4x10', nodo: 'pinon8_pasador3', material: 'oscuro', montado: [6, -183.2, 0], explosionado: [206, -183.2, 0] },
+    { pos: 7, nombre: 'Balancín del tensor', nodo: 'tensor7_brazo', material: 'acero', montado: [6, -229.9, 78.4], explosionado: [46, -229.9, 78.4] },
+    { pos: 42, nombre: 'Arandela 13x24x2,5', nodo: 'tensor7_arandela42a', material: 'oscuro', montado: [6, -229.9, 78.4], explosionado: [86, -229.9, 78.4] },
+    { pos: 48, nombre: 'Rodamiento S6201-2RS', nodo: 'tensor7_rodamiento1', material: 'oscuro', montado: [6, -229.9, 78.4], explosionado: [106, -229.9, 78.4] },
+    { pos: 48, nombre: 'Rodamiento S6201-2RS', nodo: 'tensor7_rodamiento2', material: 'oscuro', montado: [6, -229.9, 78.4], explosionado: [136, -229.9, 78.4] },
+    { pos: 48, nombre: 'Rodamiento S6201-2RS', nodo: 'tensor7_rodamiento3', material: 'oscuro', montado: [6, -229.9, 78.4], explosionado: [166, -229.9, 78.4] },
+    { pos: 42, nombre: 'Arandela 13x24x2,5', nodo: 'tensor7_arandela42b', material: 'oscuro', montado: [6, -229.9, 78.4], explosionado: [176, -229.9, 78.4] },
+    { pos: 42, nombre: 'Arandela 13x24x2,5', nodo: 'tensor7_arandela42c', material: 'oscuro', montado: [6, -229.9, 78.4], explosionado: [206, -229.9, 78.4] },
+    { pos: 41, nombre: 'Tornillo hexagonal M12x45', nodo: 'tensor7_tornillo41', material: 'oscuro', montado: [6, -229.9, 78.4], explosionado: [246, -229.9, 78.4] },
+    { pos: 36, nombre: 'Tornillo hexagonal M8x30', nodo: 'tensor7_tornillo36', material: 'oscuro', montado: [6, -229.9, 78.4], explosionado: [-94, -229.9, 78.4] },
+    { pos: 21, nombre: 'Interruptor inductivo M12', nodo: 'sensor21_sensor', material: 'oscuro', montado: [20.7, -61, 61.1], explosionado: [-129.3, -61, 61.1] },
+    { pos: 21, nombre: 'Tuerca del interruptor', nodo: 'sensor21_tuerca_a', material: 'oscuro', montado: [20.7, -61, 61.1], explosionado: [-89.3, -61, 61.1] },
+    { pos: 21, nombre: 'Tuerca del interruptor', nodo: 'sensor21_tuerca_b', material: 'oscuro', montado: [20.7, -61, 61.1], explosionado: [-59.3, -61, 61.1] },
+    { pos: 21, nombre: 'Caja de cable M12x1', nodo: 'sensor21_caja10', material: 'oscuro', montado: [20.7, -61, 61.1], explosionado: [-229.3, -61, 61.1] },
+    { pos: 70, nombre: 'Soporte del encoder', nodo: 'encoder_soporte70', material: 'acero', montado: [47.6, -183.2, 0], explosionado: [107.6, -183.2, 0] },
+    { pos: 72, nombre: 'Segmento dentado P28-5M-09', nodo: 'encoder_p28_72', material: 'acero', montado: [47.6, -183.2, 0], explosionado: [287.6, -183.2, 0] },
+    { pos: 73, nombre: 'Tornillo hexagonal M5x20', nodo: 'encoder_tornillos73', material: 'oscuro', montado: [47.6, -183.2, 0], explosionado: [377.6, -183.2, 0] },
+    { pos: 75, nombre: 'Segmento dentado P42-5M-09', nodo: 'encoder_p42_75', material: 'acero', montado: [47.6, -183.2, 0], explosionado: [227.6, -183.2, 0] },
+    { pos: 76, nombre: 'Cubo de apriete del encoder', nodo: 'encoder_cubo76', material: 'acero', montado: [47.6, -183.2, 0], explosionado: [167.6, -183.2, 0] },
+    { pos: 78, nombre: 'Encoder incremental', nodo: 'encoder_transductor78', material: 'oscuro', montado: [47.6, -183.2, 0], explosionado: [-102.4, -183.2, 0] },
+    { pos: 44, nombre: 'Correa dentada HTD 800-5M-25', nodo: 'correa44', material: 'oscuro', montado: [0, 0, 0], explosionado: [110, 0, 0] },
+    { pos: 81, nombre: 'Correa dentada HTD 450-5M-09', nodo: 'correa81', material: 'oscuro', montado: [0, 0, 0], explosionado: [180, 0, 0] },
+  ],
+  variantes: [
+    { id: '27', etiqueta: 'Fig. 27', fig: '27', conjunto: '1420204000',
+      identificacion: 'Placa de motores paso a paso con la polea de 130 dientes arriba y, abajo, el motor con su piñón de 26 dientes, la correa de 800 mm con su tensor y el encoder',
+      partes: {
+        4: '1420204004', 7: '1761304019', 8: ['1761304008', '32810045'], 9: '41702013',
+        10: ['1420210000', '1420210001', '1420210003', '1761304015', '33136205', '31850251', '31860522'],
+        12: '1420210004', 13: '20600100', 14: '1420210002', 21: ['1427000402', '42303107', '42900053'], 23: '30835547',
+        36: '30810830', 41: '30811245', 42: '31800130', 43: ['1420202020', '1420202025'], 44: '37750011', 48: '33136201',
+        70: '1420204013', 72: '1420204010', 73: '30810520', 75: '1420204011', 76: '1420204012',
+        78: ['1427400402', '44600581'], 81: '37750003',
+      } },
+  ],
+  vistaLamina: { dir: [1, 1, 1], objetivo: [0, -150, 0] },
+  altoVisor: 420,
+  nota: 'Coincidencia con la lámina (tinta a 1 mm o menos): placa 68 %, soporte de eje 65 %, segmento P130 57 %, interruptor 56 %, palanca 48 %, tensor 40 %, motor 40 %, encoder 20 % (solo calza su soporte), piñón P26 83 %. Supuestos, a confirmar en planta: el encoder choca con la placa (el transductor entra 21,4 mm y sube 22,1 mm; se dejó así, sin suplemento); la pestaña de la placa va arriba como dice la lámina y cruza 10,5 mm la llanta de la P130 (una foto de planta la muestra abajo; manda el despiece); el motor (Ø128 × 180) es una propuesta sin aprobar; el tensor apoya por el lomo de la correa (800,3 mm, giro de 3,2°); el sensor va a 86 mm del eje. Las correas son lazos lisos sin dientes. Sin modelo aquí: el resorte de la biela y la tornillería de la placa; las dos bielas están en sus propias figuras (105 y 87).',
+  fuente: 'Catálogo 499 BAADER 142, fig. 27 y 18 (hoja 3)',
+}
+
 export const MODELOS_3D: readonly Modelo3D[] = [
   PRISMA_B142, CARRO_B142, RASCADOR_A_B142, BARRA_TRACCION_B142, BRAZO_A_B142, SOPORTE_B_B142, AMORTIGUADOR_C_B142,
+  CAJA_ACCIONAMIENTO_B142,
 ]
 
 /** Qué mostrar para un repuesto: el modelo, las variantes posibles y la posición a resaltar (sin ella, el conjunto). */

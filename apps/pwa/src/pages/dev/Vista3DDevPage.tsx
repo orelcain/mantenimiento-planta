@@ -33,6 +33,19 @@ const PIEZAS: AreaRepuestoRow[] = [
   { ...base, rowKey: 'baader-142-1420902000', codigoSAP: '', codigoFabricante: '1420902000', textoBreve: '', descripcion: 'Soporte' },
   { ...base, rowKey: 'baader-142-1420902004', codigoSAP: '', codigoFabricante: '1420902004', textoBreve: '', descripcion: 'Palanca de bloqueo' },
   { ...base, rowKey: 'baader-142-1420903000', codigoSAP: '3300098564', codigoFabricante: '1420903000', textoBreve: 'AMORTIGUADOR 1420903000', descripcion: 'Amortiguador de presión' },
+  // Parte de atrás del excavador «A» (placa de motores, fig. 27): conjunto y piezas.
+  { ...base, rowKey: 'baader-142-1420204000', codigoSAP: '', codigoFabricante: '1420204000', textoBreve: '', descripcion: 'Placa de motores paso a paso (conjunto)' },
+  { ...base, rowKey: 'baader-142-1420204004', codigoSAP: '', codigoFabricante: '1420204004', textoBreve: '', descripcion: 'Placa de los motores' },
+  { ...base, rowKey: 'baader-142-41702013', codigoSAP: '', codigoFabricante: '41702013', textoBreve: '', descripcion: 'Motor paso a paso 1,8°' },
+  { ...base, rowKey: 'baader-142-1761304008', codigoSAP: '', codigoFabricante: '1761304008', textoBreve: '', descripcion: 'Cubo de apriete con piñón P26' },
+  { ...base, rowKey: 'baader-142-1761304019', codigoSAP: '', codigoFabricante: '1761304019', textoBreve: '', descripcion: 'Balancín del tensor' },
+  { ...base, rowKey: 'baader-142-1420202020', codigoSAP: '', codigoFabricante: '1420202020', textoBreve: '', descripcion: 'Segmento dentado P130-5M-25' },
+  { ...base, rowKey: 'baader-142-1420210000', codigoSAP: '', codigoFabricante: '1420210000', textoBreve: '', descripcion: 'Soporte de eje, premontado' },
+  { ...base, rowKey: 'baader-142-1420210002', codigoSAP: '', codigoFabricante: '1420210002', textoBreve: '', descripcion: 'Palanca 20/30x120' },
+  { ...base, rowKey: 'baader-142-42303107', codigoSAP: '', codigoFabricante: '42303107', textoBreve: '', descripcion: 'Interruptor inductivo M12' },
+  { ...base, rowKey: 'baader-142-37750011', codigoSAP: '', codigoFabricante: '37750011', textoBreve: '', descripcion: 'Correa dentada HTD 800-5M-25' },
+  { ...base, rowKey: 'baader-142-44600581', codigoSAP: '', codigoFabricante: '44600581', textoBreve: '', descripcion: 'Encoder incremental' },
+  { ...base, rowKey: 'baader-142-1420204013', codigoSAP: '', codigoFabricante: '1420204013', textoBreve: '', descripcion: 'Soporte del encoder' },
 ] as unknown as AreaRepuestoRow[]
 
 export function Vista3DDevPage() {
