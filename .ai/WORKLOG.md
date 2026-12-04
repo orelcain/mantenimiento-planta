@@ -11,6 +11,12 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Sigue: ...
 ```
 
+## 2026-12-03 · claude · Repuestos: carro de la grapa de cola BAADER 142 en 3D (v4.29.0, depende de #1519)
+- Hecho: carro completo de la fig. 149 del catálogo 499 (1421720000), 72 instancias de 36 mallas, en la ficha de sus repuestos; visor con giro por instancia, resaltado múltiple (pos. 11 y 12), siluetas de vista, encuadre en el plano de la lámina y alto por modelo.
+- Archivos: public/modelos3d/baader-142-carro.glb, data/modelos3d.ts (CARRO_B142, +test), components/repuestos/vista3d (Visor3DPieza, VistaPieza3D, silueta.ts), pages/dev/Vista3DDevPage.tsx. Taller: C:/Users/orelc/dev/taller-3d/carro-b142.
+- Verificación: tsc, eslint (tope 30, sin avisos nuevos), vitest 11, audit-piel; Chromium headless en /dev/vista-3d (claro/oscuro, 1100/375 px, montado/explosionado). Coincidencia con la lámina: 40,5 % total; piezas grandes 35–83 % (meta 85 % no alcanzada, ver PR).
+- Estado: EN REVISIÓN. Sigue: afinar placa 1, guías izquierdas y palancas 15/16; el montado de los grupos 3–16 y 21–36 es supuesto.
+
 ## 2026-12-03 · claude · Repuestos: vista 3D de la pieza con explosionado — prismas BAADER 142 (v4.28.0, PR #1519)
 - Hecho: tarjeta «Vista 3D» en RepuestoDetailPanel (teléfono y PC), girable, «Explosionado» y «Vista lámina»; registro data/modelos3d.ts por nº de parte; GLB en public/modelos3d desde el taller inkworks (scripts/modelos3d/prisma-b142-a-glb.py); three/R3F diferido.
 - Archivos: components/repuestos/vista3d/, data/modelos3d.ts (+test), pages/dev/Vista3DDevPage.tsx (/dev/vista-3d), RepuestoDetailPanel.tsx, App.tsx.
@@ -1364,3 +1370,6 @@ Estos seguían abiertos cuando se compactó el historial (2026-07-30):
 - Mapa de planta (solo piel Apple): la barra flota sobre el plano en 3 cápsulas (título, herramientas, 3D + nivel + vistas); activos = `vidrio-lente`; selector de nivel y barra de selección en vidrio. El alto real de la barra (`--mapa-barra-h`, ResizeObserver) baja los controles superiores de Leaflet y el panel de capas.
 - Verificación: preview :5174 con arnés temporal de sesión (no commiteado), 375/1024/1440, claro y oscuro; piel anterior sin `.mapa-vidrio` ni `.vidrio-barra`. Test nuevo roto a propósito (detectó la mutación).
 - Fuera de alcance: el panel de capas del mapa sigue oscuro fijo en vista clara.
+
+- 2026-12-03 · Claude · Excavador A BAADER 142 en 3D (fig. 103, 105, 82, 83, 87): 5 GLB + registro, coincidencia 55–92 %. PR #1522 (apilado sobre #1520). Agent: Claude
+- 2026-12-04 · Claude · Parte trasera del excavador A BAADER 142 en 3D (placa de motores fig. 27: placa, soporte, palanca, P130, piñón P26, tensor, motor, sensor, encoder, 2 correas; un GLB, 40 filas) + ficha «Taller del excavador A» en Aprendizaje (en preparación). v4.31.0. Agent: Claude
