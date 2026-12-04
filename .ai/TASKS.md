@@ -6,6 +6,10 @@ No tomes una tarea que ya está EN CURSO por otro.
 
 ## En curso
 
+- [ ] **Repuestos: vista 3D de la pieza (prismas BAADER 142)** — EN CURSO — claude (rama `claude/repuestos-vista-3d-74fe17`).
+  Visor 3D reutilizable (GLB en `public/modelos3d/` + registro por nº de parte) en la ficha del repuesto,
+  girable y con «Explosionado» como la lámina del catálogo 499 (fig. 139-141).
+
 - [ ] **Pedido de repuestos multi-máquina con fotos para el correo** — EN REVISIÓN — claude (rama `feat/pedido-repuestos-v2`, rehace #1272).
   Marcar repuestos de cualquier máquina (deslizar fila / ficha / columna en PC), cantidades, copiar para
   correo con fotos (URL o incrustadas), compartir con fotos, Excel, asunto y registrar como solicitudes.

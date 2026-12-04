@@ -1,0 +1,80 @@
+/**
+ * VistaPieza3D — tarjeta «Vista 3D» de la ficha del repuesto.
+ *
+ * Se muestra solo si el repuesto tiene modelo en `data/modelos3d.ts` (por nº de fabricante o SAP).
+ * El lienzo three.js se carga diferido: abrir un repuesto sin modelo no baja nada.
+ *
+ * El fondo es papel blanco fijo en ambos temas (decisión 03-12, opción A del mockup): es un
+ * dibujo técnico como la lámina del catálogo y el plástico de la pieza es blanco; en oscuro
+ * se leería como otra pieza. El visor 3D es excepción declarada de la piel (HMIs y 3D).
+ */
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { Box, RotateCcw } from 'lucide-react'
+import { Button as PielButton, SegmentedControl } from '@/components/piel'
+import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
+import { modelo3dDe } from '@/data/modelos3d'
+
+const Visor3DPieza = lazy(() => import('./Visor3DPieza'))
+
+const PAPEL = { backgroundColor: '#ffffff' } as const
+
+export function VistaPieza3D({ codigoFabricante, codigoSAP, className }: {
+  codigoFabricante?: string | null
+  codigoSAP?: string | null
+  className?: string
+}) {
+  const enlace = useMemo(() => modelo3dDe(codigoFabricante, codigoSAP), [codigoFabricante, codigoSAP])
+  const primeraVariante = enlace?.variantes[0]?.id ?? ''
+  const [variante, setVariante] = useState(primeraVariante)
+  // Una pieza suelta (no el cuerpo ni el conjunto) abre explosionada: montada, el perno o el pasador quedan dentro.
+  const abrirExplosionado = enlace?.resaltar != null && enlace.resaltar !== 1
+  const [explosionado, setExplosionado] = useState(abrirExplosionado)
+  const [vista, setVista] = useState(0)
+  useEffect(() => { setVariante(primeraVariante); setExplosionado(abrirExplosionado) }, [primeraVariante, abrirExplosionado, codigoFabricante])
+
+  if (!enlace) return null
+  const { modelo, variantes, resaltar } = enlace
+  const v = variantes.find(x => x.id === variante) ?? variantes[0]
+  if (!v) return null
+  const pieza = resaltar != null ? modelo.piezas.find(p => p.pos === resaltar) : null
+  const rotulo = pieza
+    ? `Pos. ${pieza.pos} · ${pieza.nombre} en el prisma ${v.etiqueta} · fig. ${v.fig}`
+    : `Conjunto ${v.conjunto} · ${v.etiqueta} · fig. ${v.fig}`
+
+  return (
+    <section className={className} aria-label="Vista 3D de la pieza">
+      <div className="mb-1.5 flex items-center gap-1.5 text-caption tracking-wide text-muted-foreground">
+        <Box className="h-3.5 w-3.5" aria-hidden />
+        Vista 3D
+      </div>
+      <div className="relative h-[240px] overflow-hidden rounded-card ring-1 ring-inset ring-border" style={PAPEL}>
+        <ErrorBoundary fallback={<p className="p-4 text-footnote text-muted-foreground">No se pudo mostrar el modelo 3D en este equipo.</p>}>
+          <Suspense fallback={<div className="h-full w-full animate-pulse bg-muted/40" aria-label="Cargando modelo 3D" />}>
+            <Visor3DPieza modelo={modelo} variante={v.id} explosionado={explosionado} resaltar={resaltar} vista={vista} />
+          </Suspense>
+        </ErrorBoundary>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <PielButton variant="tinted" aria-pressed={explosionado} onClick={() => setExplosionado(x => !x)}>
+          {explosionado ? 'Montado' : 'Explosionado'}
+        </PielButton>
+        <PielButton variant="plain" onClick={() => setVista(n => n + 1)} aria-label="Volver a la vista de la lámina">
+          <RotateCcw /> Vista lámina
+        </PielButton>
+        {variantes.length > 1 && (
+          <SegmentedControl
+            ajustado
+            ariaLabel="Ángulo del prisma"
+            value={v.id}
+            onChange={setVariante}
+            segments={variantes.map(x => ({ value: x.id, label: x.etiqueta }))}
+          />
+        )}
+      </div>
+      <p className="mt-1.5 text-footnote text-foreground">{rotulo}</p>
+      <p className="text-footnote text-muted-foreground">
+        En planta: {v.identificacion.toLowerCase()}. {modelo.nota}
+      </p>
+    </section>
+  )
+}

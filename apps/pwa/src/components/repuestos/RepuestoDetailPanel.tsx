@@ -28,6 +28,7 @@ import { agruparDondeSeUsa, totalDondeSeUsa, plantaCorta, detalleUnidades, equip
 import { tituloFamilia } from '@/utils/repuestos/facetasEquipo'
 import { rutaExpedienteEquipo } from '@/services/equipos/enlaceExpediente'
 import { fotosParaEquipos } from '@/hooks/repuestos/documentacionDeRepuesto'
+import { VistaPieza3D } from '@/components/repuestos/vista3d/VistaPieza3D'
 
 export interface UbicacionEstructurada { pasillo?: string; estante?: string; nivel?: string }
 
@@ -807,6 +808,9 @@ export function RepuestoDetailPanel({ item, plantaDe, equiposEnFoco, areaName, v
             )}
           </p>
 
+          {/* Vista 3D: solo si la pieza tiene modelo (data/modelos3d.ts) */}
+          <VistaPieza3D className="mb-5 px-4" codigoFabricante={item.codigoFabricante} codigoSAP={item.codigoSAP} />
+
           {/* Carrusel de fotos: solo si hay */}
           {allPhotos.length > 0 && (
             <div className="mb-5 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none]" aria-label="Fotos del repuesto">
@@ -975,6 +979,9 @@ export function RepuestoDetailPanel({ item, plantaDe, equiposEnFoco, areaName, v
             </button>
           </div>
         )}
+
+        {/* Vista 3D junto a la foto: solo si la pieza tiene modelo (data/modelos3d.ts) */}
+        <VistaPieza3D className="mb-3" codigoFabricante={item.codigoFabricante} codigoSAP={item.codigoSAP} />
 
         {/* Nombre + SAP */}
         {nv.esComun ? (

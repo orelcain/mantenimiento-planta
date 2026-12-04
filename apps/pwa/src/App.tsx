@@ -43,6 +43,7 @@ const FichaBodegaDevPage = lazyWithReload(() => import('@/pages/dev/FichaBodegaD
 const BodegaStockDevPage = lazyWithReload(() => import('@/pages/dev/BodegaStockDevPage').then((mod) => ({ default: mod.BodegaStockDevPage })))
 const PaseBitacoraDevPage = lazyWithReload(() => import('@/pages/dev/PaseBitacoraDevPage').then((mod) => ({ default: mod.PaseBitacoraDevPage })))
 const AcrDevPage = lazyWithReload(() => import('@/pages/dev/AcrDevPage').then((mod) => ({ default: mod.AcrDevPage })))
+const Vista3DDevPage = lazyWithReload(() => import('@/pages/dev/Vista3DDevPage').then((mod) => ({ default: mod.Vista3DDevPage })))
 const PendientesDevPage = lazyWithReload(() => import('@/pages/dev/PendientesDevPage').then((mod) => ({ default: mod.PendientesDevPage })))
 const InspeccionDevPage = lazyWithReload(() => import('@/pages/dev/InspeccionDevPage').then((mod) => ({ default: mod.InspeccionDevPage })))
 const NuevosPage = lazyWithReload(() => import('@/pages/NuevosPage').then((mod) => ({ default: mod.NuevosPage })))
@@ -539,6 +540,17 @@ export function App() {
                   element={
                     <Suspense fallback={<LoadingScreen />}>
                       <BitacoraDevPage />
+                    </Suspense>
+                  }
+                />
+              )}
+              {/* Solo desarrollo: la ficha del repuesto con su vista 3D (prismas BAADER 142), sin Firestore. */}
+              {import.meta.env.DEV && (
+                <Route
+                  path="/dev/vista-3d"
+                  element={
+                    <Suspense fallback={<LoadingScreen />}>
+                      <Vista3DDevPage />
                     </Suspense>
                   }
                 />
