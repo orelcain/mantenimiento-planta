@@ -14,7 +14,7 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 ## 2026-12-03 · claude · Repuestos: carro de la grapa de cola BAADER 142 en 3D (v4.29.0, depende de #1519)
 - Hecho: carro completo de la fig. 149 del catálogo 499 (1421720000), 72 instancias de 36 mallas, en la ficha de sus repuestos; visor con giro por instancia, resaltado múltiple (pos. 11 y 12), siluetas de vista, encuadre en el plano de la lámina y alto por modelo.
 - Archivos: public/modelos3d/baader-142-carro.glb, data/modelos3d.ts (CARRO_B142, +test), components/repuestos/vista3d (Visor3DPieza, VistaPieza3D, silueta.ts), pages/dev/Vista3DDevPage.tsx. Taller: C:/Users/orelc/dev/taller-3d/carro-b142.
-- Verificación: tsc, eslint (tope 30, sin avisos nuevos), vitest 11, audit-piel; Chromium headless en /dev/vista-3d (claro/oscuro, 1100/375 px, montado/explosionado). Coincidencia con la lámina: 40,5 % total; piezas grandes 55–83 % (meta 85 % no alcanzada, ver PR).
+- Verificación: tsc, eslint (tope 30, sin avisos nuevos), vitest 11, audit-piel; Chromium headless en /dev/vista-3d (claro/oscuro, 1100/375 px, montado/explosionado). Coincidencia con la lámina: 40,5 % total; piezas grandes 35–83 % (meta 85 % no alcanzada, ver PR).
 - Estado: EN REVISIÓN. Sigue: afinar placa 1, guías izquierdas y palancas 15/16; el montado de los grupos 3–16 y 21–36 es supuesto.
 
 ## 2026-12-03 · claude · Repuestos: vista 3D de la pieza con explosionado — prismas BAADER 142 (v4.28.0, PR #1519)
