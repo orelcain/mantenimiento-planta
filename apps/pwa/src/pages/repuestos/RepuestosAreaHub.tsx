@@ -90,6 +90,7 @@ import { FilaRepuestoMovil } from '@/components/repuestos/FilaRepuestoMovil'
 import { ChipsFiltroMovil, MasFiltrosSheet } from '@/components/repuestos/FiltrosMovilRepuestos'
 import { chipsFiltroMovil, filtrosHojaRestantes, resumenMas } from '@/components/repuestos/chipsFiltroMovil'
 import { clavesConModelo3d, ocultoPorFocoSap } from '@/components/repuestos/filtroModelo3d'
+import { mapaDePartes, relacionConjunto } from '@/components/repuestos/conjuntos'
 import { hayAlgoQueExportar } from '@/utils/repuestos/alcanceDeExportacion'
 import { Button as PButton, CellIcon, ListCell, ListGroup, SegmentedControl, Sheet as PSheet } from '@/components/piel'
 import { GaleriaRepuestos } from '@/components/repuestos/GaleriaRepuestos'
@@ -964,6 +965,7 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
 
   const comunSinStockActivo = repComunSinStock && repStockFilter === 'out'
   const claves3d = useMemo(() => clavesConModelo3d(areaRepuestos), [areaRepuestos])
+  const mapaBom = useMemo(() => mapaDePartes(areaRepuestos), [areaRepuestos])
 
   /** Filtros de la hoja y de la barra, salvo el que se omite (para contar sus opciones). */
   const pasaFiltros = useCallback((r: AreaRepuestoRow, omitir?: 'clase' | 'tipo' | 'stock' | 'lista' | 'favEq' | '3d'): boolean => {
@@ -3053,6 +3055,11 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
       {selectedRep && (
         <RepuestoDetailPanel
           item={selectedRep}
+          conjunto={{
+            ...relacionConjunto(selectedRep, areaRepuestos, mapaBom),
+            // Abrir el conjunto o la parte: se busca por su código (puede ser despiece sin SAP).
+            onAbrir: (r) => { setRepQuery(r.codigoFabricante || r.codigoSAP); setShowingAll(true); setRepSoloSap(false); setSelectedRowKey(r.rowKey) },
+          }}
           plantaDe={plantaDe}
           equiposEnFoco={equiposEnFoco}
           areaName={showingAll ? 'Todas las áreas' : (formatNombreSAP(selectedNode?.nombre).nombre || selectedNode?.nombre || '')}

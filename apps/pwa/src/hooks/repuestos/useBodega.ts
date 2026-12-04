@@ -88,6 +88,8 @@ export interface BodegaMergedItem {
   nombresComunes?: string[]
   /** Slugs de máquina para las que este repuesto es "común" (marca compartida). */
   comunEn?: string[]
+  /** Conjunto: códigos de sus partes (ver components/repuestos/conjuntos.ts). */
+  partes?: string[]
   /** Cuántas lleva la máquina (BOM de SAP PM). Informa al solicitar; no manda la cantidad. */
   cantidadPorMaquina?: number
   tipo?: string
@@ -449,6 +451,7 @@ export function useBodega(catalogRepuestos: GlobalSearchResult[]) {
         alias: rep.alias,
         nombresComunes: Array.isArray(rep.nombresComunes) ? rep.nombresComunes : undefined,
         comunEn: Array.isArray(rep.comunEn) ? rep.comunEn : undefined,
+        partes: Array.isArray(rep.partes) ? rep.partes : undefined,
         cantidadPorMaquina: typeof rep.cantidadPorMaquina === 'number' && rep.cantidadPorMaquina > 0 ? rep.cantidadPorMaquina : undefined,
         tipo: rep.tipo,
         clase: rep.clase,
