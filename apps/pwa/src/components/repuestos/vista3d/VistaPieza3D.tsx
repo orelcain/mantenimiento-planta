@@ -27,7 +27,7 @@ export function VistaPieza3D({ codigoFabricante, codigoSAP, className }: {
   const primeraVariante = enlace?.variantes[0]?.id ?? ''
   const [variante, setVariante] = useState(primeraVariante)
   // Una pieza suelta (no el cuerpo ni el conjunto) abre explosionada: montada, el perno o el pasador quedan dentro.
-  const abrirExplosionado = enlace?.resaltar != null && enlace.resaltar !== 1
+  const abrirExplosionado = !!enlace && enlace.resaltar.some(r => enlace.modelo.piezas.find(p => p.pos === r)?.material !== 'cuerpo')
   const [explosionado, setExplosionado] = useState(abrirExplosionado)
   const [vista, setVista] = useState(0)
   useEffect(() => { setVariante(primeraVariante); setExplosionado(abrirExplosionado) }, [primeraVariante, abrirExplosionado, codigoFabricante])
@@ -36,10 +36,11 @@ export function VistaPieza3D({ codigoFabricante, codigoSAP, className }: {
   const { modelo, variantes, resaltar } = enlace
   const v = variantes.find(x => x.id === variante) ?? variantes[0]
   if (!v) return null
-  const pieza = resaltar != null ? modelo.piezas.find(p => p.pos === resaltar) : null
+  const pieza = resaltar.length ? modelo.piezas.find(p => p.pos === resaltar[0]) : null
+  const etiqueta = modelo.variantes.length > 1 ? ` ${v.etiqueta}` : ''
   const rotulo = pieza
-    ? `Pos. ${pieza.pos} · ${pieza.nombre} en el prisma ${v.etiqueta} · fig. ${v.fig}`
-    : `Conjunto ${v.conjunto} · ${v.etiqueta} · fig. ${v.fig}`
+    ? `Pos. ${resaltar.join(' y ')} · ${pieza.nombre} en ${modelo.enConjunto}${etiqueta} · fig. ${v.fig}`
+    : `Conjunto ${v.conjunto}${etiqueta} · fig. ${v.fig}`
 
   return (
     <section className={className} aria-label="Vista 3D de la pieza">
@@ -47,7 +48,7 @@ export function VistaPieza3D({ codigoFabricante, codigoSAP, className }: {
         <Box className="h-3.5 w-3.5" aria-hidden />
         Vista 3D
       </div>
-      <div className="relative h-[240px] overflow-hidden rounded-card ring-1 ring-inset ring-border" style={PAPEL}>
+      <div className="relative overflow-hidden rounded-card ring-1 ring-inset ring-border" style={{ ...PAPEL, height: modelo.altoVisor ?? 240 }}>
         <ErrorBoundary fallback={<p className="p-4 text-footnote text-muted-foreground">No se pudo mostrar el modelo 3D en este equipo.</p>}>
           <Suspense fallback={<div className="h-full w-full animate-pulse bg-muted/40" aria-label="Cargando modelo 3D" />}>
             <Visor3DPieza modelo={modelo} variante={v.id} explosionado={explosionado} resaltar={resaltar} vista={vista} />
@@ -73,7 +74,7 @@ export function VistaPieza3D({ codigoFabricante, codigoSAP, className }: {
       </div>
       <p className="mt-1.5 text-footnote text-foreground">{rotulo}</p>
       <p className="text-footnote text-muted-foreground">
-        En planta: {v.identificacion.toLowerCase()}. {modelo.nota}
+        En planta: {v.identificacion.toLowerCase()}.{modelo.nota ? ` ${modelo.nota}` : ''}
       </p>
     </section>
   )
