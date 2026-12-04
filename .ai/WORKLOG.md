@@ -1364,3 +1364,10 @@ Estos seguían abiertos cuando se compactó el historial (2026-07-30):
 - Mapa de planta (solo piel Apple): la barra flota sobre el plano en 3 cápsulas (título, herramientas, 3D + nivel + vistas); activos = `vidrio-lente`; selector de nivel y barra de selección en vidrio. El alto real de la barra (`--mapa-barra-h`, ResizeObserver) baja los controles superiores de Leaflet y el panel de capas.
 - Verificación: preview :5174 con arnés temporal de sesión (no commiteado), 375/1024/1440, claro y oscuro; piel anterior sin `.mapa-vidrio` ni `.vidrio-barra`. Test nuevo roto a propósito (detectó la mutación).
 - Fuera de alcance: el panel de capas del mapa sigue oscuro fijo en vista clara.
+
+## 2026-12-03 · Repuestos 3D en serie · fase 1, plan e inventario (Claude)
+
+- Inventario de láminas: BAADER 142 (catálogo 499) 309 figuras / 3.372 posiciones; BAADER 200 (549) 213 / 3.801; GEA 184 mecánico 361 / 3.854, herramental 72 / 522; GEA 108 mecánico 275 / 2.075.
+- Cruce de solo lectura con Firestore (`repuestos`, `bodega`, movimientos, bitácora, solicitudes). Lectores validados contra `posicionManual`: 142 99,9 %, 200 95 %.
+- La 200 es escaneada y la GEA sin escala verificada: ambas piden una pieza canario. Señal de consumo casi nula (0 salidas): el orden usa SAP y stock.
+- `docs/repuestos-3d/PLAN.md` con 590 filas y 5 piezas propuestas (fig. 65, 57, 25, 77 y 259 de la 142). Espera el OK de Orel.

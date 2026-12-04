@@ -6,6 +6,9 @@ No tomes una tarea que ya está EN CURSO por otro.
 
 ## En curso
 
+- [ ] **Repuestos 3D en serie (BAADER 142 → 200 → GEA)** — EN CURSO — claude (rama `claude/repuestos-3d-serie-977897`, sale de #1519).
+  Plan e inventario en `docs/repuestos-3d/PLAN.md`. Fase 1 (plan) hecha; espera el OK de Orel a las 5 primeras piezas.
+
 - [ ] **Repuestos: vista 3D de la pieza (prismas BAADER 142)** — EN REVISIÓN (PR #1519) — claude (rama `claude/repuestos-vista-3d-74fe17`).
   Visor 3D reutilizable (GLB en `public/modelos3d/` + registro por nº de parte) en la ficha del repuesto,
   girable y con «Explosionado» como la lámina del catálogo 499 (fig. 139-141).
