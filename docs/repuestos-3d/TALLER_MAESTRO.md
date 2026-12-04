@@ -109,7 +109,7 @@ Mockup: `docs/repuestos-3d/mockup-taller-maestro.html`.
 
 | Paso | Qué | Por qué en este orden | Sale con |
 |---|---|---|---|
-| 0 | ~~Cerrar las 5 dudas en las láminas~~ hecho 04-12 | Nada se modela sobre una suposición | Queda solo: ¿la máquina nueva tiene guillotina? (Orel, en planta) |
+| 0 | ~~Cerrar las 5 dudas en las láminas~~ hecho 04-12 | Nada se modela sobre una suposición | Guillotina: existe en la máquina nueva (Orel, 04-12), sin lámina en el 499; se modela desde medidas y fotos de planta |
 | 1 | Esqueleto: `talleres3d.ts`, riel, carga por herramienta, fantasmas; transporte (carro y cadena) + excavador A | Todo eso ya existe: el taller anda desde el día 1 con 1 herramienta real | PR con la ruta en Aprendizaje (EN DESARROLLO) |
 | 2 | Puntero: fig. 57 (otra sesión) + 65 (hecha) + 66 | Ya en curso; lo usa el palpador | Estación 4 real |
 | 3 | Excavador B: fig. 88–91, 107 | Calca el patrón y la cinemática del A | Estación 7 real |
@@ -131,6 +131,6 @@ Fuera de este plan: no tocar `punzon-b142` (otra sesión) ni el kit `sandbox\ink
 - [aprobada 04-12 #taller] Medida del 95 % · elegí: por pieza (eje ≥ 95, sobra ≤ 5) y la herramienta muestra % de piezas cerradas · alternativa: % de tinta del conjunto a ≤ 1 mm
 - [aprobada 04-12 #taller] Numeración de estaciones · elegí: 1–9 en el orden del pescado, declarada nuestra, con el nombre del manual 498 y el de la 499 debajo · alternativa: agrupar por motor SM1–SM5
 - [aprobada 04-12 #taller] Orden de producción · elegí: esqueleto con A → puntero → B → aspirador → cuchilla → medición/centraje → expulsor y guillotina · alternativa: orden del recorrido del pescado (1 a 9)
-- [propuesta 04-12 #taller] Dedo palpador fig. 65 · elegí: va en la estación 4 con el punzón (misma familia de nº de parte) · alternativa: en la estación 2 de medición
-- [propuesta 04-12 #taller] Centraje de cuchilla fig. 50 · elegí: va en la estación 5 con la cuchilla; la 3 es solo la fig. 41 · alternativa: juntar 41 y 50 en la estación 3
-- [propuesta 04-12 #taller] Guillotina · elegí: caja fantasma «sin lámina en el catálogo 2014» hasta que Orel confirme si existe en la máquina nueva · alternativa: sacarla del riel
+- [aprobada 04-12 #taller] Dedo palpador fig. 65 · elegí: va en la estación 4 con el punzón (misma familia de nº de parte) · alternativa: en la estación 2 de medición
+- [aprobada 04-12 #taller] Centraje de cuchilla fig. 50 · elegí: va en la estación 5 con la cuchilla; la 3 es solo la fig. 41 · alternativa: juntar 41 y 50 en la estación 3
+- [aprobada 04-12 #taller] Guillotina · elegí: caja fantasma «sin lámina en el catálogo 2014» (Orel confirmó el 04-12 que la máquina nueva SÍ la tiene; falta su lámina o medida en planta) · alternativa: sacarla del riel
