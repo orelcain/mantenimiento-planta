@@ -123,6 +123,8 @@ export interface Repuesto {
   comunEn?: string[];
   /** Sub-repuestos: docId del repuesto padre en la colección plana */
   parentRepuestoId?: string | null;
+  /** Conjunto: códigos (fabricante o SAP) de sus partes. Ver components/repuestos/conjuntos.ts */
+  partes?: string[];
   /** Marca física (repuestos migrados desde plantAssets: motores/bombas) */
   marca?: string;
   /** Modelo/tipo físico (ej. RNYM08-1320B-30) */
