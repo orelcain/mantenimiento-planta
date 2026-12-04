@@ -47,11 +47,15 @@ export interface Visor3DPiezaProps {
   contexto?: 'conjunto' | 'pieza'
   /** Cambia para volver a la isométrica de la lámina. */
   vista: number
+  /** Desarme por pasos: piezas con `paso` ≤ este valor quedan afuera (null = según `explosionado`). */
+  paso?: number | null
 }
 
 const CERO = [0, 0, 0] as const
 
-function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto', vista }: Visor3DPiezaProps) {
+function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto', vista, paso = null }: Visor3DPiezaProps) {
+  // Una pieza está afuera si todo está explosionado o si ya salió en el desarme por pasos.
+  const afuera = (p: Pieza3D) => explosionado || (paso != null && p.paso != null && p.paso <= paso)
   const { scene } = useGLTF(url(modelo.glb))
   const { camera, size, invalidate } = useThree()
   const controles = useRef<ElementRef<typeof OrbitControls> | null>(null)
@@ -94,8 +98,8 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
   useEffect(() => {
     const caja = new THREE.Box3()
     for (const x of piezas) {
-      if (!x || (x.p.soloExplosionado && !explosionado)) continue
-      const d = explosionado ? x.p.explosionado : x.p.montado
+      if (!x || (x.p.soloExplosionado && !afuera(x.p))) continue
+      const d = afuera(x.p) ? x.p.explosionado : x.p.montado
       caja.union(x.caja.clone().translate(new THREE.Vector3(...d)))
     }
     // Ajuste en el plano de la lámina (no la esfera envolvente): un conjunto alto explosionado llena el lienzo.
@@ -112,7 +116,18 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
     objetivo.current.zoom = 0.92 * Math.min(size.width / (u1 - u0), size.height / (v1 - v0))
     encuadrando.current = true
     invalidate()
-  }, [piezas, explosionado, modelo, size.width, size.height, invalidate])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `afuera` depende solo de explosionado y paso
+  }, [piezas, explosionado, paso, modelo, size.width, size.height, invalidate])
+
+  // Desarme por pasos: las piezas que salen en el paso actual van con el color de acento.
+  useEffect(() => {
+    for (const x of piezas) {
+      if (!x || (resaltar.length > 0 && !resaltar.includes(x.p.pos))) continue
+      const mat = paso != null && paso > 0 && x.p.paso === paso ? MATERIALES.resaltado : MATERIALES[x.p.material]
+      for (const s of x.siluetas) s.malla.material = mat
+    }
+    invalidate()
+  }, [piezas, paso, resaltar, invalidate])
 
   // Vista lámina: cámara en la dirección isométrica del catálogo.
   useEffect(() => {
@@ -133,11 +148,12 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
     piezas.forEach((x, i) => {
       const g = grupos.current[i]
       if (!x || !g) return
-      g.visible = explosionado || !x.p.soloExplosionado
-      const d = explosionado ? x.p.explosionado : x.p.montado
+      const fuera = afuera(x.p)
+      g.visible = fuera || !x.p.soloExplosionado
+      const d = fuera ? x.p.explosionado : x.p.montado
       const destino = new THREE.Vector3(...d)
       if (g.position.distanceTo(destino) > 0.05) { g.position.lerp(destino, k); quieto = false } else g.position.copy(destino)
-      const r = (explosionado && x.p.rotExplosionado) || x.p.rot || CERO
+      const r = (fuera && x.p.rotExplosionado) || x.p.rot || CERO
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...r.map(v => v * Math.PI / 180) as [number, number, number]))
       if (g.quaternion.angleTo(q) > 0.001) { g.quaternion.slerp(q, k); quieto = false } else g.quaternion.copy(q)
     })
