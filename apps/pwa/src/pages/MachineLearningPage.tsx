@@ -6,7 +6,7 @@
  * Si la seccion esta vacia, muestra empty state.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   BookOpen, ListChecks, GitBranch, AlertTriangle, Wrench, ChevronDown,
   ChevronLeft, ChevronRight, Image as ImageIcon,
@@ -203,9 +203,13 @@ export function MachineLearningPage() {
   const navigate = useNavigate()
   const { isAuthenticated, user } = useAuthStore()
   // Arranca en "Consulta rápida" si la máquina tiene ficha express (uso terreno).
-  const [activeTab, setActiveTab] = useState<TabId>(() =>
-    slug && hasQuickRef(slug) ? 'quickref' : 'manual',
-  )
+  // `?tab=` abre una pestaña de contenido directo (lo usa el hub al desplegar una cifra).
+  const [searchParams] = useSearchParams()
+  const [activeTab, setActiveTab] = useState<TabId>(() => {
+    const pedida = searchParams.get('tab')
+    if (pedida === 'manual' || pedida === 'procedures' || pedida === 'flows' || pedida === 'diagnosis') return pedida
+    return slug && hasQuickRef(slug) ? 'quickref' : 'manual'
+  })
   const [procedures, setProcedures] = useState<Procedure[]>([])
   const [manualSections, setManualSections] = useState<ManualSection[]>([])
   const [flows, setFlows] = useState<Flow[]>([])
