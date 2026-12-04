@@ -136,7 +136,7 @@ export const CARRO_B142: Modelo3D = {
     { pos: 12, nombre: 'Perno con collar', nodo: 't11', material: 'oscuro', montado: [114, 36, 84], explosionado: [251, 333.76, 260.13], rotExplosionado: [0, 0, 10.8] },
     { pos: 10, nombre: 'Rodillo', nodo: 'r10', material: 'acero', montado: [114, 26, 84], explosionado: [251, 281.38, 272.28], rotExplosionado: [0, 0, 10.8] },
     { pos: 9, nombre: 'Placa', nodo: 'p9d', material: 'acero', montado: [114, 26, 84], explosionado: [251, 257.06, 283.91], rotExplosionado: [0, 0, 10.8] },
-    { pos: 8, nombre: 'Resorte', nodo: 'm8', material: 'acero', montado: [114, 10, 118], explosionado: [248.58, 205.46, 380.66], rotExplosionado: [0, 0, 10.8] },
+    { pos: 8, nombre: 'Resorte', nodo: 'm8', material: 'acero', montado: [114, 10, 118], explosionado: [248.56, 205.48, 380.7], rotExplosionado: [0, 0, 10.8] },
     { pos: 5, nombre: 'Segmento dentado', nodo: 's5', material: 'acero', montado: [114, 10, 136], explosionado: [251, 162.2, 398.38], rotExplosionado: [0, 0, 10.8] },
     { pos: 6, nombre: 'Tornillo M8x10', nodo: 't6d', material: 'oscuro', montado: [123, 10, 130], explosionado: [251, 260.49, 476.3], rot: [-90, 0, 0], rotExplosionado: [0, 0, -79.2] },
     { pos: 3, nombre: 'Anillo de retención', nodo: 'a3', material: 'acero', montado: [114, 10, 110], explosionado: [251, 203.6, 465.12], rot: [-90, 0, 0], rotExplosionado: [-90, 0, 0] },
