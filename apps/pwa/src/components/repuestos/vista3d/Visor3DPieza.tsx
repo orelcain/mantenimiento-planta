@@ -58,6 +58,8 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
   const grupos = useRef<(THREE.Object3D | null)[]>([])
   const objetivo = useRef({ zoom: 1, centro: new THREE.Vector3() })
   const primera = useRef(true)
+  // El encuadre automático solo corre tras explotar/unir o «Vista lámina»; después manda el usuario (zoom, paneo).
+  const encuadrando = useRef(true)
 
   // Un clon por pieza (comparte geometría con el GLB en caché), con sus materiales y una línea de
   // silueta por malla: el contorno de cilindros y curvas depende del punto de vista (no viene en el GLB).
@@ -108,6 +110,7 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
     const c = caja.getCenter(new THREE.Vector3())
     objetivo.current.centro.copy(der.clone().multiplyScalar((u0 + u1) / 2).addScaledVector(arr, (v0 + v1) / 2).addScaledVector(dir, c.dot(dir)))
     objetivo.current.zoom = 0.92 * Math.min(size.width / (u1 - u0), size.height / (v1 - v0))
+    encuadrando.current = true
     invalidate()
   }, [piezas, explosionado, modelo, size.width, size.height, invalidate])
 
@@ -119,6 +122,7 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
     camera.position.copy(c).addScaledVector(dir, 1000)
     controles.current?.target.copy(c)
     camera.lookAt(c)
+    encuadrando.current = true
     invalidate()
   }, [vista, modelo, camera, invalidate])
 
@@ -139,12 +143,16 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
     })
     const cam = camera as THREE.OrthographicCamera
     const { zoom, centro } = objetivo.current
-    if (Math.abs(cam.zoom - zoom) > zoom * 0.002) { cam.zoom += (zoom - cam.zoom) * k; quieto = false } else cam.zoom = zoom
-    cam.updateProjectionMatrix()
     const ctl = controles.current
-    if (ctl && ctl.target.distanceTo(centro) > 0.05) {
-      const delta = centro.clone().sub(ctl.target).multiplyScalar(k)
-      ctl.target.add(delta); cam.position.add(delta); ctl.update(); quieto = false
+    if (encuadrando.current) {
+      let llego = true
+      if (Math.abs(cam.zoom - zoom) > zoom * 0.002) { cam.zoom += (zoom - cam.zoom) * k; llego = false } else cam.zoom = zoom
+      cam.updateProjectionMatrix()
+      if (ctl && ctl.target.distanceTo(centro) > 0.05) {
+        const delta = centro.clone().sub(ctl.target).multiplyScalar(k)
+        ctl.target.add(delta); cam.position.add(delta); ctl.update(); llego = false
+      }
+      if (llego) encuadrando.current = false; else quieto = false
     }
     primera.current = false
     // Siluetas: solo cuando cambia la dirección de la cámara (girar), no en cada cuadro.
@@ -170,8 +178,9 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
           <primitive object={x.o} />
         </group>
       ))}
-      {/* Sin zoom: el encuadre es automático y la rueda debe seguir desplazando la ficha. */}
-      <OrbitControls ref={controles} makeDefault enablePan={false} enableZoom={false} enableDamping={false} />
+      {/* Girar, zoom (rueda/pellizco) y paneo (clic derecho/dos dedos); «Vista lámina» vuelve al encuadre. */}
+      <OrbitControls ref={controles} makeDefault enableDamping={false} zoomToCursor minZoom={0.05} maxZoom={60}
+        onStart={() => { encuadrando.current = false }} />
     </>
   )
 }
