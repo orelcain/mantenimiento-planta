@@ -12,7 +12,7 @@
  *  - Fase 7: búsqueda global del topbar + promover hub a vista por defecto.
  */
 import { useState, useMemo, useEffect, useCallback, useRef, Fragment } from 'react'
-import { Search, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Cog, ImageOff, Plus, ClipboardList, Menu, History, Trash2, Star, Download, X, MoreVertical, Copy, Check, Boxes, Wrench, Settings2, MapPin, Shapes, Image as ImageIcon, MoreHorizontal, MessageCircle, ListPlus, ShoppingBasket } from 'lucide-react'
+import { Search, ChevronRight, ChevronLeft, ChevronDown, ChevronUp, Cog, ImageOff, Plus, ClipboardList, Menu, History, Trash2, Star, Download, X, MoreVertical, Copy, Check, Boxes, Wrench, Settings2, MapPin, Shapes, Image as ImageIcon, MoreHorizontal, MessageCircle, ListPlus, ShoppingBasket, Box } from 'lucide-react'
 import { isCommonPartSap, machinesForCommonSap } from '@/data/commonPartsByMachine'
 import { esComun, esDespiece, contarCon } from '@/hooks/repuestos/filtrosDeRepuestos'
 import { quitarEquipoDeRepuesto } from '@/hooks/repuestos/quitarEquipo'
@@ -89,6 +89,7 @@ import { usePielApple } from '@/hooks/usePielApple'
 import { FilaRepuestoMovil } from '@/components/repuestos/FilaRepuestoMovil'
 import { ChipsFiltroMovil, MasFiltrosSheet } from '@/components/repuestos/FiltrosMovilRepuestos'
 import { chipsFiltroMovil, filtrosHojaRestantes, resumenMas } from '@/components/repuestos/chipsFiltroMovil'
+import { clavesConModelo3d, ocultoPorFocoSap } from '@/components/repuestos/filtroModelo3d'
 import { hayAlgoQueExportar } from '@/utils/repuestos/alcanceDeExportacion'
 import { Button as PButton, CellIcon, ListCell, ListGroup, SegmentedControl, Sheet as PSheet } from '@/components/piel'
 import { GaleriaRepuestos } from '@/components/repuestos/GaleriaRepuestos'
@@ -522,6 +523,7 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
   useEffect(() => { setFavEqFiltro(null); setFavEqRep(null) }, [selectedEquipMachineId])
   // Móvil: «Con fotos» — la tira de miniaturas solo existe en filas con foto (4 % de las filas).
   const [repConFotos, setRepConFotos] = useState(false)
+  const [repCon3d, setRepCon3d] = useState(false)
   // Vista «Lista» (tabla de siempre) o «Galería» (fotos + avance). Se recuerda por navegador.
   const [vistaRep, setVistaRep] = useState<'lista' | 'galeria'>(() => {
     try { return localStorage.getItem('repuestos.vista') === 'galeria' ? 'galeria' : 'lista' } catch { return 'lista' }
@@ -961,10 +963,12 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
   }, [listFilter, favLists])
 
   const comunSinStockActivo = repComunSinStock && repStockFilter === 'out'
+  const claves3d = useMemo(() => clavesConModelo3d(areaRepuestos), [areaRepuestos])
 
   /** Filtros de la hoja y de la barra, salvo el que se omite (para contar sus opciones). */
-  const pasaFiltros = useCallback((r: AreaRepuestoRow, omitir?: 'clase' | 'tipo' | 'stock' | 'lista' | 'favEq'): boolean => {
+  const pasaFiltros = useCallback((r: AreaRepuestoRow, omitir?: 'clase' | 'tipo' | 'stock' | 'lista' | 'favEq' | '3d'): boolean => {
     if (repConFotos && fotosDeFila(r).length === 0) return false
+    if (omitir !== '3d' && repCon3d && !claves3d.has(r.rowKey)) return false
     if (omitir !== 'favEq' && selectedEquipKey && favEqFiltro) {
       if (favEqFiltro === '*' ? !favEq.esFavorito(r) : !favEq.enLista(favEqFiltro, r)) return false
     }
@@ -974,7 +978,7 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
     if (omitir !== 'clase' && repClaseFilter !== 'all' && (r.clase || 'repuesto') !== repClaseFilter) return false
     if (omitir !== 'tipo' && repTipoFilter !== 'all' && tipoLabelOf(r.tipo) !== repTipoFilter) return false
     return true
-  }, [repConFotos, idsDeLista, repStockFilter, comunSinStockActivo, repClaseFilter, repTipoFilter, selectedEquipKey, favEqFiltro, favEq])
+  }, [repConFotos, repCon3d, claves3d, idsDeLista, repStockFilter, comunSinStockActivo, repClaseFilter, repTipoFilter, selectedEquipKey, favEqFiltro, favEq])
 
   // Los equipos que definen el alcance de un repuesto: la máquina del árbol o la faceta de equipo.
   const equiposDelAlcance = useCallback((r: AreaRepuestoRow, f: Faceta | null) => {
@@ -1004,8 +1008,8 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
   // Foco SAP: oculta el despiece sin código SAP (default). El conteo de lo oculto
   // alimenta el interruptor "ver despiece".
   const baseSap = useMemo(
-    () => (repSoloSap ? baseSinFav.filter((r) => !esDespiece(r)) : baseSinFav),
-    [baseSinFav, repSoloSap],
+    () => baseSinFav.filter((r) => !ocultoPorFocoSap(r, repSoloSap, repCon3d)),
+    [baseSinFav, repSoloSap, repCon3d],
   )
   // Resultados sin la faceta de equipo: de acá salen los chips. Con una máquina elegida no hay chips
   // (la máquina ya es el filtro).
@@ -1021,42 +1025,48 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
     return aplicaFavoritos(enFaceta, facetaEfectiva)
   }, [baseSinFav, facetaEfectiva, plantaDe, aplicaFavoritos])
   const filteredRep = useMemo(
-    () => (repSoloSap ? filteredBase.filter((r) => !esDespiece(r)) : filteredBase),
-    [filteredBase, repSoloSap],
+    () => filteredBase.filter((r) => !ocultoPorFocoSap(r, repSoloSap, repCon3d)),
+    [filteredBase, repSoloSap, repCon3d],
   )
   const despieceOcultos = useMemo(
-    () => (repSoloSap ? contarCon(filteredBase, esDespiece) : 0),
-    [filteredBase, repSoloSap],
+    () => contarCon(filteredBase, (r) => ocultoPorFocoSap(r, repSoloSap, repCon3d)),
+    [filteredBase, repSoloSap, repCon3d],
   )
 
   // Cuántas piezas tiene el chip «★ Favoritos»: comunes del alcance + mías del alcance, sin repetir.
   // El alcance es la máquina del árbol o la faceta de equipo activa (sin ellas, todo el área).
   // Sobre lo que deja la búsqueda y los filtros: el número del chip es lo que verá al tocarlo.
   const favoritosEnScope = useMemo(() => {
-    const base = repSoloSap ? baseSinFav.filter((r) => !esDespiece(r)) : baseSinFav
+    const base = baseSinFav.filter((r) => !ocultoPorFocoSap(r, repSoloSap, repCon3d))
     const filas = facetaEfectiva ? base.filter((r) => filtraPorFaceta(r, facetaEfectiva, plantaDe)) : base
     return contarCon(filas, (r) => { const m = marcasDe(r, facetaEfectiva); return m.comun || m.mia })
-  }, [baseSinFav, repSoloSap, facetaEfectiva, plantaDe, marcasDe])
+  }, [baseSinFav, repSoloSap, repCon3d, facetaEfectiva, plantaDe, marcasDe])
+
+  // Chip «Con modelo 3D»: lo que se verá al tocarlo (con despiece sin SAP, ver ocultoPorFocoSap).
+  const conteo3d = useMemo(() => {
+    const base = scopedRepuestos.filter((r) => claves3d.has(r.rowKey) && (!coincideBusqueda || coincideBusqueda.has(r.rowKey)) && pasaFiltros(r, '3d'))
+    return aplicaFavoritos(facetaEfectiva ? base.filter((r) => filtraPorFaceta(r, facetaEfectiva, plantaDe)) : base, facetaEfectiva).length
+  }, [scopedRepuestos, claves3d, coincideBusqueda, pasaFiltros, facetaEfectiva, plantaDe, aplicaFavoritos])
 
   // Chips «Favoritos de este equipo» y uno por lista: el número es lo que se verá al tocarlos
   // (búsqueda, filtros y foco SAP puestos; el propio filtro de favoritos del equipo no cuenta).
   const conteosFavEq = useMemo(() => {
     if (!selectedEquipKey) return null
-    const filas = scopedRepuestos.filter((r) => (!coincideBusqueda || coincideBusqueda.has(r.rowKey)) && pasaFiltros(r, 'favEq') && (!repSoloSap || !esDespiece(r)))
+    const filas = scopedRepuestos.filter((r) => (!coincideBusqueda || coincideBusqueda.has(r.rowKey)) && pasaFiltros(r, 'favEq') && !ocultoPorFocoSap(r, repSoloSap, repCon3d))
     return {
       total: favEq.contarFavoritos(filas),
       porLista: favEq.listas.filter((l) => l.name !== LISTA_GENERAL).map((l) => ({ nombre: l.name, n: favEq.contarEnLista(l.name, filas) })),
     }
-  }, [selectedEquipKey, scopedRepuestos, coincideBusqueda, pasaFiltros, repSoloSap, favEq])
+  }, [selectedEquipKey, scopedRepuestos, coincideBusqueda, pasaFiltros, repSoloSap, repCon3d, favEq])
 
   // Resumen de la fila de stock: lo que se ve con TODOS los filtros menos el de stock (así tocar un
   // estado no deja a los demás en cero). Mismo orden que filteredRep: búsqueda/filtros → SAP → faceta → favoritos.
   const resumenVisible = useMemo(() => {
     const sinStock = scopedRepuestos.filter((r) => (!coincideBusqueda || coincideBusqueda.has(r.rowKey)) && pasaFiltros(r, 'stock'))
-    const conSap = repSoloSap ? sinStock.filter((r) => !esDespiece(r)) : sinStock
+    const conSap = sinStock.filter((r) => !ocultoPorFocoSap(r, repSoloSap, repCon3d))
     const enFaceta = facetaEfectiva ? conSap.filter((r) => filtraPorFaceta(r, facetaEfectiva, plantaDe)) : conSap
     return resumenStock(aplicaFavoritos(enFaceta, facetaEfectiva), esComun)
-  }, [scopedRepuestos, coincideBusqueda, pasaFiltros, repSoloSap, facetaEfectiva, plantaDe, aplicaFavoritos])
+  }, [scopedRepuestos, coincideBusqueda, pasaFiltros, repSoloSap, repCon3d, facetaEfectiva, plantaDe, aplicaFavoritos])
   const estadoResumenActivo: EstadoResumenStock = comunSinStockActivo ? 'comunSinStock'
     : repStockFilter === 'ok' || repStockFilter === 'low' || repStockFilter === 'out' ? repStockFilter : null
   /** Tocar un estado lo fija; tocar el activo lo quita. «Común sin stock» = sin stock + solo comunes. */
@@ -1109,7 +1119,7 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
   const opcionesHoja = useMemo(() => {
     if (!filtrosOpen) return null
     const filasSin = (omitir: 'clase' | 'tipo' | 'stock' | 'lista') => {
-      const base = scopedRepuestos.filter((r) => (!coincideBusqueda || coincideBusqueda.has(r.rowKey)) && pasaFiltros(r, omitir) && (!repSoloSap || !esDespiece(r)))
+      const base = scopedRepuestos.filter((r) => (!coincideBusqueda || coincideBusqueda.has(r.rowKey)) && pasaFiltros(r, omitir) && !ocultoPorFocoSap(r, repSoloSap, repCon3d))
       return aplicaFavoritos(facetaEfectiva ? base.filter((r) => filtraPorFaceta(r, facetaEfectiva, plantaDe)) : base, facetaEfectiva)
     }
     const contar = <T,>(filas: AreaRepuestoRow[], clave: (r: AreaRepuestoRow) => T): Map<T, number> => {
@@ -1141,7 +1151,7 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
       facetaEfectiva,
     ).length
     return { clases, tipos, stocks, listas, despiece }
-  }, [filtrosOpen, scopedRepuestos, coincideBusqueda, pasaFiltros, repSoloSap, aplicaFavoritos, facetaEfectiva, plantaDe, favLists])
+  }, [filtrosOpen, scopedRepuestos, coincideBusqueda, pasaFiltros, repSoloSap, repCon3d, aplicaFavoritos, facetaEfectiva, plantaDe, favLists])
 
   // Filtros de la HOJA activos (los de la barra —favoritos, bajo stock— se ven en la barra).
   // `repSoloSap` cuenta cuando se apaga: true es el default.
@@ -1157,8 +1167,8 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
   }
 
   // Reset de página al cambiar área/filtros
-  useEffect(() => { setRepPage(0) }, [selectedAreaId, showingAll, repQuery, facetaEfectiva, repStockFilter, repComunSinStock, repClaseFilter, repTipoFilter, repSoloSap, repFavOnly, repConFotos, listFilter, favEqFiltro, repPageSize])
-  useEffect(() => { setLimiteMovil(FILAS_POR_PAGINA_MOVIL) }, [selectedAreaId, showingAll, repQuery, facetaEfectiva, repStockFilter, repComunSinStock, repClaseFilter, repTipoFilter, repSoloSap, repFavOnly, repConFotos, listFilter, favEqFiltro])
+  useEffect(() => { setRepPage(0) }, [selectedAreaId, showingAll, repQuery, facetaEfectiva, repStockFilter, repComunSinStock, repClaseFilter, repTipoFilter, repSoloSap, repFavOnly, repConFotos, repCon3d, listFilter, favEqFiltro, repPageSize])
+  useEffect(() => { setLimiteMovil(FILAS_POR_PAGINA_MOVIL) }, [selectedAreaId, showingAll, repQuery, facetaEfectiva, repStockFilter, repComunSinStock, repClaseFilter, repTipoFilter, repSoloSap, repFavOnly, repConFotos, repCon3d, listFilter, favEqFiltro])
   // La faceta de equipo es de ESTA búsqueda: al cambiar de área o de texto, se reinicia.
   useEffect(() => { setFacetaEquipo(null) }, [selectedAreaId, showingAll, repQuery])
 
@@ -1896,9 +1906,10 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
       comunSinStockActivo ? 'Solo comunes' : '',
       repFavOnly ? 'Favoritos' : '',
       repConFotos ? 'Con fotos' : '',
+      repCon3d ? 'Con modelo 3D' : '',
       listFilter !== 'all' ? `Lista: ${listFilter}` : '',
       selectedEquipKey && favEqFiltro ? (favEqFiltro === '*' ? 'Favoritos de este equipo' : `Lista del equipo: ${favEqFiltro}`) : '',
-      !repSoloSap ? 'Con despiece sin SAP' : '',
+      !repSoloSap && !repCon3d ? 'Con despiece sin SAP' : '',
     ]
     return partes.filter(Boolean).join(' · ')
   })()
@@ -1950,7 +1961,7 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
     setSelectedRowKey(null)
     // Filtros que ya no se ven desde la entrada: si quedaran puestos, un SAP reciente podría dar cero resultados.
     setRepStockFilter('all'); setRepClaseFilter('all'); setRepFavOnly(false); setRepComunSinStock(false)
-    setRepConFotos(false); setListFilter('all'); setRepSoloSap(true); setFavEqFiltro(null)
+    setRepConFotos(false); setRepCon3d(false); setListFilter('all'); setRepSoloSap(true); setFavEqFiltro(null)
   }
   const abrirRecienteEntrada = (r: RecienteRepuesto) => {
     if (r.tipo === 'equipo') { handleFavEquipClick(r.id, r.nombre); return }
@@ -1973,7 +1984,7 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
   const chipsMovil = chipsFiltroMovil({ total: resumenVisible.total, low: resumenVisible.low, out: resumenVisible.out, estadoActivo: estadoResumenActivo })
   const masMovil = resumenMas({
     estadoActivo: estadoResumenActivo, favOnly: repFavOnly, favEquipo: favEqFiltro !== null,
-    faceta: facetaEfectiva !== null, conFotos: repConFotos, galeria: vistaRep === 'galeria', filtrosHojaTotal: filtrosActivos,
+    faceta: facetaEfectiva !== null, conFotos: repConFotos, con3d: repCon3d, galeria: vistaRep === 'galeria', filtrosHojaTotal: filtrosActivos,
   })
   const elegirChipMovil = (clave: 'todos' | 'low' | 'out') => {
     if (clave === 'todos') { setRepStockFilter('all'); setRepComunSinStock(false); return }
@@ -2455,8 +2466,8 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
                 En móvil colapsados tras el botón "Filtros" del strip de KPIs. */}
             {/* Barra: favoritos · bajo stock · filtros (hoja) · vista. Clase/Tipo/Stock/SAP/listas viven en la hoja. */}
             {!listaMovil && (
-            <div className="mb-1 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-              <div className="-mx-4 flex min-w-0 items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+            <div className="mb-1 flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+              <div className="-mx-4 flex min-w-0 items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:min-w-[260px] sm:flex-1 sm:flex-wrap sm:overflow-visible sm:px-0">
                 <ChipBarra
                   activo={repFavOnly}
                   disabled={favoritosEnScope === 0 && !repFavOnly}
@@ -2496,6 +2507,12 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
                 <ChipBarra activo={repConFotos} onClick={() => setRepConFotos((v) => !v)} className={repConFotos ? '' : 'md:hidden'}>
                   <ImageIcon className="size-4" aria-hidden /> Con fotos
                 </ChipBarra>
+                {(conteo3d > 0 || repCon3d) && (
+                  <ChipBarra activo={repCon3d} onClick={() => setRepCon3d((v) => !v)} title="Solo los repuestos con vista 3D (incluye despiece sin SAP).">
+                    <Box className="size-4" aria-hidden /> Con modelo 3D
+                    <span className="text-footnote font-normal tabular-nums opacity-80">{conteo3d}</span>
+                  </ChipBarra>
+                )}
                 <ChipBarra activo={false} onClick={() => setFiltrosOpen(true)} aria-haspopup="dialog">
                   <Settings2 className="size-4" aria-hidden /> Filtros
                   {filtrosActivos > 0 && (
@@ -2564,6 +2581,7 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
                       onAlternarPedido={soloLectura ? undefined : () => alternarPedido(r)}
                       enPedido={!soloLectura && enPedido(r)}
                       esFavoritoEquipo={!!selectedEquipKey && favEq.esFavorito(r)}
+                      tiene3d={claves3d.has(r.rowKey)}
                       onAbrir={() => setSelectedRowKey(r.rowKey)}
                     />
                   ))}
@@ -2720,6 +2738,7 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
                                   <span key={et} className="shrink-0 rounded-ctl bg-muted px-1.5 py-0.5 text-nota font-medium text-muted-foreground">{et}</span>
                                 ))}
                                 <span className="line-clamp-2 min-w-0 text-subhead font-normal text-foreground">{nv.titulo}</span>
+                                {claves3d.has(r.rowKey) && <Box className="size-3.5 shrink-0 text-muted-foreground" aria-label="Tiene modelo 3D" />}
                                 {marcas && (
                                   <span className="inline-flex shrink-0 items-center gap-1">
                                     {marcas.comun && (
@@ -2999,6 +3018,7 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
           } : null}
           conFotos={repConFotos}
           onConFotos={() => setRepConFotos((v) => !v)}
+          modelo3d={{ n: conteo3d, activo: repCon3d, onToggle: () => setRepCon3d((v) => !v) }}
           equipo={{ rows: filasParaChips, plantaDe, faceta: facetaEfectiva, onChange: setFacetaEquipo }}
           vista={vistaRep}
           onVista={cambiarVistaRep}
@@ -3018,8 +3038,8 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
         stocks={opcionesHoja?.stocks ?? []}
         stock={repStockFilter}
         onStock={(v) => { setRepStockFilter(v as StockFilter); setRepComunSinStock(false) }}
-        despieceSinSap={opcionesHoja?.despiece ?? 0}
-        incluirSinSap={!repSoloSap}
+        despieceSinSap={repCon3d ? 0 : opcionesHoja?.despiece ?? 0}
+        incluirSinSap={!repCon3d && !repSoloSap}
         onIncluirSinSap={(v) => setRepSoloSap(!v)}
         listas={opcionesHoja?.listas ?? []}
         lista={listFilter}
