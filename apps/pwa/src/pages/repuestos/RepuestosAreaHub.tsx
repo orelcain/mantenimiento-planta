@@ -2466,8 +2466,8 @@ export function RepuestosAreaHub({ initialQuery, onQueryConsumed, pendingCreate,
                 En móvil colapsados tras el botón "Filtros" del strip de KPIs. */}
             {/* Barra: favoritos · bajo stock · filtros (hoja) · vista. Clase/Tipo/Stock/SAP/listas viven en la hoja. */}
             {!listaMovil && (
-            <div className="mb-1 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-              <div className="-mx-4 flex min-w-0 items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+            <div className="mb-1 flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3">
+              <div className="-mx-4 flex min-w-0 items-center gap-2 overflow-x-auto px-4 sm:mx-0 sm:min-w-[260px] sm:flex-1 sm:flex-wrap sm:overflow-visible sm:px-0">
                 <ChipBarra
                   activo={repFavOnly}
                   disabled={favoritosEnScope === 0 && !repFavOnly}
