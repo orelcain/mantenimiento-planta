@@ -192,7 +192,40 @@ export const CARRO_B142: Modelo3D = {
   fuente: 'Catálogo 499 BAADER 142, fig. 149-151',
 }
 
-export const MODELOS_3D: readonly Modelo3D[] = [PRISMA_B142, CARRO_B142]
+/**
+ * Pusher de Knuro (999 9001, SAP 3300138377) — manual KF 3.01, pág. 123 (16.1.7 «Pusher»).
+ * La lámina es un render raster en perspectiva, no una isométrica vectorial: no se pudo medir con el
+ * taller (sin % de coincidencia). Cotas: cilindro Festo CRDSNU-32-100 (Ø32, vástago Ø12 M10x1,25); el
+ * resto, proporciones de la imagen con la escala del cilindro. Geometría: taller
+ * `C:/Users/orelc/dev/taller-3d/pusher-knuro/gen_pusher.py`. Montado: supuesto (el manual no acota).
+ * Marco en mm: X = de través, Y = altura, Z = eje del pusher (+ hacia la placa de empuje).
+ */
+export const PUSHER_KNURO: Modelo3D = {
+  id: 'knuro-pusher',
+  titulo: 'Pusher completo · Knuro',
+  enConjunto: 'el pusher',
+  glb: 'modelos3d/knuro-pusher.glb',
+  piezas: [
+    { pos: 1, nombre: 'Cilindro CRDSNU-32-100', nodo: 'k0566', material: 'acero', montado: [0, 0, -33], explosionado: [0, 0, -260] },
+    { pos: 2, nombre: 'Brida', nodo: 'f1045', material: 'acero', montado: [0, 0, 0], explosionado: [0, 0, 0] },
+    { pos: 3, nombre: 'Guía para empujador', nodo: 'g1016', material: 'acero', montado: [0, 0, 0], explosionado: [0, 0, 60] },
+    { pos: 4, nombre: 'Casquillo', nodo: 'c1018', material: 'oscuro', montado: [0, -35, 134], explosionado: [0, -35, 280] },
+    { pos: 4, nombre: 'Casquillo', nodo: 'c1018', material: 'oscuro', montado: [0, 35, 134], explosionado: [0, 35, 280] },
+    { pos: 5, nombre: 'Varilla deslizante', nodo: 'v1017', material: 'acero', montado: [0, -35, 15], explosionado: [0, -35, 340] },
+    { pos: 5, nombre: 'Varilla deslizante', nodo: 'v1017', material: 'acero', montado: [0, 35, 15], explosionado: [0, 35, 340] },
+    { pos: 6, nombre: 'Placa de empuje', nodo: 'p9002', material: 'acero', montado: [0, 0, 245], explosionado: [0, 0, 620] },
+  ],
+  variantes: [
+    { id: 'pusher', etiqueta: 'Pusher', fig: '16.1.7', conjunto: '999 9001', identificacion: 'Cilindro con brida, guía y placa de empuje',
+      partes: { 1: '999 0566', 2: '999 1045', 3: '999 1016', 4: '999 1018', 5: '999 1017', 6: '999 9002' } },
+  ],
+  vistaLamina: { dir: [-1, 0.35, -0.45], objetivo: [0, 0, 180] },
+  altoVisor: 420,
+  nota: 'Montado supuesto: el manual no acota el montaje. Proporciones tomadas de la lámina (render en perspectiva).',
+  fuente: 'Manual Knuro KF 3.01, pág. 123 (16.1.7)',
+}
+
+export const MODELOS_3D: readonly Modelo3D[] = [PRISMA_B142, CARRO_B142, PUSHER_KNURO]
 
 /** Qué mostrar para un repuesto: el modelo, las variantes posibles y la posición a resaltar (sin ella, el conjunto). */
 export interface EnlaceModelo3D {

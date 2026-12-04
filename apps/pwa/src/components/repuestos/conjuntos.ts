@@ -31,7 +31,7 @@ export function mapaDePartes(filas: readonly FilaBom[]): Map<string, Set<string>
     for (const p of partes) { const n = normalizarParte(p); if (n && n !== conjunto) s.add(n) }
     if (s.size) m.set(conjunto, s)
   }
-  for (const modelo of MODELOS_3D) for (const v of modelo.variantes) sumar(normalizarParte(v.conjunto), Object.values(v.partes))
+  for (const modelo of MODELOS_3D) for (const v of modelo.variantes) sumar(normalizarParte(v.conjunto), Object.values(v.partes).flat())
   for (const f of filas) if (f.partes?.length) for (const c of codigos(f)) sumar(c, f.partes)
   return m
 }

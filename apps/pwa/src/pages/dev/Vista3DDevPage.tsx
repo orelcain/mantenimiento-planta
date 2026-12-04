@@ -18,6 +18,9 @@ const PIEZAS: AreaRepuestoRow[] = [
   { ...base, rowKey: '3300140920', codigoSAP: '3300140920', codigoFabricante: '1422003103', textoBreve: '', descripcion: 'Perno con collar (pos. 11 y 12)' },
   { ...base, rowKey: '3300107039', codigoSAP: '3300107039', codigoFabricante: '1422003019', textoBreve: '', descripcion: 'Grapa de cola izquierda' },
   { ...base, rowKey: '3300012209', codigoSAP: '3300012209', codigoFabricante: '30810612', textoBreve: 'TORNILLO 30810612', descripcion: 'Tornillo hexagonal', bodegaId: '3300012209', stockActual: 36, ubicacionBodega: 'C-7' },
+  { ...base, rowKey: '3300138377', codigoSAP: '3300138377', codigoFabricante: '999 9001', textoBreve: 'CILINDRO COMPLETO 999 9001', descripcion: 'Pusher completo (Knuro)' },
+  { ...base, rowKey: 'knuro-999-1045', codigoSAP: '', codigoFabricante: '999 1045', textoBreve: 'BRIDA 9991045', descripcion: 'Brida del pusher' },
+  { ...base, rowKey: '3300138401', codigoSAP: '3300138401', codigoFabricante: '999 1017', textoBreve: 'VARILLA DESLIZANTE 9991017', descripcion: 'Varilla deslizante del pusher' },
 ] as unknown as AreaRepuestoRow[]
 
 export function Vista3DDevPage() {
