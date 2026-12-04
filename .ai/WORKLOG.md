@@ -1372,3 +1372,4 @@ Estos seguían abiertos cuando se compactó el historial (2026-07-30):
 - Fuera de alcance: el panel de capas del mapa sigue oscuro fijo en vista clara.
 
 - 2026-12-03 · Claude · Excavador A BAADER 142 en 3D (fig. 103, 105, 82, 83, 87): 5 GLB + registro, coincidencia 55–92 %. PR #1522 (apilado sobre #1520). Agent: Claude
+- 2026-12-04 · Claude · Parte trasera del excavador A BAADER 142 en 3D (placa de motores fig. 27: placa, soporte, palanca, P130, piñón P26, tensor, motor, sensor, encoder, 2 correas; un GLB, 40 filas) + ficha «Taller del excavador A» en Aprendizaje (en preparación). v4.31.0. Agent: Claude

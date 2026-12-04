@@ -3,7 +3,7 @@
  * Viven aparte para que el hub y el buscador rápido (Ctrl+K) lean la misma lista.
  */
 import type { ElementType } from 'react'
-import { Cpu, Scale, Wind, Gauge, Activity, Waypoints, CircuitBoard } from 'lucide-react'
+import { Cpu, Scale, Wind, Gauge, Activity, Waypoints, CircuitBoard, Shovel } from 'lucide-react'
 
 export interface SpecialModule {
   id: string; title: string; subtitle: string; description: string
@@ -45,6 +45,13 @@ export const SPECIAL_MODULES: SpecialModule[] = [
     description: 'El plano 888 de la tarjeta y la máquina, interactivo: toca un sensor, borne o LED y ve qué LED prende, dónde está y qué hace. En español o con los textos originales, con práctica.',
     icon: CircuitBoard, href: '/aprendizaje/baader-142/tarjeta-a3c',
     stats: '144 bornes · 111 LED · práctica',
+  },
+  {
+    id: 'taller-excavador-a', title: 'Taller del excavador A · Baader 142', subtitle: 'Mecanismo, globos y supuestos',
+    description: 'El excavador A pieza por pieza, con sus números de parte, y qué es real y qué es supuesto. En preparación: falta una medida de planta.',
+    icon: Shovel, href: '/aprendizaje/baader-142/taller-excavador-a',
+    stats: '12 globos · 9 supuestos a la vista',
+    inDevelopment: true,
   },
   {
     id: 'variadores', title: 'Variadores y partidores', subtitle: 'Catálogo de parámetros',

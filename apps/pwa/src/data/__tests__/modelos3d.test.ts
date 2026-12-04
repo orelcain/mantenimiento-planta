@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  AMORTIGUADOR_C_B142, BARRA_TRACCION_B142, BRAZO_A_B142, CARRO_B142, modelo3dDe, normalizarParte, PRISMA_B142,
+  AMORTIGUADOR_C_B142, BARRA_TRACCION_B142, BRAZO_A_B142, CAJA_ACCIONAMIENTO_B142, CARRO_B142, modelo3dDe, normalizarParte, PRISMA_B142,
   RASCADOR_A_B142, SOPORTE_B_B142,
 } from '../modelos3d'
 
@@ -93,7 +93,7 @@ describe('modelo3dDe (excavador «A» BAADER 142, catálogo 499 fig. 103, 105, 8
     expect(modelo3dDe('1420704001')).toBeNull() // cubo del amortiguador: va dentro de la malla única
   })
   it('cada nodo del registro existe en su GLB, con su tinta', () => {
-    for (const m of [RASCADOR_A_B142, BARRA_TRACCION_B142, BRAZO_A_B142, SOPORTE_B_B142, AMORTIGUADOR_C_B142]) {
+    for (const m of [RASCADOR_A_B142, BARRA_TRACCION_B142, BRAZO_A_B142, SOPORTE_B_B142, AMORTIGUADOR_C_B142, CAJA_ACCIONAMIENTO_B142]) {
       const b = readFileSync(join(process.cwd(), 'public', m.glb))
       const json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8')) as { nodes: { name: string }[] }
       const nodos = new Set(json.nodes.map(n => n.name))
@@ -102,5 +102,34 @@ describe('modelo3dDe (excavador «A» BAADER 142, catálogo 499 fig. 103, 105, 8
         expect(nodos.has(`${p.nodo}_tinta`), `${m.id}: ${p.nodo}_tinta`).toBe(true)
       }
     }
+  })
+})
+
+describe('modelo3dDe (parte de atrás del excavador «A», catálogo 499 fig. 27, 18, 25, 28, 30 y 34)', () => {
+  it('el conjunto 1420204000 abre la placa de motores sin resaltar', () => {
+    expect(modelo3dDe('1420204000')).toMatchObject({ modelo: CAJA_ACCIONAMIENTO_B142, resaltar: [] })
+  })
+  it('cada pieza resalta su posición', () => {
+    const pos: Record<string, number> = {
+      '1420204004': 4, '1761304019': 7, '1761304008': 8, '41702013': 9, '1420210002': 14, '42303107': 21,
+      '1420202020': 43, '37750011': 44, '37750003': 81, '1420204013': 70, '1420204010': 72, '1420204011': 75, '44600581': 78,
+    }
+    for (const [n, p] of Object.entries(pos)) {
+      expect(modelo3dDe(n), n).toMatchObject({ modelo: CAJA_ACCIONAMIENTO_B142, resaltar: [p] })
+    }
+  })
+  it('el soporte de eje y el sensor reúnen los números de sus componentes en una sola posición', () => {
+    expect(modelo3dDe('1761304015')?.resaltar).toEqual([10]) // cojinete de brida
+    expect(modelo3dDe('1420210003')?.resaltar).toEqual([10]) // anillo distanciador
+    expect(modelo3dDe('42900053')?.resaltar).toEqual([21])   // caja de cable del sensor
+    expect(modelo3dDe('1420202025')?.resaltar).toEqual([43]) // casquillo del segmento P130
+  })
+  it('un número genérico ya enlazado a otro modelo sigue abriendo ese (el de atrás va al final del registro)', () => {
+    expect(modelo3dDe('30810830')?.modelo).toBe(CARRO_B142)
+  })
+  it('toda posición con pieza tiene su número de parte y viceversa', () => {
+    const v = CAJA_ACCIONAMIENTO_B142.variantes[0]!
+    const conPieza = new Set(CAJA_ACCIONAMIENTO_B142.piezas.map(p => p.pos))
+    expect([...conPieza].sort((a, b) => a - b)).toEqual(Object.keys(v.partes).map(Number).sort((a, b) => a - b))
   })
 })
