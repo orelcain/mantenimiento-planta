@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { chipsFiltroMovil, filtrosHojaRestantes, resumenMas, type EntradaMas } from '../chipsFiltroMovil'
 
-const base: EntradaMas = { estadoActivo: null, favOnly: false, favEquipo: false, faceta: false, conFotos: false, galeria: false, filtrosHojaTotal: 0 }
+const base: EntradaMas = { estadoActivo: null, favOnly: false, favEquipo: false, faceta: false, conFotos: false, con3d: false, galeria: false, filtrosHojaTotal: 0 }
 
 describe('chipsFiltroMovil', () => {
   it('muestra Todos, Bajo y Sin stock cuando tienen elementos', () => {
@@ -43,6 +43,7 @@ describe('resumenMas', () => {
     expect(resumenMas({ ...base, favEquipo: true }).etiqueta).toBe('Más: Favoritos del equipo')
     expect(resumenMas({ ...base, faceta: true }).etiqueta).toBe('Más: Equipo')
     expect(resumenMas({ ...base, conFotos: true }).etiqueta).toBe('Más: Con fotos')
+    expect(resumenMas({ ...base, con3d: true }).etiqueta).toBe('Más: Con modelo 3D')
     expect(resumenMas({ ...base, galeria: true }).etiqueta).toBe('Más: Galería')
   })
 
