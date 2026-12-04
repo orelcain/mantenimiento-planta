@@ -18,6 +18,21 @@ const PIEZAS: AreaRepuestoRow[] = [
   { ...base, rowKey: '3300140920', codigoSAP: '3300140920', codigoFabricante: '1422003103', textoBreve: '', descripcion: 'Perno con collar (pos. 11 y 12)' },
   { ...base, rowKey: '3300107039', codigoSAP: '3300107039', codigoFabricante: '1422003019', textoBreve: '', descripcion: 'Grapa de cola izquierda' },
   { ...base, rowKey: '3300012209', codigoSAP: '3300012209', codigoFabricante: '30810612', textoBreve: 'TORNILLO 30810612', descripcion: 'Tornillo hexagonal', bodegaId: '3300012209', stockActual: 36, ubicacionBodega: 'C-7' },
+  // Excavador «A» (fig. 103, 105, 82, 83 y 87): SAP y textos como en `repuestos`.
+  { ...base, rowKey: 'baader-142-1424106000', codigoSAP: '', codigoFabricante: '1424106000', textoBreve: '', descripcion: 'Rascador A (conjunto)' },
+  { ...base, rowKey: 'baader-142-1424102036', codigoSAP: '', codigoFabricante: '1424102036', textoBreve: '', descripcion: 'Rascador de membrana' },
+  { ...base, rowKey: '3300012259', codigoSAP: '3300012259', codigoFabricante: '1424102001', textoBreve: 'CUCHILLO RASCADOR 1424102001', descripcion: 'Cuchilla de rascador' },
+  { ...base, rowKey: 'baader-142-1420901036', codigoSAP: '', codigoFabricante: '1420901036', textoBreve: '', descripcion: 'Anillo de ajuste' },
+  { ...base, rowKey: 'baader-142-1420901037', codigoSAP: '', codigoFabricante: '1420901037', textoBreve: '', descripcion: 'Cubrejunta' },
+  { ...base, rowKey: 'baader-142-1420901038', codigoSAP: '', codigoFabricante: '1420901038', textoBreve: '', descripcion: 'Perno distanciador' },
+  { ...base, rowKey: '3300115238', codigoSAP: '3300115238', codigoFabricante: '1420901049', textoBreve: 'CAJA 1420901049', descripcion: 'Caja, completo' },
+  { ...base, rowKey: 'baader-142-1420906000', codigoSAP: '', codigoFabricante: '1420906000', textoBreve: '', descripcion: 'Barra de tracción' },
+  { ...base, rowKey: '3300035292', codigoSAP: '3300035292', codigoFabricante: '94000006', textoBreve: 'CABEZA ARTICULADA  94000006', descripcion: 'Cabeza articulada' },
+  { ...base, rowKey: 'baader-142-1420911000', codigoSAP: '', codigoFabricante: '1420911000', textoBreve: '', descripcion: 'Brazo oscilante A, completo' },
+  { ...base, rowKey: '3300111943', codigoSAP: '3300111943', codigoFabricante: '1420901032', textoBreve: 'CASQUILLO 1420901032', descripcion: 'Casquillo' },
+  { ...base, rowKey: 'baader-142-1420902000', codigoSAP: '', codigoFabricante: '1420902000', textoBreve: '', descripcion: 'Soporte' },
+  { ...base, rowKey: 'baader-142-1420902004', codigoSAP: '', codigoFabricante: '1420902004', textoBreve: '', descripcion: 'Palanca de bloqueo' },
+  { ...base, rowKey: 'baader-142-1420903000', codigoSAP: '3300098564', codigoFabricante: '1420903000', textoBreve: 'AMORTIGUADOR 1420903000', descripcion: 'Amortiguador de presión' },
 ] as unknown as AreaRepuestoRow[]
 
 export function Vista3DDevPage() {
@@ -25,7 +40,7 @@ export function Vista3DDevPage() {
   const item = PIEZAS[i] ?? null
   return (
     <div className="flex h-screen bg-background">
-      <nav className="flex w-56 flex-col gap-1 p-3">
+      <nav className="flex w-56 shrink-0 flex-col gap-1 overflow-y-auto p-3">
         {PIEZAS.map((p, k) => (
           <button key={p.rowKey} onClick={() => setI(k)} className={['rounded-ctl px-3 py-2 text-left text-footnote', k === i ? 'bg-muted text-foreground' : 'text-muted-foreground'].join(' ')}>
             {p.codigoFabricante} · {p.descripcion}

@@ -1370,3 +1370,5 @@ Estos seguían abiertos cuando se compactó el historial (2026-07-30):
 - Mapa de planta (solo piel Apple): la barra flota sobre el plano en 3 cápsulas (título, herramientas, 3D + nivel + vistas); activos = `vidrio-lente`; selector de nivel y barra de selección en vidrio. El alto real de la barra (`--mapa-barra-h`, ResizeObserver) baja los controles superiores de Leaflet y el panel de capas.
 - Verificación: preview :5174 con arnés temporal de sesión (no commiteado), 375/1024/1440, claro y oscuro; piel anterior sin `.mapa-vidrio` ni `.vidrio-barra`. Test nuevo roto a propósito (detectó la mutación).
 - Fuera de alcance: el panel de capas del mapa sigue oscuro fijo en vista clara.
+
+- 2026-12-03 · Claude · Excavador A BAADER 142 en 3D (fig. 103, 105, 82, 83, 87): 5 GLB + registro, coincidencia 55–92 %. PR #1522 (apilado sobre #1520). Agent: Claude
