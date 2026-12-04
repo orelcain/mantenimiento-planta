@@ -43,7 +43,7 @@ export interface Visor3DPiezaProps {
 }
 
 function Escena({ modelo, variante, explosionado, resaltar, vista }: Visor3DPiezaProps) {
-  const { scene } = useGLTF(url(modelo.glb), false, false) // sin Draco ni Meshopt: el GLB no los usa y el decodificador WASM choca con la CSP
+  const { scene } = useGLTF(url(modelo.glb))
   const { camera, size, invalidate } = useThree()
   const controles = useRef<ElementRef<typeof OrbitControls> | null>(null)
   const grupos = useRef<(THREE.Object3D | null)[]>([])
@@ -58,7 +58,7 @@ function Escena({ modelo, variante, explosionado, resaltar, vista }: Visor3DPiez
     const o = src.clone(true)
     o.traverse((c) => {
       if ((c as THREE.LineSegments).isLineSegments) (c as THREE.LineSegments).material = MAT_TINTA
-      else if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).material = MATERIALES[resaltar === p.pos ? 'resaltado' : p.material]
+      else if ((c as THREE.Mesh).isMesh) (c as THREE.Mesh).material = MATERIALES[resaltar === p.pos && p.pos !== 1 ? 'resaltado' : p.material] // el cuerpo no se tiñe: es blanco y lleva los puntos
     })
     const caja = new THREE.Box3().setFromObject(o)
     return { p, o, caja }
@@ -125,7 +125,8 @@ function Escena({ modelo, variante, explosionado, resaltar, vista }: Visor3DPiez
           <primitive object={x.o} />
         </group>
       ))}
-      <OrbitControls ref={controles} makeDefault enablePan={false} enableDamping={false} />
+      {/* Sin zoom: el encuadre es automático y la rueda debe seguir desplazando la ficha. */}
+      <OrbitControls ref={controles} makeDefault enablePan={false} enableZoom={false} enableDamping={false} />
     </>
   )
 }

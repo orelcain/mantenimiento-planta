@@ -11,6 +11,12 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Sigue: ...
 ```
 
+## 2026-12-03 · claude · Repuestos: vista 3D de la pieza con explosionado — prismas BAADER 142 (v4.28.0, PR #1519)
+- Hecho: tarjeta «Vista 3D» en RepuestoDetailPanel (teléfono y PC), girable, «Explosionado» y «Vista lámina»; registro data/modelos3d.ts por nº de parte; GLB en public/modelos3d desde el taller inkworks (scripts/modelos3d/prisma-b142-a-glb.py); three/R3F diferido.
+- Archivos: components/repuestos/vista3d/, data/modelos3d.ts (+test), pages/dev/Vista3DDevPage.tsx (/dev/vista-3d), RepuestoDetailPanel.tsx, App.tsx.
+- Verificación: tsc, eslint (tope 30), vitest 113, audit-piel; Chromium headless en /dev/vista-3d con filas simuladas (oscuro/claro, 1100/375 px, arrastre, rueda, vista lámina). Sin probar en el hub con sesión real.
+- Estado: EN REVISIÓN. Sigue: OK de Orel a 4 decisiones (memoria decisiones-vista-3d-repuestos) y si enlazar los prismas con SAP 1422001001/002/004 (catálogo 2006, otra fijación).
+
 ## 2026-11-27 · claude · Jack-Knife 2a vuelta: punto en el gráfico, máquina prellenada, hora sin -3 h (v4.26.0)
 - Hecho: punto azul (--brand) + aro punteado en causas con el componente (también piel Apple); máquina prellenada desde machines del turno (maquinasCandidatas); fechaHoraJK con getters UTC (comentarios mostraban 3 h menos).
 - Archivos: components/grader (JackKnifeGrafico/Card/Lectura/Buscador, RegistrarTrabajoJKSheet, jackKnifeLayout), services/shoplogix (buscadorComponente, maquinasCandidatas, fechaHoraJK).
