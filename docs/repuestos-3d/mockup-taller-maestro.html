@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Taller BAADER 142 — 2 opciones</title>
+<style>
+:root{--paper:#f8f9fb;--ink:#161b26;--mid:#5b6475;--line:#d5dae3;--blue:#2E75B6;--ochre:#d98e04;--ghost:#9aa3b2;--ok:#2f8f5b}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:#eef1f5;color:var(--ink)}
+header{padding:20px 24px 4px}h1{font-size:20px;margin:0 0 4px}header p{margin:0;color:var(--mid)}
+.opt{margin:16px 24px 24px;background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.optHead{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.optHead b{font-size:16px}.tag{font-size:12px;padding:2px 10px;border-radius:999px;background:#e8f1fa;color:var(--blue);font-weight:600}
+.tag.rec{background:#e6f4ec;color:var(--ok)}
+.app{display:grid;grid-template-columns:1fr 300px;min-height:440px}
+.stage{background:var(--paper);position:relative;border-right:1px solid var(--line)}
+.stage svg{width:100%;height:100%;display:block}
+.toolbar{position:absolute;top:10px;left:12px;display:flex;gap:6px}
+.btn{font-size:12px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);min-height:32px}
+.btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.rail{position:absolute;left:12px;right:12px;bottom:10px;display:flex;gap:6px;overflow:auto}
+.st{flex:1;min-width:72px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:6px 8px;font-size:11px;line-height:1.25}
+.st b{display:block;font-size:13px;font-variant-numeric:tabular-nums}.st.on{border-color:var(--blue);box-shadow:0 0 0 2px #2E75B633}
+.st.ghost{border-style:dashed;color:var(--ghost)}
+.side{padding:14px 14px 10px;font-size:13px}.side h3{margin:0 0 2px;font-size:15px}.side .sub{color:var(--mid);font-size:12px;margin-bottom:8px}
+.badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#e6f4ec;color:var(--ok);font-weight:600;margin-bottom:8px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:12px}td{padding:5px 4px;border-bottom:1px solid #eef0f4;vertical-align:top}
+td.n{font-variant-numeric:tabular-nums;color:var(--mid);width:28px}td.sap{font-family:ui-monospace,Consolas,monospace;font-size:11px}
+.aprox{color:var(--ochre);font-size:10px;font-weight:600}.ghostrow td{color:var(--ghost)}
+.tabs{position:absolute;top:10px;left:12px;right:12px;display:flex;gap:4px;flex-wrap:wrap}
+.tab{font-size:12px;padding:6px 10px;border-radius:10px 10px 0 0;border:1px solid var(--line);border-bottom:none;background:#fff;color:var(--mid)}
+.tab.on{color:var(--ink);font-weight:600;background:var(--paper)}.tab.ghost{border-style:dashed;color:var(--ghost)}
+.why{margin:0;padding:10px 16px;font-size:13px;color:var(--mid);border-top:1px solid var(--line);background:#fbfcfd}
+.order{margin:16px 24px 32px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.order h2{font-size:16px;margin:0 0 8px}.order ol{margin:0;padding-left:20px}.order li{margin:3px 0}
+@media(max-width:760px){.app{grid-template-columns:1fr}.stage{min-height:380px;border-right:none;border-bottom:1px solid var(--line)}}
+</style></head><body>
+<header><h1>Taller de armado y desarmado · BAADER 142</h1>
+<p>Dos maneras de armar el taller único. Contenido real del catálogo 499; las formas 3D aquí son esquemas, no el modelo.</p></header>
+
+<!-- ============ OPCIÓN A ============ -->
+<section class="opt">
+ <div class="optHead"><b>A · Línea de proceso</b><span class="tag rec">Recomendada</span></div>
+ <div class="app">
+  <div class="stage">
+   <div class="toolbar"><button class="btn on">Todas andando</button><button class="btn">Solo esta</button><button class="btn">Explosionar</button></div>
+   <svg viewBox="0 0 760 440" aria-label="Máquina en isométrica con 9 estaciones">
+    <defs><pattern id="h" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#c9d0db" stroke-width="1"/></pattern></defs>
+    <!-- bancada y cadena en isométrica -->
+    <polygon points="60,300 640,190 700,222 120,332" fill="#fff" stroke="#161b26" stroke-width="1.2"/>
+    <polygon points="120,332 700,222 700,240 120,350" fill="#e9ecf1" stroke="#161b26" stroke-width="1.2"/>
+    <line x1="90" y1="306" x2="670" y2="196" stroke="#161b26" stroke-dasharray="3 4"/>
+    <text x="80" y="370" font-size="11" fill="#5b6475">Transporte: carro fig. 149 + cadena (hecho) · el pescado avanza →</text>
+    <!-- estaciones: x a lo largo de la línea -->
+    <g font-size="10" fill="#5b6475">
+     <!-- 1 medición: fantasma -->
+     <g opacity=".9"><rect x="104" y="232" width="34" height="46" fill="url(#h)" stroke="#9aa3b2" stroke-dasharray="4 3"/><text x="104" y="226">1</text></g>
+     <!-- 2 palpador: silueta (dedo hecho) -->
+     <g><path d="M168 262 l0 -44 l18 -6 l0 44z" fill="#d7dce4" stroke="#9aa3b2"/><text x="168" y="206">2</text></g>
+     <!-- 3 centraje fantasma -->
+     <g><rect x="218" y="214" width="34" height="46" fill="url(#h)" stroke="#9aa3b2" stroke-dasharray="4 3"/><text x="218" y="208">3</text></g>
+     <!-- 4 puntero silueta -->
+     <g><path d="M282 238 l6 -48 l14 -2 l-4 46z" fill="#d7dce4" stroke="#9aa3b2"/><text x="282" y="184">4</text></g>
+     <!-- 5 cuchilla fantasma -->
+     <g><ellipse cx="348" cy="214" rx="20" ry="24" fill="url(#h)" stroke="#9aa3b2" stroke-dasharray="4 3"/><text x="340" y="184">5</text></g>
+     <!-- 6 aspirador fantasma -->
+     <g><rect x="392" y="166" width="30" height="56" fill="url(#h)" stroke="#9aa3b2" stroke-dasharray="4 3"/><text x="392" y="160">6</text></g>
+     <!-- 7 excavador B fantasma -->
+     <g><rect x="446" y="158" width="26" height="52" fill="url(#h)" stroke="#9aa3b2" stroke-dasharray="4 3"/><text x="446" y="152">7</text></g>
+     <!-- 8 excavador A: en detalle -->
+     <g stroke="#161b26" stroke-width="1.3" fill="#fff">
+      <polygon points="500,104 556,92 556,126 500,138" fill="#f3f6fa"/>
+      <line x1="528" y1="118" x2="546" y2="182" stroke-width="3" stroke="#2E75B6"/>
+      <line x1="500" y1="112" x2="470" y2="96"/><circle cx="470" cy="96" r="4"/>
+      <polygon points="538,176 556,170 552,198 534,202" fill="#e8f1fa" stroke="#2E75B6"/>
+      <circle cx="528" cy="118" r="5" fill="#fff"/>
+     </g>
+     <text x="560" y="96" fill="#2E75B6" font-weight="600" font-size="12">8 · Excavador A</text>
+     <text x="560" y="110" fill="#5b6475">baja · raspa · vuelve a cero</text>
+     <!-- 9 guillotina fantasma -->
+     <g><rect x="598" y="138" width="26" height="40" fill="url(#h)" stroke="#9aa3b2" stroke-dasharray="4 3"/><text x="598" y="132">9</text></g>
+    </g>
+    <!-- leyenda -->
+    <g font-size="11" transform="translate(470,388)">
+     <rect width="12" height="12" fill="#e8f1fa" stroke="#2E75B6"/><text x="18" y="10" fill="#161b26">en detalle (GLB con tinta)</text>
+     <rect y="18" width="12" height="12" fill="#d7dce4" stroke="#9aa3b2"/><text x="18" y="28" fill="#161b26">silueta liviana, andando</text>
+     <rect x="160" width="12" height="12" fill="url(#h)" stroke="#9aa3b2" stroke-dasharray="3 2"/><text x="178" y="10" fill="#161b26">en preparación (fig.)</text>
+    </g>
+   </svg>
+   <div class="rail">
+    <div class="st ghost"><b>1</b>Medición</div><div class="st"><b>2</b>Palpador</div><div class="st ghost"><b>3</b>Centraje</div>
+    <div class="st"><b>4</b>Puntero</div><div class="st ghost"><b>5</b>Cuchilla</div><div class="st ghost"><b>6</b>Aspirador</div>
+    <div class="st ghost"><b>7</b>Exc. B</div><div class="st on"><b>8</b>Exc. A</div><div class="st ghost"><b>9</b>Guillotina</div>
+   </div>
+  </div>
+  <aside class="side">
+   <h3>Excavador A</h3><div class="sub">Kratzer A / Raspador A · SM4 · interruptor 1</div>
+   <span class="badge">cifra de ejemplo: 31/38 piezas ≥ 95 %</span>
+   <table>
+    <tr><td class="n">fig.</td><td><b>Pieza</b></td><td class="sap">Nº parte</td></tr>
+    <tr><td class="n">103·1</td><td>Rascador de membrana</td><td class="sap">1424102036</td></tr>
+    <tr><td class="n">103·2</td><td>Cuchilla de rascador</td><td class="sap">1424102001</td></tr>
+    <tr><td class="n">103·4</td><td>Anillo de ajuste <span class="aprox">aprox. 75 %</span></td><td class="sap">1420901036</td></tr>
+    <tr><td class="n">105</td><td>Barra de tracción 335 mm</td><td class="sap">1420906000</td></tr>
+    <tr><td class="n">87</td><td>Amortiguador de presión</td><td class="sap">1420903000</td></tr>
+    <tr class="ghostrow"><td class="n">104</td><td>Caja (en preparación)</td><td class="sap">1420901049</td></tr>
+   </table>
+   <p style="font-size:12px;color:#5b6475;margin:8px 0 0">Tocar una fila: explosiona y resalta la pieza · «Ver en Repuestos» (SAP, stock) · «Ver lámina».</p>
+  </aside>
+ </div>
+ <p class="why">La máquina entera en el orden del pescado. Se elige la estación en el riel; la elegida se ve en detalle y las demás siguen andando en silueta. Así se ve dónde está cada repuesto y cómo se coordinan las herramientas. Arranca con 1 herramienta real y 8 en preparación.</p>
+</section>
+
+<!-- ============ OPCIÓN B ============ -->
+<section class="opt">
+ <div class="optHead"><b>B · Banco por herramienta</b><span class="tag">Más simple</span></div>
+ <div class="app">
+  <div class="stage">
+   <div class="tabs"><span class="tab">Todas</span><span class="tab ghost">Medición</span><span class="tab">Palpador</span><span class="tab ghost">Centraje</span><span class="tab">Puntero</span><span class="tab ghost">Cuchilla</span><span class="tab ghost">Aspirador</span><span class="tab ghost">Exc. B</span><span class="tab on">Exc. A</span><span class="tab ghost">Guillotina</span></div>
+   <svg viewBox="0 0 760 440" aria-label="Excavador A sobre el banco">
+    <polygon points="160,330 520,270 640,320 280,380" fill="#fff" stroke="#161b26" stroke-width="1.2"/>
+    <polygon points="280,380 640,320 640,338 280,398" fill="#e9ecf1" stroke="#161b26" stroke-width="1.2"/>
+    <g stroke="#161b26" stroke-width="1.4" fill="#fff">
+     <polygon points="330,140 430,118 430,180 330,202" fill="#f3f6fa"/>
+     <line x1="380" y1="170" x2="414" y2="290" stroke-width="5" stroke="#2E75B6"/>
+     <line x1="330" y1="150" x2="262" y2="118"/><circle cx="262" cy="118" r="7"/>
+     <polygon points="398,280 430,270 424,318 392,324" fill="#e8f1fa" stroke="#2E75B6"/>
+     <circle cx="380" cy="170" r="9"/>
+    </g>
+    <!-- piezas explosionadas -->
+    <g stroke="#9aa3b2" stroke-dasharray="3 3"><line x1="430" y1="150" x2="520" y2="130"/><line x1="430" y1="300" x2="520" y2="290"/></g>
+    <g stroke="#161b26" fill="#fff"><circle cx="540" cy="126" r="12"/><rect x="528" y="278" width="40" height="22" rx="3"/></g>
+    <g font-size="11" fill="#2E75B6" font-weight="600"><text x="558" y="122">4</text><text x="574" y="294">2</text></g>
+    <text x="40" y="430" font-size="11" fill="#5b6475">Una herramienta a la vez, sola sobre el banco. «Todas» = grilla de 9 miniaturas animadas.</text>
+   </svg>
+  </div>
+  <aside class="side">
+   <h3>Excavador A</h3><div class="sub">misma lista de piezas que en A</div>
+   <table>
+    <tr><td class="n">103·1</td><td>Rascador de membrana</td><td class="sap">1424102036</td></tr>
+    <tr><td class="n">103·2</td><td>Cuchilla de rascador</td><td class="sap">1424102001</td></tr>
+    <tr><td class="n">105</td><td>Barra de tracción</td><td class="sap">1420906000</td></tr>
+   </table>
+  </aside>
+ </div>
+ <p class="why">Se construye más rápido (cada pestaña es una ficha aparte), pero la herramienta queda fuera de su lugar en la máquina y la grilla de 9 animaciones no dice cómo se coordinan.</p>
+</section>
+
+<section class="order"><h2>Orden de producción propuesto</h2><ol>
+ <li><b>Paso 0</b> · cerrar en las láminas qué conjunto sostiene la cuchilla hendedora (fig. 56 o 136), palpador (35/40 o 65), centraje (41 o 50) y guillotina (sin figura).</li>
+ <li><b>Esqueleto</b> con transporte y excavador A, que ya existen: el taller anda desde el primer día.</li>
+ <li>Puntero (fig. 57, 65, 66) → Excavador B (88–91, 107) → Aspirador (69–78, 102) → Cuchilla hendedora (54–63, 136) → Medición y centraje → Expulsor y guillotina.</li>
+</ol></section>
+</body></html>
