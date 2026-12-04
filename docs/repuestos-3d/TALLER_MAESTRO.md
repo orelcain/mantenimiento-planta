@@ -30,34 +30,38 @@ Meta (Orel): un taller 3D interactivo de la BAADER 142 nueva, fiel ≥ 95 % al c
 
 **Cómo las numera el manual.** El manual 498 (2005, p. 18, «10.5 Herramientas») **no les pone número ni letra**: las nombra por función y las mueve con bielas de mando desde cinco motores paso a paso, SM1 a SM5. Las únicas letras son las de los excavadores A y B. Los interruptores del panel sí son números: 1 = excavador A, 2 = puntero, 3 = corte princesa (aspirador y excavador B). El taller usa el orden del recorrido del pescado como número de estación (1–9), y lo declara como numeración nuestra.
 
-**Cuchilla hendedora.** Es un disco Ø120 × 1 mm, agujero Ø20, afilado 4°50', código **94010405**, 1 por máquina (manual 498, tabla 18, p. 60). En la 499 está como «Cuchilla circular 120/20x1» en el conjunto Messer, fig. 136, p. 395. El manual **no dice qué conjunto la sostiene**. Lo probable es el capítulo 6 «Schlitzmesser» (cuchillo de ranurar con brazo oscilante y cojinete de cuchilla, fig. 54–63, movido por SM2 según los esquemas 841 y 883). Es inferencia: se confirma en la lámina de la fig. 56 antes de modelarla (paso 0).
+**Cuchilla hendedora.** Es un disco Ø120 × 1 mm, agujero Ø20, afilado 4°50', código **94010405**, 1 por máquina (manual 498, tabla 18, p. 60). En la 499 está como «Cuchilla circular 120/20x1» en el conjunto Messer, fig. 136, p. 395. El manual **no dice qué conjunto la sostiene**. Lo probable es el capítulo 6 «Schlitzmesser» (cuchillo de ranurar con brazo oscilante y cojinete de cuchilla, fig. 54–63, movido por SM2 según los esquemas 841 y 883). **Confirmado en la lámina (paso 0, 04-12):** el disco va en el extremo de la Messerwelle (eje de cuchilla) de la fig. 56 (p. 158), con buje, arandela, tornillo y engrasador de sus ítems 9–12. La fig. 136 (p. 394) es la vista del disco montado, no un juego suelto. «Cuchilla abridora» (manual), «Schlitzmesser» (catálogo) y «cuchilla hendedora» son la misma; el taller usa «cuchilla hendedora».
 
 Fuentes: manual 498 y catálogos 499 (2014) y 835 (2006), en `_CATALOGO_IA/fichas_pdf/baader-142/`. Las fichas `.md` son resúmenes: solo las p. 18, 35 y 60 del manual se cotejaron con la imagen. Las páginas son del PDF 499.
 
 | Est. | Herramienta (manual 498) | Motor | Qué hace | Figuras 499 (pág.) | Hecho hoy |
 |---|---|---|---|---|---|
 | 1 | Chapaleta medidora de largos | — | Mide el largo al pasar | 12 Medición de longitud (58) | — |
-| 2 | Palpador de medición | — | Dos puntas registran contorno y ano | 35 Dispositivo de medición (114), 40 Codificador de ángulo (124), 65 Dedo palpador (177) · *duda: cuál es cuál* | Dedo palpador 100 % |
-| 3 | Centraje | SM1 | Dos barras sincronizadas centran el pez | 41 Centraje (126) o 50 Centraje de cuchilla (142) · *duda* | — |
-| 4 | Puntero (Stichel / punzón) | — | Penetra en la zona del ano | 57 Punzón premontado (162), 66 Tobera (178) | Punzón en ronda (otra sesión) |
-| 5 | Cuchilla hendedora (abridora) | SM2 | Corte con disco | 136 Cuchilla (394), 54 Cuchillo de ranurar (150), 55 Brazo oscilante (154), 56 Cojinete de cuchilla (158), 58 Accionamiento palanca basculante (166), 61 Eje (173), 63 Eje de cuchilla (175) · *portador por confirmar* | — |
+| 2 | Palpador de medición | — | Dos puntas registran contorno y ano | 35 Dispositivo de medición (114, cilindro, correa y encoder), 40 Codificador de ángulo (124, B13) · *las puntas de toque no tienen lámina propia* | — |
+| 3 | Centraje (del pescado, en la medición) | SM1 | Centra el pez | 41 «Zentrierung Meßeinrichtung» (126) | — |
+| 4 | Puntero (Stichel / punzón) | — | Penetra en la zona del ano | 57 Punzón premontado (162), 65 Dedo palpador (177, misma familia 14206060xx), 66 Tobera (178) | Dedo 100 %; punzón en ronda (otra sesión) |
+| 5 | Cuchilla hendedora (abridora) | SM2 posiciona; M1 hace girar las cuchillas (inferido) | Corte con disco Ø120 | 54 Cuchillo de ranurar (150), 55 Brazo oscilante (154), 56 Cojinete de cuchilla con el disco (158), 58 Accionamiento palanca basculante (166), 61 Eje (173), 63 Eje de cuchilla (175), 136 Cuchilla (394), 50 Centraje de cuchilla (142) | — |
 | 6 | Aspirador | SM3 | Saca vísceras; corte princesa | 69 Grupo de aspiración (182), 70 Articulación (186), 72 Soporte (194), 76 Válvula de cierre (200), 77 Amortiguador de tracción (204), 78 Accionamiento (208), 102 Cabeza aspirante (276) | — |
 | 7 | Excavador B | SM5 | Raspa tras el corte princesa | 88 Raspador B (230), 89 Brazo oscilante B (234), 90 Amortiguador de tracción (236), 91 Accionamiento (240), 107 Barra de tracción (290), 106 Raspador B HK (288) | — |
 | 8 | Excavador A | SM4 | Raspa la cavidad abdominal | 81 Raspador A (214), 82 Brazo A (218), 83 Soporte (220), 87 Amortiguador de presión (226), 104 Caja (284), 105 Barra de tracción (286), 103 Raspador A HK (280) | Taller animado + 5 GLB en la PWA; placa trasera en PR #1524 |
-| 9 | Guillotina (esófago, neumática) | — | Corta el esófago | **sin figura en la 499** · *duda* | — |
+| 9 | Guillotina (esófago, neumática) | — | Corta el esófago | **sin figura en la 499** (0 aciertos en las 900 páginas; sí está en el manual 2005, dib. 9 pos. 5) | — |
 | — | Expulsor (limpieza posterior) | — | Saca el pez limpio | 94 Expulsador (246) | — |
 
 Variantes que no van en el taller base: pez pequeño (fig. 199 cabeza aspirante, 203 gatillo), raspador C (opción CFK/PMK, p. 548) y las «HK» (fig. 103 y 106; el catálogo no dice qué significa HK). La placa HK del A ya está aprobada en la herramienta (decisión del 03-12).
 
 **No son herramientas** (van como base del taller): transporte (carro fig. 149 y 175, cadenas 148 y 160, rodillo 176: ya modelados por la sesión del carro), accionamiento común (fig. 18, 20, 25), bastidor y cubiertas (fig. 3, 108), agua (112, 113, 115), vacío (271, 272, 298), neumática (95, 98), lubricación (117) y eléctrico (cap. 70).
 
-### Dudas que se cierran en la lámina, no se suponen
+### Paso 0: dudas cerradas en las láminas (04-12)
 
-1. Qué conjunto sostiene la cuchilla hendedora (fig. 56 o 136).
-2. Palpador: fig. 35/40 o 65, o las dos (una mide, otra toca).
-3. Centraje: fig. 41 o 50.
-4. Guillotina: sin figura ni nº de parte en las fuentes. Si no aparece, va como caja fantasma «sin lámina».
-5. Contradicción del manual: p. 41 dice SM1 = cuchilla y SM2 = centraje; p. 45, p. 67 y los esquemas eléctricos dicen al revés. Manda el esquema eléctrico.
+| Duda | Resultado | Evidencia | Seguridad |
+|---|---|---|---|
+| Portador de la cuchilla hendedora | Eje de cuchilla de la fig. 56; fig. 136 es la vista montada | 499 p. 150, 158, 394–395 | Alta |
+| Palpador | Fig. 35 (unidad) + fig. 40 (encoder). El dedo 65 es de la familia del punzón | 499 p. 114, 124, 177; manual p. 17–18 | Baja: las puntas de toque no tienen lámina |
+| Centraje | Dos grupos: fig. 41 centra el pescado (est. 3); fig. 50 centra la cuchilla (est. 5) | 499 p. 126, 142 | Media |
+| Guillotina | No está en el catálogo 2014 | 499 texto completo e índice; manual p. 19, 41, 90 | Alta en el catálogo; falta saber si existe en la máquina nueva |
+| SM1 / SM2 | SM1 = centraje, SM2 = cuchilla. El «1 = cuchilla» de la p. 41 es la clave del código de fallo E8NX, no el motor | Esquema 841 p. 14 y 19; manual p. 41, 45, 67 | Alta |
+
+Láminas rasterizadas de esta revisión: carpeta de notas temporal de la sesión (no versionadas: son del fabricante).
 
 ## 3. Arquitectura del taller único
 
@@ -105,13 +109,13 @@ Mockup: `docs/repuestos-3d/mockup-taller-maestro.html`.
 
 | Paso | Qué | Por qué en este orden | Sale con |
 |---|---|---|---|
-| 0 | Cerrar las 5 dudas en las láminas (fig. 56, 136, 35/40, 41/50, guillotina) | Nada se modela sobre una suposición | Tabla de la sección 2 sin «duda» |
+| 0 | ~~Cerrar las 5 dudas en las láminas~~ hecho 04-12 | Nada se modela sobre una suposición | Queda solo: ¿la máquina nueva tiene guillotina? (Orel, en planta) |
 | 1 | Esqueleto: `talleres3d.ts`, riel, carga por herramienta, fantasmas; transporte (carro y cadena) + excavador A | Todo eso ya existe: el taller anda desde el día 1 con 1 herramienta real | PR con la ruta en Aprendizaje (EN DESARROLLO) |
 | 2 | Puntero: fig. 57 (otra sesión) + 65 (hecha) + 66 | Ya en curso; lo usa el palpador | Estación 4 real |
 | 3 | Excavador B: fig. 88–91, 107 | Calca el patrón y la cinemática del A | Estación 7 real |
 | 4 | Aspirador: fig. 77 (en la cola del PLAN) + 69, 70, 72, 76, 78, 102 | Comparte pistón y cubo con fig. 87 y 90; tiene stock | Estación 6 real |
-| 5 | Cuchilla hendedora: fig. 54, 55, 56, 58, 61, 63, 136 | El conjunto con más posiciones con SAP (fig. 56: 32 de 33) | Estación 5 real |
-| 6 | Medición y centraje: fig. 12, 35, 40, 41 o 50 | Menos repuestos con stock | Estaciones 1–3 |
+| 5 | Cuchilla hendedora: fig. 54, 55, 56, 58, 61, 63, 136, 50 | El conjunto con más posiciones con SAP (fig. 56: 32 de 33) | Estación 5 real |
+| 6 | Medición y centraje: fig. 12, 35, 40, 41 | Menos repuestos con stock | Estaciones 1–3 |
 | 7 | Expulsor (fig. 94) y guillotina | Fig. 94 es grande (55 pos.); la guillotina depende del paso 0 | Línea completa |
 
 Cada paso = tandas de 3–5 figuras aprobadas por Orel (puerta del PLAN), luego un PR que agrega la herramienta al registro. Antes de mostrarlo a técnicos: `revisor-fisica` y `/sin-tics` a los textos.
@@ -127,3 +131,6 @@ Fuera de este plan: no tocar `punzon-b142` (otra sesión) ni el kit `sandbox\ink
 - [aprobada 04-12 #taller] Medida del 95 % · elegí: por pieza (eje ≥ 95, sobra ≤ 5) y la herramienta muestra % de piezas cerradas · alternativa: % de tinta del conjunto a ≤ 1 mm
 - [aprobada 04-12 #taller] Numeración de estaciones · elegí: 1–9 en el orden del pescado, declarada nuestra, con el nombre del manual 498 y el de la 499 debajo · alternativa: agrupar por motor SM1–SM5
 - [aprobada 04-12 #taller] Orden de producción · elegí: esqueleto con A → puntero → B → aspirador → cuchilla → medición/centraje → expulsor y guillotina · alternativa: orden del recorrido del pescado (1 a 9)
+- [propuesta 04-12 #taller] Dedo palpador fig. 65 · elegí: va en la estación 4 con el punzón (misma familia de nº de parte) · alternativa: en la estación 2 de medición
+- [propuesta 04-12 #taller] Centraje de cuchilla fig. 50 · elegí: va en la estación 5 con la cuchilla; la 3 es solo la fig. 41 · alternativa: juntar 41 y 50 en la estación 3
+- [propuesta 04-12 #taller] Guillotina · elegí: caja fantasma «sin lámina en el catálogo 2014» hasta que Orel confirme si existe en la máquina nueva · alternativa: sacarla del riel
