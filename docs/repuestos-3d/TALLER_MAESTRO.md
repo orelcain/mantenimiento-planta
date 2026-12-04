@@ -134,3 +134,14 @@ Fuera de este plan: no tocar `punzon-b142` (otra sesión) ni el kit `sandbox\ink
 - [aprobada 04-12 #taller] Dedo palpador fig. 65 · elegí: va en la estación 4 con el punzón (misma familia de nº de parte) · alternativa: en la estación 2 de medición
 - [aprobada 04-12 #taller] Centraje de cuchilla fig. 50 · elegí: va en la estación 5 con la cuchilla; la 3 es solo la fig. 41 · alternativa: juntar 41 y 50 en la estación 3
 - [aprobada 04-12 #taller] Guillotina · elegí: caja fantasma «sin lámina en el catálogo 2014» (Orel confirmó el 04-12 que la máquina nueva SÍ la tiene; falta su lámina o medida en planta) · alternativa: sacarla del riel
+- [propuesta 04-12 #taller-esqueleto] Silueta de «Todas andando» (LOD) · elegí: el mismo GLB con material plano gris y sin tinta · alternativa: siluetas simplificadas precalculadas (menos triángulos, otro archivo por figura)
+- [propuesta 04-12 #taller-esqueleto] Cómo se monta cada herramienta · elegí: `montaje` por nodo del GLB (grupo móvil + marco de la lámina + posición), una extensión de la interfaz `Herramienta` · alternativa: un GLB de conjunto ya montado por estación
+- [propuesta 04-12 #taller-esqueleto] Amortiguador fig. 87 · elegí: en la escena solo el eje de la biela 408 punteado; su GLB es el explosionado en una malla · alternativa: separar la malla a mano y montarla
+- [propuesta 04-12 #taller-esqueleto] Separación entre estaciones · elegí: esquema fijo (520 mm entre estaciones, 720 mm a la guillotina) · alternativa: cotas de la tabla 12.9 (pone A en x = 1070 y B en x = 1120, que choca con 7 = B y 8 = A: duda para Orel)
+- [propuesta 04-12 #taller-esqueleto] Insignia «X/N posiciones ≥ 95 %» · elegí: cuenta solo piezas cerradas con el método eje-95; el excavador A (tinta a 1 mm) muestra 0/41 y sus filas dicen «aprox.» · alternativa: contar la tinta a 1 mm como cerrada
+- [propuesta 04-12 #taller-esqueleto] Transporte en el riel · elegí: chip 0 «Transporte» antes de la estación 1 · alternativa: transporte siempre visible sin chip propio
+- [propuesta 04-12 #taller-esqueleto] Carros del transporte · elegí: silueta sin tinta salvo con el chip 0 elegido · alternativa: siempre con detalle (más costo por cuadro con 9 carros)
+- [propuesta 04-12 #taller-esqueleto] Piezas de esquema · elegí: biela 408 y pescado esquemáticos; cadena fig. 148 como caja fantasma · alternativa: esperar sus modelos para mostrarlas
+- [propuesta 04-12 #taller-esqueleto] Contorno · elegí: solo la tinta precalculada del GLB, sin siluetas calculadas por cuadro · alternativa: siluetas por vista como en el visor de una pieza (cuesta CPU con la línea andando)
+- [propuesta 04-12 #taller-esqueleto] Movimiento reducido · elegí: no arranca solo; «Andar» lo enciende igual porque el usuario lo pide · alternativa: bloquear la animación del todo
+- [propuesta 04-12 #taller-esqueleto] Expulsor fig. 94 · elegí: fuera del riel en el paso 1 (no es una de las 9 estaciones) · alternativa: agregarlo como estación 10

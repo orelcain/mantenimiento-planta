@@ -155,6 +155,7 @@ const MachineLearningPage = lazyWithReload(() => import('@/pages/MachineLearning
 const Baader200TerrenoPage = lazyWithReload(() => import('@/pages/aprendizaje/Baader200TerrenoPage').then((mod) => ({ default: mod.Baader200TerrenoPage })))
 const Baader142A3cPage = lazyWithReload(() => import('@/pages/aprendizaje/Baader142A3cPage').then((mod) => ({ default: mod.Baader142A3cPage })))
 const TallerExcavadorAPage = lazyWithReload(() => import('@/pages/aprendizaje/TallerExcavadorAPage').then((mod) => ({ default: mod.TallerExcavadorAPage })))
+const TallerB142Page = lazyWithReload(() => import('@/pages/aprendizaje/TallerB142Page').then((mod) => ({ default: mod.TallerB142Page })))
 const Baader142A3cPorConfirmarPage = lazyWithReload(() => import('@/pages/aprendizaje/Baader142A3cPorConfirmarPage').then((mod) => ({ default: mod.Baader142A3cPorConfirmarPage })))
 const LearningAdminPage = lazyWithReload(() => import('@/pages/LearningAdminPage').then((mod) => ({ default: mod.LearningAdminPage })))
 const LearningAdminMachinePage = lazyWithReload(() => import('@/pages/LearningAdminMachinePage').then((mod) => ({ default: mod.LearningAdminMachinePage })))
@@ -429,6 +430,15 @@ export function App() {
         element={
           <Suspense fallback={<LoadingScreen />}>
             <TallerExcavadorAPage />
+          </Suspense>
+        }
+      />
+      {/* Taller de armado y desarmado de la BAADER 142 (línea de proceso en 3D): en desarrollo. */}
+      <Route
+        path="/aprendizaje/baader-142/taller"
+        element={
+          <Suspense fallback={<LoadingScreen />}>
+            <TallerB142Page />
           </Suspense>
         }
       />

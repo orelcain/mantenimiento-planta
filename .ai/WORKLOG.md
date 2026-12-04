@@ -11,6 +11,12 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Sigue: ...
 ```
 
+## 2026-12-04 · claude · Aprendizaje: taller 3D de la BAADER 142, paso 1 esqueleto (v4.32.0)
+- Hecho: ruta /aprendizaje/baader-142/taller (EN DESARROLLO) con riel de 9 estaciones + transporte, «Todas andando» / «Solo esta» / «Explosionar», excavador A montado nodo a nodo desde 6 GLB y animado con la cinemática del kit portada a TS pura, 8 estaciones como cajas fantasma con su nº de figura, despiece con pos., nº de parte, SAP y stock (con sesión) y enlace a Repuestos.
+- Archivos: data/talleres3d/ (index.ts, excavadorA.ts, +19 tests), components/aprendizaje/tallerB142/EscenaTallerB142.tsx, pages/aprendizaje/TallerB142Page.tsx, hooks/repuestos/useSapDeParte.ts, components/repuestos/vista3d/materiales.ts (compartido con Visor3DPieza), App.tsx, learningSpecialModules.ts.
+- Verificación: tsc 0; eslint sin avisos nuevos (30 previos en main); vitest 7056 ok (1 inestable que pasa al repetir); audit-piel OK; Chromium headless claro/oscuro 1100/375 en docs/capturas/taller-b142; SAP y stock vistos con sesión en el panel.
+- Estado: EN REVISIÓN. Sigue: 11 decisiones propuestas en TALLER_MAESTRO.md; siguiente estación según el orden aprobado (puntero).
+
 ## 2026-12-03 · claude · Repuestos: carro de la grapa de cola BAADER 142 en 3D (v4.29.0, depende de #1519)
 - Hecho: carro completo de la fig. 149 del catálogo 499 (1421720000), 72 instancias de 36 mallas, en la ficha de sus repuestos; visor con giro por instancia, resaltado múltiple (pos. 11 y 12), siluetas de vista, encuadre en el plano de la lámina y alto por modelo.
 - Archivos: public/modelos3d/baader-142-carro.glb, data/modelos3d.ts (CARRO_B142, +test), components/repuestos/vista3d (Visor3DPieza, VistaPieza3D, silueta.ts), pages/dev/Vista3DDevPage.tsx. Taller: C:/Users/orelc/dev/taller-3d/carro-b142.

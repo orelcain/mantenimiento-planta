@@ -6,6 +6,9 @@ No tomes una tarea que ya está EN CURSO por otro.
 
 ## En curso
 
+- [ ] **Taller 3D BAADER 142 — paso 1, esqueleto** — EN REVISIÓN — claude (rama `claude/taller-b142-esqueleto-57b95d`).
+  Ruta `/aprendizaje/baader-142/taller` (EN DESARROLLO): riel de 9 estaciones, excavador A andando, fantasmas, despiece con SAP. Plan en `docs/repuestos-3d/TALLER_MAESTRO.md`.
+
 - [ ] **Repuestos 3D en serie (BAADER 142 → 200 → GEA)** — EN CURSO — claude (rama `claude/repuestos-3d-serie-977897`, sale de #1519).
   Plan e inventario en `docs/repuestos-3d/PLAN.md`. Fase 1 (plan) hecha; espera el OK de Orel a las 5 primeras piezas.
 

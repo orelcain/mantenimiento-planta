@@ -3,7 +3,7 @@
  * Viven aparte para que el hub y el buscador rápido (Ctrl+K) lean la misma lista.
  */
 import type { ElementType } from 'react'
-import { Cpu, Scale, Wind, Gauge, Activity, Waypoints, CircuitBoard, Shovel } from 'lucide-react'
+import { Cpu, Scale, Wind, Gauge, Activity, Waypoints, CircuitBoard, Shovel, Boxes } from 'lucide-react'
 
 export interface SpecialModule {
   id: string; title: string; subtitle: string; description: string
@@ -51,6 +51,13 @@ export const SPECIAL_MODULES: SpecialModule[] = [
     description: 'El excavador A pieza por pieza, con sus números de parte, y qué es real y qué es supuesto. En preparación: falta una medida de planta.',
     icon: Shovel, href: '/aprendizaje/baader-142/taller-excavador-a',
     stats: '12 globos · 9 supuestos a la vista',
+    inDevelopment: true,
+  },
+  {
+    id: 'taller-b142', title: 'Taller de la Baader 142', subtitle: 'Armado y desarmado en 3D',
+    description: 'La línea de proceso en el orden del pescado: cada herramienta andando, su despiece con número de parte, SAP y stock. En preparación: hoy anda el excavador A sobre el transporte.',
+    icon: Boxes, href: '/aprendizaje/baader-142/taller',
+    stats: '9 estaciones · 1 en 3D',
     inDevelopment: true,
   },
   {

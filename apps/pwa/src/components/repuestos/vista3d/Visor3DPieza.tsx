@@ -12,31 +12,16 @@ import { useEffect, useMemo, useRef, type ElementRef } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
-import type { Modelo3D, Pieza3D } from '@/data/modelos3d'
+import type { Modelo3D } from '@/data/modelos3d'
 import { calcularSilueta, prepararSilueta, type Silueta } from './silueta'
+import { COLOR, TINTA, rampa, reducirMovimiento, toon, urlPublica as url } from './materiales'
 
-const TINTA = '#161b26'
-const COLOR: Record<Pieza3D['material'] | 'resaltado', string> = {
-  cuerpo: '#eef0ec', // plástico blanco (foto de planta)
-  acero: '#c3ccd8',
-  oscuro: '#a4afbe',
-  resaltado: '#5aa0dc', // acento de la app, para la posición pedida
-}
-
-// Rampa de 3 tonos: sombreado plano de «dibujo coloreado a mano».
-const rampa = new THREE.DataTexture(new Uint8Array([150, 150, 150, 255, 205, 205, 205, 255, 255, 255, 255, 255]), 3, 1)
-rampa.minFilter = rampa.magFilter = THREE.NearestFilter
-rampa.needsUpdate = true
-const toon = (hex: string) => new THREE.MeshToonMaterial({ color: hex, gradientMap: rampa, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
 const MATERIALES = Object.fromEntries(Object.entries(COLOR).map(([k, v]) => [k, toon(v)])) as Record<keyof typeof COLOR, THREE.MeshToonMaterial>
 const MAT_TINTA = new THREE.LineBasicMaterial({ color: TINTA, transparent: true, opacity: 0.85 })
 // Resto del conjunto cuando se mira UNA pieza: vidrio tenue que da el contexto sin taparla.
 const fantasma = (hex: string) => new THREE.MeshToonMaterial({ color: hex, gradientMap: rampa, transparent: true, opacity: 0.16, depthWrite: false })
 const MAT_FANTASMA = Object.fromEntries(Object.entries(COLOR).map(([k, v]) => [k, fantasma(v)])) as Record<keyof typeof COLOR, THREE.MeshToonMaterial>
 const MAT_TINTA_FANTASMA = new THREE.LineBasicMaterial({ color: TINTA, transparent: true, opacity: 0.16, depthWrite: false })
-
-const url = (glb: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${glb}`
-const reducirMovimiento = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 export interface Visor3DPiezaProps {
   modelo: Modelo3D

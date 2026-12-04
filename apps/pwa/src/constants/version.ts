@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.31.0' as const
+export const APP_VERSION = '4.32.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-04' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Repuestos: placa de motores del excavador A en 3D y ficha del taller' as const
+export const VERSION_NAME = 'Aprendizaje: taller 3D de la BAADER 142, esqueleto con el excavador A andando' as const
 
 /**
  * Nota:
