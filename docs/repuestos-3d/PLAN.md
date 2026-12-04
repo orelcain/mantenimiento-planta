@@ -65,7 +65,7 @@ Estados: pendiente · propuesta · en ronda · aprobada · en PWA · descartada.
 
 | # | Máquina | Fig. | Conjunto | Nº parte | SAP conjunto | Stock conj. | Pos. | Pos. con SAP | Propias con stock | Equipos | Pág. | Estado | % | PR |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | BAADER 142 | 65 | Dedo palpador | 1420606010 | 3300041295 | 14 | 1 | 1 | 1 | 6 | 177 | en ronda (r3, espera OK visual) | 97,0 |  |
+| 1 | BAADER 142 | 65 | Dedo palpador | 1420606010 | 3300041295 | 14 | 1 | 1 | 1 | 6 | 177 | aprobada (OK 3D de Orel 03-12) | 100 (cuerpo y 2 casquillos, eje) |  |
 | 2 | BAADER 142 | 57 | Punzón, premontado | 1420606150 | 3300115665 | 1 | 16 | 14 | 5 | 7 | 162 | OK 03-12, cola #2 |  |  |
 | 3 | BAADER 142 | 25 | Segmento dentado HTD B | 1420202020 | 3300054682 | 4 | 1 | 0 | 0 | 6 | 92 | OK 03-12, cola #3 |  |  |
 | 4 | BAADER 142 | 77 | Amortiguador de tracción de aspirador | 1420704000 | 3300098563 | 1 | 16 | 11 | 1 | 7 | 204 | OK 03-12, cola #4 |  |  |
