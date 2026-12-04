@@ -10,7 +10,7 @@ Stock de modelos 3D tipo lámina, con explosionado, hechos desde el catálogo de
 
 Si una pieza no mejora en dos rondas, se vuelve a medir. Lámina sin isométrica limpia o sin números de parte: «descartada» con el motivo.
 
-## Primeras 5 piezas propuestas (todas BAADER 142, catálogo 499, lámina vectorial)
+## Primeras 5 piezas (OK de Orel el 03-12) (todas BAADER 142, catálogo 499, lámina vectorial)
 
 | # | Fig. | Pieza | Nº parte | SAP | Stock | Por qué | El 85 % se mide sobre |
 |---|---|---|---|---|---|---|---|
@@ -65,11 +65,11 @@ Estados: pendiente · propuesta · en ronda · aprobada · en PWA · descartada.
 
 | # | Máquina | Fig. | Conjunto | Nº parte | SAP conjunto | Stock conj. | Pos. | Pos. con SAP | Propias con stock | Equipos | Pág. | Estado | % | PR |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | BAADER 142 | 65 | Dedo palpador | 1420606010 | 3300041295 | 14 | 1 | 1 | 1 | 6 | 177 | propuesta #1 |  |  |
-| 2 | BAADER 142 | 57 | Punzón, premontado | 1420606150 | 3300115665 | 1 | 16 | 14 | 5 | 7 | 162 | propuesta #2 |  |  |
-| 3 | BAADER 142 | 25 | Segmento dentado HTD B | 1420202020 | 3300054682 | 4 | 1 | 0 | 0 | 6 | 92 | propuesta #3 |  |  |
-| 4 | BAADER 142 | 77 | Amortiguador de tracción de aspirador | 1420704000 | 3300098563 | 1 | 16 | 11 | 1 | 7 | 204 | propuesta #4 |  |  |
-| 5 | BAADER 142 | 259 | Cojinete de brida | 1426501008 | 3300057805 | 6 | 1 | 1 | 1 | 6 | 747 | propuesta #5 |  |  |
+| 1 | BAADER 142 | 65 | Dedo palpador | 1420606010 | 3300041295 | 14 | 1 | 1 | 1 | 6 | 177 | OK 03-12, cola #1 |  |  |
+| 2 | BAADER 142 | 57 | Punzón, premontado | 1420606150 | 3300115665 | 1 | 16 | 14 | 5 | 7 | 162 | OK 03-12, cola #2 |  |  |
+| 3 | BAADER 142 | 25 | Segmento dentado HTD B | 1420202020 | 3300054682 | 4 | 1 | 0 | 0 | 6 | 92 | OK 03-12, cola #3 |  |  |
+| 4 | BAADER 142 | 77 | Amortiguador de tracción de aspirador | 1420704000 | 3300098563 | 1 | 16 | 11 | 1 | 7 | 204 | OK 03-12, cola #4 |  |  |
+| 5 | BAADER 142 | 259 | Cojinete de brida | 1426501008 | 3300057805 | 6 | 1 | 1 | 1 | 6 | 747 | OK 03-12, cola #5 |  |  |
 | 6 | BAADER 142 | 94 | Expulsador limpieza posterior | 1425703000 | 3300084343 | 0 | 55 | 43 | 14 | 7 | 246 | pendiente |  |  |
 | 7 | BAADER 142 | 149 | Carro | 1421720000 | 3300115239 | 0 | 39 | 31 | 9 | 7 | 430 | otra sesión (carro-b142-3d) |  |  |
 | 8 | BAADER 142 | 8 | Entrada | 1420102000 | — | — | 65 | 35 | 9 | 7 | 44 | pendiente |  |  |
