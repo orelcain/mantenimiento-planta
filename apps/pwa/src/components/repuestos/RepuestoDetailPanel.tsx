@@ -34,6 +34,8 @@ export interface UbicacionEstructurada { pasillo?: string; estante?: string; niv
 
 interface RepuestoDetailPanelProps {
   item: AreaRepuestoRow | null
+  /** Conjunto → partes (components/repuestos/conjuntos.ts): con qué conjunto se pide y qué partes tiene. */
+  conjunto?: { conjuntos: AreaRepuestoRow[]; partes: AreaRepuestoRow[]; onAbrir: (r: AreaRepuestoRow) => void } | null
   /**
    * Planta de un nodo de la jerarquía. Sin ella los equipos se agrupan solo por nombre y
    * «KNURO N1» de Chonchi y de Yal se colapsan en uno: el panel decía 3 equipos para 6.
@@ -181,7 +183,7 @@ function fmtDate(d: Date): string {
   } catch { return '' }
 }
 
-export function RepuestoDetailPanel({ item, plantaDe, equiposEnFoco, areaName, volverA, onClose, loadMovimientos, onSaveLocation, onSolicitar, onAssignSap, onAssignEquipo, onRemoveEquipo, totalUnidades, isAdmin, onRename, onEditRepuesto, onDeleteRepuesto, onSpecs, onPhotos, onManual, dibujo, isFavorite, onToggleFavorite, onAddToList, favoritoEquipo, pedido, onSaveApodos, onContar, comunEn, onMarkComun, onRemoveComun }: RepuestoDetailPanelProps) {
+export function RepuestoDetailPanel({ item, conjunto, plantaDe, equiposEnFoco, areaName, volverA, onClose, loadMovimientos, onSaveLocation, onSolicitar, onAssignSap, onAssignEquipo, onRemoveEquipo, totalUnidades, isAdmin, onRename, onEditRepuesto, onDeleteRepuesto, onSpecs, onPhotos, onManual, dibujo, isFavorite, onToggleFavorite, onAddToList, favoritoEquipo, pedido, onSaveApodos, onContar, comunEn, onMarkComun, onRemoveComun }: RepuestoDetailPanelProps) {
   const apple = usePielApple()
   const [copied, setCopied] = useState(false)
   const [movs, setMovs] = useState<MovimientoBodega[] | null>(null)
@@ -1057,14 +1059,36 @@ export function RepuestoDetailPanel({ item, plantaDe, equiposEnFoco, areaName, v
           </div>
         )}
 
-        {/* Acción: solicitar repuesto — solo con SAP (lo ordenable). Sin SAP no se puede pedir. */}
+        {conjunto && (conjunto.conjuntos.length > 0 || conjunto.partes.length > 0) && (
+          <section className="mb-3 rounded-card bg-muted px-3 py-1" aria-label="Conjunto y partes">
+            {([['Se pide con el conjunto', conjunto.conjuntos], [`Partes del conjunto (${conjunto.partes.length})`, conjunto.partes]] as const).map(([titulo, filas]) => filas.length > 0 && (
+              <div key={titulo} className="py-1">
+                <p className="pt-1 text-caption text-muted-foreground">{titulo}</p>
+                {filas.map((f) => (
+                  <button key={f.rowKey} type="button" onClick={() => conjunto.onAbrir(f)}
+                          className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left">
+                    <span className="min-w-0 truncate text-subhead">
+                      {f.textoBreve || 'Sin nombre'} <span className="font-mono text-footnote text-muted-foreground">{f.codigoFabricante}</span>
+                    </span>
+                    <span className={['shrink-0 font-mono text-footnote tabular-nums', f.codigoSAP ? 'text-foreground' : 'text-ink-warn'].join(' ')}>
+                      {f.codigoSAP ? `SAP ${f.codigoSAP}` : 'sin SAP asignado'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </section>
+        )}
+
+        {/* Acción: solicitar repuesto — solo con SAP (lo ordenable). Sin SAP no se puede pedir.
+            Una parte de un conjunto se pide con el conjunto (sección de arriba): sin aviso de «asignar SAP». */}
         {sap ? (
           onSolicitar && (
             <Button size="sm" className="mb-3 w-full gap-1.5" onClick={() => onSolicitar(item)}>
               <Plus className="h-4 w-4" /> Solicitar repuesto
             </Button>
           )
-        ) : (
+        ) : !conjunto?.conjuntos.length && (
           <div className="mb-3 rounded-card border border-dashed border-transparent bg-fill-warning/[0.15] px-3 py-2">
             <p className="text-caption text-muted-foreground">Pieza de despiece sin código SAP — asígnale un SAP para poder solicitarla a bodega.</p>
             {onAssignSap && (
