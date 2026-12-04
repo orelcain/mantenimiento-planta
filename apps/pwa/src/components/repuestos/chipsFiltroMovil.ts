@@ -35,6 +35,7 @@ export interface EntradaMas {
   /** Hay un equipo o faceta elegido en los chips de equipo. */
   faceta: boolean
   conFotos: boolean
+  con3d: boolean
   galeria: boolean
   /** `filtrosActivos` del hub: ya incluye el filtro de stock (1) y «solo comunes» (+1). */
   filtrosHojaTotal: number
@@ -58,6 +59,7 @@ export function resumenMas(e: EntradaMas): { activo: boolean; etiqueta: string }
   if (e.favEquipo) nombres.push('Favoritos del equipo')
   if (e.faceta) nombres.push('Equipo')
   if (e.conFotos) nombres.push('Con fotos')
+  if (e.con3d) nombres.push('Con modelo 3D')
   if (e.galeria) nombres.push('Galería')
   if (filtrosHojaRestantes(e.filtrosHojaTotal, e.estadoActivo) > 0) nombres.push('Filtros')
   if (nombres.length === 0) return { activo: false, etiqueta: 'Más' }

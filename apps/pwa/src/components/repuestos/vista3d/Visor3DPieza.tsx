@@ -30,6 +30,10 @@ rampa.needsUpdate = true
 const toon = (hex: string) => new THREE.MeshToonMaterial({ color: hex, gradientMap: rampa, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })
 const MATERIALES = Object.fromEntries(Object.entries(COLOR).map(([k, v]) => [k, toon(v)])) as Record<keyof typeof COLOR, THREE.MeshToonMaterial>
 const MAT_TINTA = new THREE.LineBasicMaterial({ color: TINTA, transparent: true, opacity: 0.85 })
+// Resto del conjunto cuando se mira UNA pieza: vidrio tenue que da el contexto sin taparla.
+const fantasma = (hex: string) => new THREE.MeshToonMaterial({ color: hex, gradientMap: rampa, transparent: true, opacity: 0.16, depthWrite: false })
+const MAT_FANTASMA = Object.fromEntries(Object.entries(COLOR).map(([k, v]) => [k, fantasma(v)])) as Record<keyof typeof COLOR, THREE.MeshToonMaterial>
+const MAT_TINTA_FANTASMA = new THREE.LineBasicMaterial({ color: TINTA, transparent: true, opacity: 0.16, depthWrite: false })
 
 const url = (glb: string) => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/${glb}`
 const reducirMovimiento = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -39,11 +43,13 @@ export interface Visor3DPiezaProps {
   variante: string
   explosionado: boolean
   resaltar: readonly number[]
+  /** Con piezas resaltadas: «conjunto» = el resto translúcido; «pieza» = solo ellas. */
+  contexto?: 'conjunto' | 'pieza'
   /** Cambia para volver a la isométrica de la lámina. */
   vista: number
 }
 
-function Escena({ modelo, variante, explosionado, resaltar, vista }: Visor3DPiezaProps) {
+function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto', vista }: Visor3DPiezaProps) {
   const { scene } = useGLTF(url(modelo.glb))
   const { camera, size, invalidate } = useThree()
   const controles = useRef<ElementRef<typeof OrbitControls> | null>(null)
@@ -54,24 +60,27 @@ function Escena({ modelo, variante, explosionado, resaltar, vista }: Visor3DPiez
   // Un clon por pieza (comparte geometría con el GLB en caché), con sus materiales y una línea de
   // silueta por malla: el contorno de cilindros y curvas depende del punto de vista (no viene en el GLB).
   const piezas = useMemo(() => modelo.piezas.map((p) => {
+    // Mirando una pieza: ella con su material real; el resto translúcido o fuera.
+    const fuera = resaltar.length > 0 && !resaltar.includes(p.pos)
+    if (fuera && contexto === 'pieza') return null
     const nombre = p.nodo.replace('{v}', variante)
     const src = scene.getObjectByName(nombre)
     if (!src) return null
     const o = src.clone(true)
     const siluetas: { malla: THREE.Mesh; s: Silueta; linea: THREE.LineSegments }[] = []
     o.traverse((c) => {
-      if ((c as THREE.LineSegments).isLineSegments) (c as THREE.LineSegments).material = MAT_TINTA
+      if ((c as THREE.LineSegments).isLineSegments) (c as THREE.LineSegments).material = fuera ? MAT_TINTA_FANTASMA : MAT_TINTA
       else if ((c as THREE.Mesh).isMesh) {
         const malla = c as THREE.Mesh
-        // el cuerpo blanco (prisma) no se tiñe: lleva los puntos de identificación
-        malla.material = MATERIALES[resaltar.includes(p.pos) && p.material !== 'cuerpo' ? 'resaltado' : p.material]
-        siluetas.push({ malla, s: prepararSilueta(malla.geometry), linea: new THREE.LineSegments(new THREE.BufferGeometry(), MAT_TINTA) })
+        malla.material = (fuera ? MAT_FANTASMA : MATERIALES)[p.material]
+        siluetas.push({ malla, s: prepararSilueta(malla.geometry), linea: new THREE.LineSegments(new THREE.BufferGeometry(), fuera ? MAT_TINTA_FANTASMA : MAT_TINTA) })
       }
+      if (fuera) c.renderOrder = 1 // el vidrio se dibuja después de la pieza opaca
     })
     for (const x of siluetas) x.malla.add(x.linea)
     const caja = new THREE.Box3().setFromObject(o)
     return { p, o, caja, siluetas }
-  }), [scene, modelo, variante, resaltar])
+  }), [scene, modelo, variante, resaltar, contexto])
   const ultimaDir = useRef('')
 
   // Otra variante o resaltado: piezas nuevas en su sitio, sin animar desde el origen.

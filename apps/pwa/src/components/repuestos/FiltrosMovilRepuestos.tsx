@@ -87,6 +87,8 @@ export interface MasFiltrosSheetProps {
   }
   conFotos: boolean
   onConFotos: () => void
+  /** «Con modelo 3D»: se ofrece solo si hay alguno (o ya está puesto). */
+  modelo3d: { n: number; activo: boolean; onToggle: () => void }
   equipo: Pick<ChipsEquipoProps, 'rows' | 'plantaDe' | 'faceta' | 'onChange'>
   vista: 'lista' | 'galeria'
   onVista: (v: 'lista' | 'galeria') => void
@@ -154,6 +156,9 @@ export function MasFiltrosSheet(p: MasFiltrosSheetProps) {
 
         <ListGroup title="Mostrar">
           <Opcion titulo="Con fotos" activo={p.conFotos} onClick={p.onConFotos} />
+          {(p.modelo3d.n > 0 || p.modelo3d.activo) && (
+            <Opcion titulo="Con modelo 3D" n={p.modelo3d.n} activo={p.modelo3d.activo} onClick={p.modelo3d.onToggle} />
+          )}
         </ListGroup>
 
         {mostrarEquipo && (

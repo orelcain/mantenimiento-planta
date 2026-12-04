@@ -3,7 +3,7 @@
  * foto de 60 px, nombre, SAP y ubicación, stock a la derecha. Todo lo demás vive en la ficha.
  * Mismo molde que `BodegaRow`: SwipeRow + ListCell.
  */
-import { Package, Star, ListPlus, ShoppingBasket } from 'lucide-react'
+import { Package, Star, ListPlus, ShoppingBasket, Box } from 'lucide-react'
 import { ListCell, SwipeRow, type SwipeAction } from '@/components/piel'
 import { cn } from '@/lib/utils'
 import { nombreVisible } from '@/utils/repuestos/nombreVisible'
@@ -24,6 +24,8 @@ export interface FilaRepuestoMovilProps {
   /** Agrega o quita la pieza del pedido (sin esto, pase de lectura, no se ofrece). */
   onAlternarPedido?: () => void
   enPedido?: boolean
+  /** La pieza tiene vista 3D (data/modelos3d.ts). */
+  tiene3d?: boolean
   onAbrir: () => void
 }
 
@@ -35,7 +37,7 @@ export function estadoFilaMovil(r: Pick<AreaRepuestoRow, 'stockStatus' | 'stockM
   return null
 }
 
-export function FilaRepuestoMovil({ r, fotos, esFavorito, onToggleFav, onAgregarLista, esFavoritoEquipo, onAlternarPedido, enPedido, onAbrir }: FilaRepuestoMovilProps) {
+export function FilaRepuestoMovil({ r, fotos, esFavorito, onToggleFav, onAgregarLista, esFavoritoEquipo, onAlternarPedido, enPedido, tiene3d, onAbrir }: FilaRepuestoMovilProps) {
   const nv = nombreVisible(r)
   const foto = fotos[0]
   const estado = estadoFilaMovil(r)
@@ -74,6 +76,7 @@ export function FilaRepuestoMovil({ r, fotos, esFavorito, onToggleFav, onAgregar
           <span className="font-normal">
             {esFavorito && <Star className="mr-1 inline size-3.5 fill-current align-[-1px] text-ink-warn" aria-label="Favorito" />}
             {enPedido && <ShoppingBasket className="mr-1 inline size-3.5 align-[-1px] text-primary" aria-label="En el pedido" />}
+            {tiene3d && <Box className="mr-1 inline size-3.5 align-[-1px] text-muted-foreground" aria-label="Tiene modelo 3D" />}
             {nv.titulo !== '(sin nombre)' ? nv.titulo : <span className="italic text-muted-foreground">Sin nombre</span>}
           </span>
         }
