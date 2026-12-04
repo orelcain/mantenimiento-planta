@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.32.0' as const
+export const APP_VERSION = '4.33.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-04' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Repuestos: la ficha muestra el conjunto de cada parte y las partes de cada conjunto' as const
+export const VERSION_NAME = 'Repuestos: carro B142 desarmado por pasos y palanca 16 con su forma propia' as const
 
 /**
  * Nota:
