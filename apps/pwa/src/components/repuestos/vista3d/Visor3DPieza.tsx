@@ -32,15 +32,23 @@ export interface Visor3DPiezaProps {
   contexto?: 'conjunto' | 'pieza'
   /** Cambia para volver a la isométrica de la lámina. */
   vista: number
+  /** Desarme por pasos: piezas con `paso` ≤ este valor quedan afuera (null = según `explosionado`). */
+  paso?: number | null
 }
 
-function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto', vista }: Visor3DPiezaProps) {
+const CERO = [0, 0, 0] as const
+
+function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto', vista, paso = null }: Visor3DPiezaProps) {
+  // Una pieza está afuera si todo está explosionado o si ya salió en el desarme por pasos.
+  const afuera = (p: Pieza3D) => explosionado || (paso != null && p.paso != null && p.paso <= paso)
   const { scene } = useGLTF(url(modelo.glb))
   const { camera, size, invalidate } = useThree()
   const controles = useRef<ElementRef<typeof OrbitControls> | null>(null)
   const grupos = useRef<(THREE.Object3D | null)[]>([])
   const objetivo = useRef({ zoom: 1, centro: new THREE.Vector3() })
   const primera = useRef(true)
+  // El encuadre automático solo corre tras explotar/unir o «Vista lámina»; después manda el usuario (zoom, paneo).
+  const encuadrando = useRef(true)
 
   // Un clon por pieza (comparte geometría con el GLB en caché), con sus materiales y una línea de
   // silueta por malla: el contorno de cilindros y curvas depende del punto de vista (no viene en el GLB).
@@ -75,8 +83,8 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
   useEffect(() => {
     const caja = new THREE.Box3()
     for (const x of piezas) {
-      if (!x || (x.p.soloExplosionado && !explosionado)) continue
-      const d = explosionado ? x.p.explosionado : x.p.montado
+      if (!x || (x.p.soloExplosionado && !afuera(x.p))) continue
+      const d = afuera(x.p) ? x.p.explosionado : x.p.montado
       caja.union(x.caja.clone().translate(new THREE.Vector3(...d)))
     }
     // Ajuste en el plano de la lámina (no la esfera envolvente): un conjunto alto explosionado llena el lienzo.
@@ -91,8 +99,20 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
     const c = caja.getCenter(new THREE.Vector3())
     objetivo.current.centro.copy(der.clone().multiplyScalar((u0 + u1) / 2).addScaledVector(arr, (v0 + v1) / 2).addScaledVector(dir, c.dot(dir)))
     objetivo.current.zoom = 0.92 * Math.min(size.width / (u1 - u0), size.height / (v1 - v0))
+    encuadrando.current = true
     invalidate()
-  }, [piezas, explosionado, modelo, size.width, size.height, invalidate])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `afuera` depende solo de explosionado y paso
+  }, [piezas, explosionado, paso, modelo, size.width, size.height, invalidate])
+
+  // Desarme por pasos: las piezas que salen en el paso actual van con el color de acento.
+  useEffect(() => {
+    for (const x of piezas) {
+      if (!x || (resaltar.length > 0 && !resaltar.includes(x.p.pos))) continue
+      const mat = paso != null && paso > 0 && x.p.paso === paso ? MATERIALES.resaltado : MATERIALES[x.p.material]
+      for (const s of x.siluetas) s.malla.material = mat
+    }
+    invalidate()
+  }, [piezas, paso, resaltar, invalidate])
 
   // Vista lámina: cámara en la dirección isométrica del catálogo.
   useEffect(() => {
@@ -102,6 +122,7 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
     camera.position.copy(c).addScaledVector(dir, 1000)
     controles.current?.target.copy(c)
     camera.lookAt(c)
+    encuadrando.current = true
     invalidate()
   }, [vista, modelo, camera, invalidate])
 
@@ -112,19 +133,27 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
     piezas.forEach((x, i) => {
       const g = grupos.current[i]
       if (!x || !g) return
-      g.visible = explosionado || !x.p.soloExplosionado
-      const d = explosionado ? x.p.explosionado : x.p.montado
+      const fuera = afuera(x.p)
+      g.visible = fuera || !x.p.soloExplosionado
+      const d = fuera ? x.p.explosionado : x.p.montado
       const destino = new THREE.Vector3(...d)
       if (g.position.distanceTo(destino) > 0.05) { g.position.lerp(destino, k); quieto = false } else g.position.copy(destino)
+      const r = (fuera && x.p.rotExplosionado) || x.p.rot || CERO
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...r.map(v => v * Math.PI / 180) as [number, number, number]))
+      if (g.quaternion.angleTo(q) > 0.001) { g.quaternion.slerp(q, k); quieto = false } else g.quaternion.copy(q)
     })
     const cam = camera as THREE.OrthographicCamera
     const { zoom, centro } = objetivo.current
-    if (Math.abs(cam.zoom - zoom) > zoom * 0.002) { cam.zoom += (zoom - cam.zoom) * k; quieto = false } else cam.zoom = zoom
-    cam.updateProjectionMatrix()
     const ctl = controles.current
-    if (ctl && ctl.target.distanceTo(centro) > 0.05) {
-      const delta = centro.clone().sub(ctl.target).multiplyScalar(k)
-      ctl.target.add(delta); cam.position.add(delta); ctl.update(); quieto = false
+    if (encuadrando.current) {
+      let llego = true
+      if (Math.abs(cam.zoom - zoom) > zoom * 0.002) { cam.zoom += (zoom - cam.zoom) * k; llego = false } else cam.zoom = zoom
+      cam.updateProjectionMatrix()
+      if (ctl && ctl.target.distanceTo(centro) > 0.05) {
+        const delta = centro.clone().sub(ctl.target).multiplyScalar(k)
+        ctl.target.add(delta); cam.position.add(delta); ctl.update(); llego = false
+      }
+      if (llego) encuadrando.current = false; else quieto = false
     }
     primera.current = false
     // Siluetas: solo cuando cambia la dirección de la cámara (girar), no en cada cuadro.
@@ -146,13 +175,13 @@ function Escena({ modelo, variante, explosionado, resaltar, contexto = 'conjunto
       <hemisphereLight args={[0xffffff, 0x8a96aa, 1.5]} />
       <directionalLight position={[400, 800, 600]} intensity={2.2} />
       {piezas.map((x, i) => x && (
-        <group key={`${variante}-${i}`} ref={(g) => { grupos.current[i] = g }}
-          rotation={x.p.rot ? new THREE.Euler(...x.p.rot.map(d => d * Math.PI / 180) as [number, number, number]) : undefined}>
+        <group key={`${variante}-${i}`} ref={(g) => { grupos.current[i] = g }}>
           <primitive object={x.o} />
         </group>
       ))}
-      {/* Sin zoom: el encuadre es automático y la rueda debe seguir desplazando la ficha. */}
-      <OrbitControls ref={controles} makeDefault enablePan={false} enableZoom={false} enableDamping={false} />
+      {/* Girar, zoom (rueda/pellizco) y paneo (clic derecho/dos dedos); «Vista lámina» vuelve al encuadre. */}
+      <OrbitControls ref={controles} makeDefault enableDamping={false} zoomToCursor minZoom={0.05} maxZoom={60}
+        onStart={() => { encuadrando.current = false }} />
     </>
   )
 }
