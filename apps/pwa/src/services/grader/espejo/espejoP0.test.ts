@@ -97,4 +97,11 @@ describe('pedido «Actualizar causas P0»', () => {
     // Una respuesta a OTRO pedido no cuenta.
     expect(estadoPedidoP0({ pedidoEnMs: P, ahoraMs: AHORA, version: 'e1.10', p0: { pedido: '2026-11-23T10:00:00.000Z', resultado: 'leido' } }).modo).toBe('pedido')
   })
+  it('e1.11 con el informe fusionado: los lotes llevan el pedido atendido y el botón sigue «atendido»', () => {
+    const lote = { resultado: 'leido', via: 'fusion', motivo: 'fusion', pedido: iso, volvio: true, filas: 12 }
+    expect(estadoPedidoP0({ pedidoEnMs: P, ahoraMs: AHORA, version: 'e1.11', p0: lote }).modo).toBe('atendido')
+    expect(estadoPedidoP0({ pedidoEnMs: P, ahoraMs: AHORA, version: 'e1.11', p0: { ...lote, resultado: 'parcial' } }).modo).toBe('atendido')
+    // Si el lote no llevara el pedido, el botón volvería a «pedida».
+    expect(estadoPedidoP0({ pedidoEnMs: P, ahoraMs: AHORA, version: 'e1.11', p0: { ...lote, pedido: '' } }).modo).toBe('pedido')
+  })
 })
