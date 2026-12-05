@@ -98,7 +98,7 @@ test('los huecos solo se rellenan con el turno al día, sin recarga ni modo vivo
 })
 
 test('Plan-Huecos: compara Matrix con el espejo por hora y salta las horas completas', { skip: !PS && 'sin PowerShell' }, () => {
-  const guion = BASE + tablaPs() + funcion('Fila-Celdas') + funcion('Desde-Corte') + funcion('Plan-Huecos') + [
+  const guion = BASE + tablaPs() + funcion('Col') + funcion('Fila-Celdas') + funcion('Desde-Corte') + funcion('Plan-Huecos') + [
     '$script:horasAgotadas = @{}',
     "$horas = @([datetime]'2026-11-20 08:00:00', [datetime]'2026-11-20 07:00:00', [datetime]'2026-11-20 06:00:00', [datetime]'2026-11-20 05:00:00')",
     "$datos = @{ '2026-11-20' = @{ '06' = 4; '07' = 2 } }",
@@ -117,7 +117,7 @@ test('Plan-Huecos: compara Matrix con el espejo por hora y salta las horas compl
 })
 
 test('Plan-Huecos: una tabla fuera de orden no se relee', { skip: !PS && 'sin PowerShell' }, () => {
-  const guion = BASE + tablaPs() + funcion('Fila-Celdas') + funcion('Desde-Corte') + funcion('Plan-Huecos') + [
+  const guion = BASE + tablaPs() + funcion('Col') + funcion('Fila-Celdas') + funcion('Desde-Corte') + funcion('Plan-Huecos') + [
     '$script:horasAgotadas = @{}',
     // La última fila del tramo de las 07 h es de las 06 h: la tabla no está en orden.
     "$script:T[7] = @('2026-11-20','06:59:59','x','1','1','1','a','b','c','d','e')",

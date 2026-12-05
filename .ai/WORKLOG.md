@@ -11,6 +11,11 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Sigue: ...
 ```
 
+## 2026-12-05 · claude · Lector espejo e1.11 — informe fusionado de Matrix (PR #1530)
+- Hecho: el lector reconoce por columnas el informe «Puerta 0 + Pieza pieza grader + extras», lee una sola tabla y arma los envíos `pieza` y `p0` idénticos a los clásicos; relee últimas horas al ver el fusionado o con «Actualizar causas P0».
+- Archivos: instalarLectorEspejoScript.ts, functions/__tests__/espejoLectorFusion.test.js (13 casos). Verificación: functions 95/95, ci:local verde, Codex 2 hallazgos corregidos.
+- Estado: EN PROD (código). Sigue: probar en Matrix real y pulsar «Publicar e1.11» en Panel admin › Diagnóstico Matrix; sin eso el lector de planta no cambia.
+
 ## 2026-12-03 · claude · Repuestos: carro de la grapa de cola BAADER 142 en 3D (v4.29.0, depende de #1519)
 - Hecho: carro completo de la fig. 149 del catálogo 499 (1421720000), 72 instancias de 36 mallas, en la ficha de sus repuestos; visor con giro por instancia, resaltado múltiple (pos. 11 y 12), siluetas de vista, encuadre en el plano de la lámina y alto por modelo.
 - Archivos: public/modelos3d/baader-142-carro.glb, data/modelos3d.ts (CARRO_B142, +test), components/repuestos/vista3d (Visor3DPieza, VistaPieza3D, silueta.ts), pages/dev/Vista3DDevPage.tsx. Taller: C:/Users/orelc/dev/taller-3d/carro-b142.

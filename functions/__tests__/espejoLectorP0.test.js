@@ -77,10 +77,10 @@ function correr(guion, extra = '') {
   return r.stdout.replace(/\r/g, '').trim().split('\n')
 }
 
-test('la versión del lector es e1.10 (la que el monitor reconoce como «con Puerta 0»)', () => {
-  assert.strictEqual(VERSION, 'e1.10')
+test('la versión del lector es e1.11, posterior a e1.10 (la primera que el monitor reconoce como «con Puerta 0»)', () => {
+  assert.strictEqual(VERSION, 'e1.11')
   const ts = fs.readFileSync(path.join(__dirname, '..', '..', 'apps', 'pwa', 'src', 'services', 'grader', 'espejo', 'espejoP0.ts'), 'utf8')
-  assert.ok(ts.includes(`VERSION_CON_P0 = '${VERSION}'`))
+  assert.ok(ts.includes("VERSION_CON_P0 = 'e1.10'"))
 })
 
 test('el encabezado de «Puerta 0» del lector es el que el monitor documenta (Fecha y Hora en 2 y 3)', () => {

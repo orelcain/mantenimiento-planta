@@ -83,7 +83,32 @@ $ErrorActionPreference = 'Continue'
 #   · Con ALTERNAR apagado, un pedido se contesta «apagado» (sin filas) para que el monitor lo diga.
 #   · Matrix reabierto por el lector: Qt suele ignorar el «minimizado» del arranque; durante 60 s el lector minimiza las
 #     ventanas del proceso recién lanzado (WindowPattern.SetWindowVisualState). Sin verificar en planta.
-$VERSION = 'e1.10'
+
+# e1.11 — informe fusionado «Puerta 0 + Pieza pieza grader + extras» (una tabla, sin cambiar de informe).
+#   · Se reconoce por nombre de columna: el encabezado trae, cada una EXACTAMENTE una vez, Especie, Lote, Fecha, Hora,
+#     Turno, Gate, Cantidad de piezas, Calidad, Peso de las piezas, Error, Peso, Conservacion, Calibre y Producto. El
+#     orden y las columnas extra dan igual (las extra se ignoran). Antes se prueban los dos encabezados exactos de
+#     siempre; cualquier otra tabla sigue sin leerse («otro-informe»).
+#   · Un mapa de columnas (Col, Fila-Celdas) proyecta cada fila a las 11 celdas de «Pieza pieza Grader»: ancla,
+#     diccionarios, #n, huecos y recarga siguen igual. En los dos informes clásicos el mapa no existe (identidad).
+#   · De cada fila con Gate 0 sale además la fila de «Puerta 0» (11 celdas + #n). «peso en Gr» no viene: se calcula
+#     desde «Peso» («5,54 kg» -> «5.540», «0,31 kg» -> «310»); si no calza, la celda va vacía y se cuenta en el log.
+#     El #n de Puerta 0 cuenta la fila p0 completa en su segundo, sembrado releyendo las filas de ese segundo que
+#     quedan antes del tramo: da lo mismo que Filas-P0 sobre la tabla entera, se parta la lectura donde se parta.
+#   · Cada lote envía primero sus filas p0 (informe 'p0', estado leido/parcial, via 'fusion') y después las de pieza;
+#     el ancla avanza solo si salieron las dos (el servidor une con arrayUnion: reenviar no duplica). Igual en huecos
+#     y en RECARGA.
+#   · Relectura forzada: la primera vez que ve el fusionado (tras el clásico, o al arrancar sin la constancia
+#     <dir>\fusion-al-dia.txt) relee desde el corte por antigüedad, como cuando el ancla no calza, para que las últimas
+#     horas salgan con su Puerta 0. Al ver el clásico borra la constancia. El modo clásico no la usa.
+#   · Sin alternancia ni lectura pasiva: un pedido «Actualizar causas P0» fuerza esa relectura y se contesta «leido»,
+#     con las filas p0 enviadas, recién cuando terminó completa; el pedido atendido viaja en los estados p0 siguientes.
+#   · Semilla del #n: el segundo es el de la primera fila con fecha desde el inicio del tramo (una fila sin fecha justo
+#     ahí no la corta).
+#   · El fusionado medido el 05-12 no trae datos antes del 03-12 00:00: la historia antigua se recarga con el clásico.
+#   · Tras «Actualizar» espera al menos 30 s (el informe tarda 12-13 s en cargar ~89 mil filas).
+#   · Plomería probada; calidad sin verificar en planta (lectura por UIA de la tabla fusionada).
+$VERSION = 'e1.11'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -132,6 +157,10 @@ $INFORMES = @{
   # e1.10: solo se lee pasiva o con ALTERNAR; Fecha y Hora van en las columnas 2 y 3.
   'Puerta 0' = @('Especie', 'Lote', 'Fecha', 'Hora', 'Turno', 'Gate', 'Cantidad de piezas', 'Calidad', 'Peso de las piezas', 'Error', 'peso en Gr')
 }
+# e1.11: columnas que debe traer el informe fusionado, cada una exactamente una vez (por nombre, en cualquier orden).
+$COLUMNAS_FUSION = @('Especie', 'Lote', 'Fecha', 'Hora', 'Turno', 'Gate', 'Cantidad de piezas', 'Calidad', 'Peso de las piezas', 'Error', 'Peso', 'Conservacion', 'Calibre', 'Producto')
+# e1.11: espera mínima tras «Actualizar» con el fusionado en pantalla (s).
+$ESPERA_FUSION = 30
 $FORMATO_FECHA = '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$'
 $LIMITE_LOG = 1MB
 $LOTE_MAX = 2000
@@ -164,12 +193,19 @@ $archivoAbrir = Join-Path $dir 'abrir.json'
 $archivoAlternar = Join-Path $dir 'ALTERNAR'
 $archivoAlternarBloq = Join-Path $dir 'alternar-bloqueado.txt'
 $archivoP0 = Join-Path $dir 'p0.json'
+# e1.11: constancia de que el fusionado ya se releyó entero desde el corte y se sigue viendo (se borra al ver el clásico).
+$archivoFusion = Join-Path $dir 'fusion-al-dia.txt'
 $TAREA ='Espejo del grader'
 if ($env:ESPEJO_TAREA) { $TAREA = $env:ESPEJO_TAREA }
 $UTF8 = New-Object System.Text.UTF8Encoding($false)
 $AE = [System.Windows.Automation.AutomationElement]
 $WALK = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 $script:llave = ''
+# e1.11: relectura forzada del fusionado y el pedido de Puerta 0 que espera esa relectura.
+$script:fusionRel = ''
+$script:fusionRelHecha = $false
+$script:p0Relectura = 0
+$script:pedidoFusion = ''
 $script:filtroProc = $filtro
 
 function Log([string]$msg) {
@@ -305,10 +341,17 @@ function Celda($gp, [int]$r, [int]$c) {
   } catch { return $null }
 }
 
-# Lee las 11 celdas de una fila, ya sin espacios sobrantes.
+# e1.11: columna real de la celda k (0..10) del contrato de pieza. Sin mapa (los informes clásicos) es la misma k.
+function Col([int]$k) {
+  if ($script:mapa) { return [int]$script:mapa[$k] }
+  return $k
+}
+
+# Lee las 11 celdas de una fila, ya sin espacios sobrantes. e1.11: por el mapa de columnas si lo hay.
 function Fila-Celdas($gp, [int]$r) {
   $c = New-Object 'string[]' 11
-  for ($k = 0; $k -lt 11; $k++) { $c[$k] = ([string](Celda $gp $r $k)).Trim() }
+  $m = $script:mapa
+  for ($k = 0; $k -lt 11; $k++) { $c[$k] = ([string](Celda $gp $r $(if ($m) { [int]$m[$k] } else { $k }))).Trim() }
   return , $c
 }
 
@@ -320,12 +363,47 @@ function Calza-Encabezado($enc, $esp) {
   return $true
 }
 
+# e1.11: mapa del informe fusionado, o $null si el encabezado no trae cada columna de $COLUMNAS_FUSION exactamente una
+# vez (nombre completo, mayúsculas incluidas). pieza = columnas de las 11 celdas de «Pieza pieza Grader»; p0 = las 10
+# primeras de «Puerta 0» (la 11.ª, «peso en Gr», sale de «Peso»).
+function Mapa-Fusion($enc) {
+  $enc = @($enc)
+  $pos = @{}
+  foreach ($n in $COLUMNAS_FUSION) {
+    $i = -1
+    for ($j = 0; $j -lt $enc.Count; $j++) {
+      if ([string]::Equals(([string]$enc[$j]).Trim(), $n, [StringComparison]::Ordinal)) {
+        if ($i -ge 0) { return $null }
+        $i = $j
+      }
+    }
+    if ($i -lt 0) { return $null }
+    $pos[$n] = $i
+  }
+  $pz = [int[]]@($INFORMES['Pieza pieza Grader'] | ForEach-Object { $pos[$_] })
+  $p0 = [int[]]@($INFORMES['Puerta 0'][0..9] | ForEach-Object { $pos[$_] })
+  return @{ pieza = $pz; p0 = $p0; peso = [int]$pos['Peso'] }
+}
+
+# e1.11: «peso en Gr» de Puerta 0 desde «Peso» (total, «N,NN kg»): gramos enteros con punto de miles, solo con texto
+# (no depende de la cultura del PC). «5,54 kg» -> «5.540»; «0,31 kg» -> «310». $null si no calza.
+function Gramos-Fusion([string]$peso) {
+  $m = [regex]::Match($peso, '^(\d+),(\d{2}) kg$')
+  if (-not $m.Success) { return $null }
+  $g = ($m.Groups[1].Value + $m.Groups[2].Value + '0').TrimStart('0')
+  if (-not $g) { $g = '0' }
+  return ($g -replace '(?<=\d)(?=(\d{3})+$)', '.')
+}
+
 # Foto de Matrix: informe, tabla más grande y campos. Devuelve error ('' si la tabla es «Pieza pieza Grader»).
 function Foto {
   $acc = @{ grillas = (New-Object System.Collections.Generic.List[object]); casillas = (New-Object System.Collections.Generic.List[object]); fechas = (New-Object System.Collections.Generic.List[string]); licencia = $false; visitados = 0; procesos = 0 }
   $reloj = [Diagnostics.Stopwatch]::StartNew()
   Escanea $acc $reloj
-  $f = @{ error = ''; el = $null; gp = $null; filas = 0; rango = [string[]]@(); limite = $false; p0 = $null }
+  $f = @{ error = ''; el = $null; gp = $null; filas = 0; rango = [string[]]@(); limite = $false; p0 = $null; fusion = $false }
+  # e1.11: el mapa se rehace en cada foto; sin fusionado a la vista no queda ninguno (identidad).
+  $script:mapa = $null
+  $script:fusion = $null
   $f.rango = [string[]]@($acc.fechas | Select-Object -First 4)
   $f.limite = (@($acc.casillas | Where-Object { $_.nombre -match '(?i)limit' -and $_.estado -eq 'On' }).Count -gt 0)
   if ($acc.procesos -eq 0) { $f.error = 'sin-matrix'; return $f }
@@ -344,7 +422,14 @@ function Foto {
     $tp = $mejor.El.GetCurrentPattern([System.Windows.Automation.TablePattern]::Pattern)
     $enc = @($tp.Current.GetColumnHeaders() | ForEach-Object { ([string]$_.Current.Name).Trim() })
   } catch { }
-  if (-not (Calza-Encabezado $enc $INFORMES['Pieza pieza Grader'])) {
+  $mf = $null
+  # e1.11: primero los dos encabezados exactos de siempre; después el fusionado por nombre de columna.
+  if (-not (Calza-Encabezado $enc $INFORMES['Pieza pieza Grader']) -and -not (Calza-Encabezado $enc $INFORMES['Puerta 0'])) { $mf = Mapa-Fusion $enc }
+  if ($mf) {
+    $script:mapa = $mf.pieza
+    $script:fusion = $mf
+    $f.fusion = $true
+  } elseif (-not (Calza-Encabezado $enc $INFORMES['Pieza pieza Grader'])) {
     $f.error = 'otro-informe'
     # e1.10: con «Puerta 0» a la vista, su tabla queda para la lectura pasiva (el latido de pieza sigue «otro-informe»).
     if (Calza-Encabezado $enc $INFORMES['Puerta 0']) { $f.p0 = @{ el = $mejor.El; gp = $mejor.Gp; filas = $mejor.Filas } }
@@ -554,7 +639,7 @@ function Verifica-Ajuste($aj, $gp, [int]$filas) {
     return
   }
   for ($r = 0; $r -lt [math]::Min($filas, 5); $r++) {
-    $f = ([string](Celda $gp $r 0)).Trim() + ' ' + ([string](Celda $gp $r 1)).Trim()
+    $f = ([string](Celda $gp $r (Col 0))).Trim() + ' ' + ([string](Celda $gp $r (Col 1))).Trim()
     if ($f -match $FORMATO_FECHA) {
       if ([string]::CompareOrdinal($f, $aj.q.desde) -lt 0) { Deshace-Rango $ctl $aj.orig 'no-filtra' }
       return
@@ -579,7 +664,7 @@ function Re-Ancla($gp, [int]$filas, $estado) {
   $lo = Desde-Corte $gp $filas $sec
   # Orden ascendente: la fila de antes es de un segundo anterior.
   if ($lo -gt 0) {
-    $antes = ([string](Celda $gp ($lo - 1) 0)).Trim() + ' ' + ([string](Celda $gp ($lo - 1) 1)).Trim()
+    $antes = ([string](Celda $gp ($lo - 1) (Col 0))).Trim() + ' ' + ([string](Celda $gp ($lo - 1) (Col 1))).Trim()
     if ($antes -match $FORMATO_FECHA -and [string]::CompareOrdinal($antes, $sec) -ge 0) { return 'desordenada' }
   }
   $cuenta = 0
@@ -593,7 +678,7 @@ function Re-Ancla($gp, [int]$filas, $estado) {
   if ($hallada -lt 0) { return 'no-esta' }
   # La primera fila después del segundo del ancla, si tiene fecha, debe ser posterior.
   if ($r -lt $filas) {
-    $despues = ([string](Celda $gp $r 0)).Trim() + ' ' + ([string](Celda $gp $r 1)).Trim()
+    $despues = ([string](Celda $gp $r (Col 0))).Trim() + ' ' + ([string](Celda $gp $r (Col 1))).Trim()
     if ($despues -match $FORMATO_FECHA -and [string]::CompareOrdinal($despues, $sec) -le 0) { return 'desordenada' }
   }
   $estado.ancla = @{ idx = $hallada; texto = $texto }
@@ -604,6 +689,132 @@ function Nuevo-Diccionario {
   return New-Object 'System.Collections.Generic.Dictionary[string,int]' ([StringComparer]::Ordinal)
 }
 
+# ---- e1.11: Puerta 0 desde el informe fusionado ----
+# Las 11 celdas de «Puerta 0» de la fila $r, con sus 11 celdas de pieza ya leídas en $c, normalizadas igual que Filas-P0
+# ([\t\r\n] -> espacio, Trim). $null si la fila no es de Gate 0. Lee solo Especie, Error y Peso; «peso en Gr» sale de
+# «Peso» y va vacío si no calza.
+function Celdas-P0Fusion($gp, [int]$r, $c) {
+  if ((([string]$c[5]) -replace '\s', '') -ne '0') { return $null }
+  $fu = $script:fusion
+  $esp = ([string](Celda $gp $r ([int]$fu.p0[0]))).Trim()
+  $err = ([string](Celda $gp $r ([int]$fu.p0[9]))).Trim()
+  $g = Gramos-Fusion (([string](Celda $gp $r ([int]$fu.peso))).Trim())
+  if ($null -eq $g) { $g = '' }
+  $p = @($esp, $c[4], $c[0], $c[1], $c[10], $c[5], $c[3], $c[6], $c[2], $err, $g)
+  return , ([string[]]@($p | ForEach-Object { ([string]$_ -replace '[\t\r\n]', ' ').Trim() }))
+}
+
+# #n de una fila de Puerta 0 = cuántas veces apareció antes la misma fila completa ($st.dict, del tramo y su semilla).
+# Devuelve «11 celdas + #n», o '' si Filas-P0 la descartaría (fecha u hora no válidas, más de 300 caracteres, #n de
+# más de 4 cifras). Mismo orden de pasos que Filas-P0.
+function Cuenta-P0($cel, $st) {
+  if ($cel.Count -ne 11 -or $cel[2] -notmatch '^\d{4}-\d{2}-\d{2}$' -or $cel[3] -notmatch '^\d{2}:\d{2}:\d{2}$') { return '' }
+  $clave = $cel -join "`t"
+  $ord = 0
+  if ($st.dict.ContainsKey($clave)) { $ord = $st.dict[$clave] }
+  $st.dict[$clave] = $ord + 1
+  $fila = $clave + "`t#" + [string]$ord
+  if ($ord -gt 9999 -or $fila.Length -gt 300) { return '' }
+  return $fila
+}
+
+# Fila de Puerta 0 (con #n) de la fila $r del fusionado, o '' si no es de Gate 0 o no vale. Cuenta los pesos sin gramos.
+function Fila-P0Fusion($gp, [int]$r, $c, $st) {
+  $cp = Celdas-P0Fusion $gp $r $c
+  if ($null -eq $cp) { return '' }
+  if (-not $cp[10]) { $script:sinGramos = [int]$script:sinGramos + 1 }
+  return (Cuenta-P0 $cp $st)
+}
+
+# Diccionario de Puerta 0 para un tramo que empieza en la fila $desde: las filas Gate 0 del mismo segundo que quedan
+# antes, releídas de la tabla (no de un estado guardado). Así el #n es el de Filas-P0 sobre la tabla entera, se corte
+# la lectura donde se corte (dos filas pueden tener la misma fila p0 y distinta fila de pieza). El segundo es el de la
+# primera fila VÁLIDA desde $desde (tope 50 filas): una fila sin fecha justo en $desde no corta la semilla.
+function Semilla-P0($gp, [int]$desde, [int]$filas) {
+  $st = @{ dict = (Nuevo-Diccionario) }
+  if (-not $script:fusion -or $desde -le 0 -or $desde -ge $filas) { return $st }
+  $sec = ''
+  $tope = [math]::Min($filas, $desde + 50)
+  for ($v = $desde; $v -lt $tope; $v++) {
+    $s = ([string](Celda $gp $v (Col 0))).Trim() + ' ' + ([string](Celda $gp $v (Col 1))).Trim()
+    if ($s -match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$') { $sec = $s; break }
+  }
+  if (-not $sec) { return $st }
+  $lo = Desde-Corte $gp $desde $sec
+  for ($r = $lo; $r -lt $desde; $r++) {
+    $c = Fila-Celdas $gp $r
+    if (($c[0] + ' ' + $c[1]) -ne $sec) { continue }
+    $cp = Celdas-P0Fusion $gp $r $c
+    if ($null -ne $cp) { [void](Cuenta-P0 $cp $st) }
+  }
+  return $st
+}
+
+# Estado p0 de un lote del fusionado: leido | parcial, via y motivo 'fusion', y el último pedido atendido (p0.json):
+# si fuera '', el monitor volvería a decir «pedida» después de atenderlo.
+function Estado-Fusion($filas, [bool]$parcial) {
+  $prim = ''
+  $ult = ''
+  foreach ($f in @($filas)) {
+    $x = ([string]$f).Split([char]9)
+    $s = $x[2] + ' ' + $x[3]
+    if (-not $prim -or [string]::CompareOrdinal($s, $prim) -lt 0) { $prim = $s }
+    if (-not $ult -or [string]::CompareOrdinal($s, $ult) -gt 0) { $ult = $s }
+  }
+  $st = Lee-EstadoP0
+  return (Estado-P0 $(if ($parcial) { 'parcial' } else { 'leido' }) @($filas).Count $prim $ult 'fusion' ([string]$st.pedido) 'fusion' $true '')
+}
+
+# Un lote: primero sus filas de Puerta 0 (si hay), después las de pieza. 'ok' solo si salieron las dos; si no, la
+# respuesta que falló (el ancla no avanza y el lote se repite: arrayUnion no duplica). Sin filas p0 = Envia de siempre.
+function Envia-Lote($lote, $loteP0, $estC, [bool]$parcial) {
+  $p = [string[]]@(@($loteP0) | Where-Object { $_ })
+  if ($p.Count -gt 0) {
+    $r = Envia-P0 $p (Estado-Fusion $p $parcial)
+    if ($r -ne 'ok') { return $r }
+    $script:p0Ciclo = [int]$script:p0Ciclo + $p.Count
+  }
+  return (Envia $lote $estC)
+}
+
+# Relectura forzada del fusionado. $script:fusionRel = '' | 'pendiente' (la próxima lectura ignora el ancla y lee desde
+# el corte por antigüedad, como cuando el ancla no calza) | 'en-curso' (sigue por el ancla). $script:fusionRelHecha = la
+# última terminó completa; $script:p0Relectura = filas p0 que envió. Solo existe con el fusionado: el clásico no la usa.
+function Pide-RelFusion([string]$motivo) {
+  $script:fusionRel = 'pendiente'
+  $script:fusionRelHecha = $false
+  $script:p0Relectura = 0
+  try { Remove-Item -LiteralPath $archivoFusion -Force -ErrorAction Stop } catch { }
+  Log ('fusion: relee desde el corte (' + $motivo + ').')
+}
+
+# Con el fusionado a la vista y sin constancia (fusion-al-dia.txt) pide una relectura. $true = esta lectura ignora el ancla.
+function Rel-Fusion {
+  if (-not $script:fusionRel -and -not (Test-Path -LiteralPath $archivoFusion)) { Pide-RelFusion 'primera vista' }
+  return ($script:fusionRel -eq 'pendiente')
+}
+
+# Tras el envío del ciclo. $leida = hubo lectura normal (sin recarga); $relF = la lectura era parte de la relectura;
+# $ok = todo enviado y sin fin. Con el clásico a la vista se olvida todo (la próxima vista del fusionado relee).
+function Cierra-RelFusion([bool]$leida, [bool]$fusion, [bool]$relF, [bool]$ok, [bool]$parcial, [string]$err, [int]$p0) {
+  if (-not $leida) { return }
+  if (-not $fusion) {
+    if ($script:fusionRel -or $script:pedidoFusion -or (Test-Path -LiteralPath $archivoFusion)) {
+      $script:fusionRel = ''; $script:fusionRelHecha = $false; $script:pedidoFusion = ''
+      try { Remove-Item -LiteralPath $archivoFusion -Force -ErrorAction Stop } catch { }
+    }
+    return
+  }
+  if (-not $relF -or -not $ok) { return }
+  $script:p0Relectura = [int]$script:p0Relectura + $p0
+  if ($parcial) { $script:fusionRel = 'en-curso'; return }
+  if ($err) { return }
+  $script:fusionRel = ''
+  $script:fusionRelHecha = $true
+  try { [IO.File]::WriteAllText($archivoFusion, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $UTF8) } catch { }
+  Log ('fusion: relectura completa, ' + [int]$script:p0Relectura + ' filas de Puerta 0.')
+}
+
 # Primera fila cuya «fecha hora» (yyyy-MM-dd HH:mm:ss) es >= $corte. Búsqueda binaria que lee solo las
 # columnas 0 y 1. Supone la tabla en orden ascendente; una fila sin fecha válida cuenta como «después».
 function Desde-Corte($gp, [int]$filas, [string]$corte) {
@@ -611,7 +822,7 @@ function Desde-Corte($gp, [int]$filas, [string]$corte) {
   $hi = $filas
   while ($lo -lt $hi) {
     $mid = [int][math]::Floor(($lo + $hi) / 2)
-    $f = ([string](Celda $gp $mid 0)).Trim() + ' ' + ([string](Celda $gp $mid 1)).Trim()
+    $f = ([string](Celda $gp $mid (Col 0))).Trim() + ' ' + ([string](Celda $gp $mid (Col 1))).Trim()
     $despues = $true
     if ($f -match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$') { $despues = ([string]::CompareOrdinal($f, $corte) -ge 0) }
     if ($despues) { $hi = $mid } else { $lo = $mid + 1 }
@@ -623,7 +834,8 @@ function Desde-Corte($gp, [int]$filas, [string]$corte) {
 # El tramo termina al llegar a la última fila, a $script:topeTramoSeg segundos o a $LOTE_MAX filas-pieza;
 # en los dos últimos casos parcial=$true y hastaIdx/hastaTexto marcan la última fila recorrida.
 # Devuelve $null si la tabla cambió durante la lectura. e1.6: $sinCorte (recarga de historia) lee desde la fila 0.
-function Lee-Tabla($gp, [int]$filas, $estado, $reloj, [bool]$sinCorte = $false) {
+# e1.11: $releer (relectura forzada del fusionado) trata el ancla como si no calzara: relee desde el corte.
+function Lee-Tabla($gp, [int]$filas, $estado, $reloj, [bool]$sinCorte = $false, [bool]$releer = $false) {
   $desde = 0
   $relectura = $false
   $semilla = Nuevo-Diccionario
@@ -633,7 +845,7 @@ function Lee-Tabla($gp, [int]$filas, $estado, $reloj, [bool]$sinCorte = $false) 
   $anclaOk = $false
   if ($estado.ancla) {
     $idxA = [int]$estado.ancla.idx
-    if ($idxA -lt $filas) { $anclaOk = (((Fila-Celdas $gp $idxA) -join "`t") -eq $estado.ancla.texto) }
+    if ($idxA -lt $filas -and -not $releer) { $anclaOk = (((Fila-Celdas $gp $idxA) -join "`t") -eq $estado.ancla.texto) }
     if ($anclaOk) {
       $desde = $idxA + 1
       $semillaSec = [string]$estado.sec
@@ -648,6 +860,9 @@ function Lee-Tabla($gp, [int]$filas, $estado, $reloj, [bool]$sinCorte = $false) 
     $corte = (Get-Date).AddHours(-$script:horasAtras).ToString('yyyy-MM-dd HH:mm:ss')
     $desde = Desde-Corte $gp $filas $corte
   }
+  # e1.11: con el fusionado, Puerta 0 sale del mismo recorrido (item.p0 = su fila o '').
+  $stP0 = $null
+  if ($script:fusion) { $stP0 = Semilla-P0 $gp $desde $filas }
   $items = New-Object System.Collections.Generic.List[object]
   $gate0 = 0
   $parcial = $false
@@ -664,7 +879,9 @@ function Lee-Tabla($gp, [int]$filas, $estado, $reloj, [bool]$sinCorte = $false) 
       $ord = 0
       if ($dict.ContainsKey($clave)) { $ord = $dict[$clave] }
       $dict[$clave] = $ord + 1
-      $items.Add(@{ idx = $r; texto = $clave; sec = $sec; ord = $ord; ordNext = ($ord + 1); cel = $c })
+      $p0 = ''
+      if ($stP0) { $p0 = Fila-P0Fusion $gp $r $c $stP0 }
+      $items.Add(@{ idx = $r; texto = $clave; sec = $sec; ord = $ord; ordNext = ($ord + 1); cel = $c; p0 = $p0 })
       if ((($c[5]) -replace '\s', '') -eq '0') { $gate0++ }
     }
     if ($r -lt ($filas - 1) -and ($tramo.Elapsed.TotalSeconds -ge $script:topeTramoSeg -or $items.Count -ge $LOTE_MAX)) {
@@ -814,10 +1031,12 @@ function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool
   $foto = Foto
   $res.rango = $foto.rango
   $res.limite = $foto.limite
+  # e1.11: también en los ciclos que fallan, para que Paso-P0 no conteste «apagado» con el fusionado a la vista.
+  $res.fusion = [bool]$foto.fusion
   # e1.10: «Puerta 0» a la vista: no se pulsa nada; la tabla queda para la lectura pasiva.
   if ($foto.error) { $res.error = $foto.error; $res.p0 = $foto.p0; return $res }
   $res.ftabla = $foto.filas
-  $script:ultFoto = @{ ftabla = $foto.filas; rango = $foto.rango; limite = $foto.limite }
+  $script:ultFoto = @{ ftabla = $foto.filas; rango = $foto.rango; limite = $foto.limite; fusion = [bool]$foto.fusion }
 
   # Un ciclo de puesta al día (la lectura anterior quedó a medias) no pulsa «Actualizar» ni espera la recarga,
   # y tampoco mueve el rango.
@@ -834,10 +1053,12 @@ function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool
     catch { $res.error = 'invoke-fallo'; return $res }
     $script:ultRefresco = Get-Date
 
-    Espera $esperaRecarga
+    # e1.11: el fusionado tarda 12-13 s en cargar ~89 mil filas: espera al menos $ESPERA_FUSION s.
+    Espera $(if ($foto.fusion) { [math]::Max($esperaRecarga, $ESPERA_FUSION) } else { $esperaRecarga })
     $foto = Foto
     if ($foto.error) { $res.error = $foto.error; return $res }
-    $script:ultFoto = @{ ftabla = $foto.filas; rango = $foto.rango; limite = $foto.limite }
+    $script:ultFoto = @{ ftabla = $foto.filas; rango = $foto.rango; limite = $foto.limite; fusion = [bool]$foto.fusion }
+    $res.fusion = [bool]$foto.fusion
   }
   $res.rango = $foto.rango
   $res.limite = $foto.limite
@@ -874,15 +1095,20 @@ function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool
     Log ('reancla=' + $ra)
   }
 
+  # e1.11: relectura forzada del fusionado (primera vista o pedido de Puerta 0); nunca en recarga ni con el clásico.
+  $releer = $false
+  $res.relFusion = $false
+  if ($foto.fusion -and -not $recarga) { $releer = [bool](Rel-Fusion); $res.relFusion = [bool]$script:fusionRel }
+
   # Lectura, con un reintento si la tabla cambió mientras se leía.
-  $lec = Lee-Tabla $foto.gp $n $estado $reloj $recarga
+  $lec = Lee-Tabla $foto.gp $n $estado $reloj $recarga $releer
   if (-not $lec) {
     Espera 2
     $foto = Foto
     if ($foto.error) { $res.error = $foto.error; return $res }
     $n = [int]$foto.gp.Current.RowCount
     if ($aj -or $reanclar -or $cambioPer) { [void](Re-Ancla $foto.gp $n $estado) }
-    $lec = Lee-Tabla $foto.gp $n $estado $reloj $recarga
+    $lec = Lee-Tabla $foto.gp $n $estado $reloj $recarga $releer
     if (-not $lec) { $res.error = 'tabla-cambio'; return $res }
   }
   $res.ftabla = $n
@@ -895,7 +1121,9 @@ function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool
   $res.gp = $foto.gp
   # e1.10: la grilla de pieza, desde donde se busca el selector de informes.
   $res.el = $foto.el
-  $res.base = $(if ($lec.relectura) { 0 } else { $estado.piezas })
+  # e1.11: ¿la tabla leída es el informe fusionado? (el envío y Paso-P0 lo usan).
+  $res.fusion = [bool]$foto.fusion
+  $res.base =$(if ($lec.relectura) { 0 } else { $estado.piezas })
   return $res
 }
 
@@ -1268,8 +1496,8 @@ function Plan-Huecos($gp, [int]$filas, $horas, $datos) {
     $m = $i1 - $i0
     if ($m -le 0) { continue }
     # Los bordes deben caer dentro de la hora: la primera y la última fila del tramo son de esa hora.
-    $a = ([string](Celda $gp $i0 0)).Trim() + ' ' + ([string](Celda $gp $i0 1)).Trim()
-    $z = ([string](Celda $gp ($i1 - 1) 0)).Trim() + ' ' + ([string](Celda $gp ($i1 - 1) 1)).Trim()
+    $a = ([string](Celda $gp $i0 (Col 0))).Trim() + ' ' + ([string](Celda $gp $i0 (Col 1))).Trim()
+    $z = ([string](Celda $gp ($i1 - 1) (Col 0))).Trim() + ' ' + ([string](Celda $gp ($i1 - 1) (Col 1))).Trim()
     if (-not $a.StartsWith($clave + ':') -or -not $z.StartsWith($clave + ':')) { $res.error = 'desordenada'; return $res }
     $e = 0
     $dia = $datos[$t.ToString('yyyy-MM-dd')]
@@ -1285,6 +1513,13 @@ function Lee-Hueco($gp, $h, [double]$tope) {
   $items = New-Object System.Collections.Generic.List[string]
   $dict = New-Object 'System.Collections.Generic.Dictionary[string,int]' -ArgumentList @($h.dict, [StringComparer]::Ordinal)
   $dictSec = [string]$h.dictSec
+  # e1.11: con el fusionado, también las filas de Puerta 0 (su diccionario sigue entre tramos como el de pieza).
+  $p0 = New-Object System.Collections.Generic.List[string]
+  $stP0 = $null
+  if ($script:fusion) {
+    if ($h.dictP0) { $stP0 = @{ dict = (New-Object 'System.Collections.Generic.Dictionary[string,int]' -ArgumentList @($h.dictP0, [StringComparer]::Ordinal)) } }
+    else { $stP0 = Semilla-P0 $gp ([int]$h.idx) ([int]$h.hasta) }
+  }
   $t = [Diagnostics.Stopwatch]::StartNew()
   $r = [int]$h.idx
   while ($r -lt [int]$h.hasta) {
@@ -1298,10 +1533,13 @@ function Lee-Hueco($gp, $h, [double]$tope) {
     if ($dict.ContainsKey($clave)) { $ord = $dict[$clave] }
     $dict[$clave] = $ord + 1
     $items.Add(($clave + "`t#" + [string]$ord))
+    if ($stP0) { $f0 = Fila-P0Fusion $gp $r $c $stP0; if ($f0) { $p0.Add($f0) } }
     $r++
     if ($items.Count -ge $LOTE_MAX -or $t.Elapsed.TotalSeconds -ge $tope) { break }
   }
-  return @{ items = $items; idx = $r; dict = $dict; dictSec = $dictSec }
+  $sal = @{ items = $items; idx = $r; dict = $dict; dictSec = $dictSec; p0 = $p0; dictP0 = $null }
+  if ($stP0) { $sal.dictP0 = $stP0.dict }
+  return $sal
 }
 
 # Clave «huecos» del latido: 'rellenando <releídas>/<total> <horas>h <hora en curso>' mientras hay horas con hueco,
@@ -1399,13 +1637,14 @@ function Paso-Huecos($gp, [int]$filas, [string[]]$rango, $estC) {
     if ($lec.items.Count -gt 0) {
       $script:huecosTexto = 'rellenando ' + ([int]$script:huecosRonda.leidas + $lec.items.Count) + '/' + [int]$script:huecosRonda.total + ' ' + [int]$h.horas + 'h ' + $h.clave
       $estC.huecos = Texto-Huecos
-      $resp = Envia ([string[]]$lec.items.ToArray()) $estC
+      # e1.11: con el fusionado, sus filas de Puerta 0 van antes (sin ellas es el Envia de siempre).
+      $resp = Envia-Lote ([string[]]$lec.items.ToArray()) ([string[]]$lec.p0.ToArray()) $estC $false
       $out.resp = $resp
       if ($resp -ne 'ok') { $script:huecosTexto = Texto-Rellenando $h; $out.sigue = ($resp -ne 'fin'); return $out }
       $out.enviadas += $lec.items.Count
       $script:huecosRonda.leidas = [int]$script:huecosRonda.leidas + $lec.items.Count
     }
-    $h.idx = $lec.idx; $h.dict = $lec.dict; $h.dictSec = $lec.dictSec
+    $h.idx = $lec.idx; $h.dict = $lec.dict; $h.dictSec = $lec.dictSec; $h.dictP0 = $lec.dictP0
   }
   $script:huecosTexto = Texto-Rellenando $h
   if ([int]$h.idx -ge [int]$h.hasta) {
@@ -1811,6 +2050,21 @@ function Paso-P0($res, [bool]$sano) {
   $st = Lee-EstadoP0
   $pedido = [string]$script:p0Pedido
   if ($pedido -and $pedido -eq [string]$st.pedido) { $pedido = '' }
+  # e1.11: con el fusionado, Puerta 0 ya viaja con cada lote: ni pasiva ni alternancia (sacaría el fusionado de
+  # pantalla) ni «apagado» (sería falso). Un pedido nuevo fuerza una relectura desde el corte y se contesta «leido», con
+  # las filas p0 que envió, recién cuando esa relectura terminó completa.
+  if ($res.fusion) {
+    if ($pedido -and $pedido -ne [string]$script:pedidoFusion) {
+      $script:pedidoFusion = $pedido
+      Pide-RelFusion ('pedido ' + $pedido)
+      return $out
+    }
+    if (-not $script:pedidoFusion -or -not $script:fusionRelHecha) { return $out }
+    $ped = [string]$script:pedidoFusion
+    $out.resp = Envia-P0 @() (Estado-P0 'leido' ([int]$script:p0Relectura) '' '' 'pedido' $ped 'fusion' $true '')
+    if ($out.resp -eq 'ok') { $st.pedido = $ped; Guarda-EstadoP0 $st; $script:pedidoFusion = ''; Log ('p0: pedido ' + $ped + ' atendido con el fusionado releído (' + [int]$script:p0Relectura + ' filas p0).') }
+    return $out
+  }
   # Pasiva: Matrix ya muestra «Puerta 0»; no se pulsa nada.
   if ([string]$res.error -eq 'otro-informe' -and $res.p0) {
     $pas = Fecha-P0 ([string]$st.pasivaEn)
@@ -1998,6 +2252,9 @@ $refrescar = $true
 while (-not $terminar) {
   $reloj = [Diagnostics.Stopwatch]::StartNew()
   $res = $null
+  # e1.11: filas de Puerta 0 enviadas en este ciclo (fusionado) y pesos sin gramos.
+  $script:p0Ciclo = 0
+  $script:sinGramos = 0
   $script:bloqueada = Sesion-Bloqueada
   # e1.7: el pedido de pantalla se renueva y las políticas se vuelven a leer en cada ciclo (son lecturas de registro).
   $script:pantallaPedida = Pide-Pantalla
@@ -2042,6 +2299,8 @@ while (-not $terminar) {
     $ftErr = 0; $rangoErr = [string[]]@(); $limiteErr = $false
     if ($script:ultFoto) { $ftErr = [int]$script:ultFoto.ftabla; $rangoErr = [string[]]@($script:ultFoto.rango); $limiteErr = [bool]$script:ultFoto.limite }
     $res = @{ error = $(if ($msg -eq 'tope-10-min') { 'tope-10-min' } else { 'excepcion' }); ftabla = $ftErr; leidas = 0; enviadas = 0; relectura = $false; parcial = $false; pendientes = 0; gate0 = 0; rango = $rangoErr; limite = $limiteErr; primera = $est.primera; ultima = $est.ultima; piezas = $est.piezas; fin = ''; reancla = '' }
+    # e1.11: con el fusionado a la vista en la última foto, Paso-P0 no contesta «apagado».
+    $res.fusion = [bool]($script:ultFoto -and $script:ultFoto.fusion)
   }
 
   $items = @()
@@ -2081,7 +2340,10 @@ while (-not $terminar) {
       $ultimo = [math]::Min($items.Count - 1, $inicio + $LOTE_MAX - 1)
       $lote = New-Object System.Collections.Generic.List[string]
       for ($i = $inicio; $i -le $ultimo; $i++) { $lote.Add((($items[$i].cel) -join "`t") + "`t#" + [string]$items[$i].ord) }
-      $resp = Envia ($lote.ToArray()) $estC
+      # e1.11: con el fusionado, las filas de Puerta 0 del mismo lote salen antes (sin ellas es el Envia de siempre).
+      $loteP0 = New-Object System.Collections.Generic.List[string]
+      if ($res.fusion) { for ($i = $inicio; $i -le $ultimo; $i++) { if ($items[$i].p0) { $loteP0.Add([string]$items[$i].p0) } } }
+      $resp = Envia-Lote ($lote.ToArray()) ($loteP0.ToArray()) $estC ([bool]$latParcial)
       if ($resp -ne 'ok') { if ($resp -eq 'fin') { $fin = 'fin' }; break }
       # Solo tras el 200: avanza el ancla, los conteos y las piezas (de la recarga o del modo normal).
       $est.ancla = @{ idx = [int]$items[$ultimo].idx; texto = [string]$items[$ultimo].texto }
@@ -2130,6 +2392,9 @@ while (-not $terminar) {
     $script:reanclar = $false
   }
 
+  # e1.11: avance de la relectura forzada del fusionado (con las filas p0 de este envío, antes de los huecos).
+  Cierra-RelFusion ([bool]($res.lec -and -not $rec)) ([bool]$res.fusion) ([bool]$res.relFusion) ([bool]($envioOk -and -not $fin)) ([bool]($res.lec -and $res.lec.parcial)) ([string]$res.error) ([int]$script:p0Ciclo)
+
   # e1.7: huecos del espejo, solo con el turno al día: sin recarga ni modo vivo, y la lectura normal completa y enviada.
   $huecoSigue = $false
   $enviadasH = 0
@@ -2169,6 +2434,7 @@ while (-not $terminar) {
   # e1.10: Puerta 0 (pasiva, alternancia o respuesta a un pedido) después del latido, para que el vigilante vea el ciclo.
   # Alterna solo tras un ciclo normal sano: sin recarga, todo leído y enviado, sin huecos pendientes ni sesión bloqueada.
   $sanoP0 = ($resp -eq 'ok' -and -not $rec -and $res.lec -and -not $res.lec.parcial -and -not [string]$res.error -and $envioOk -and -not $huecoSigue -and -not $script:bloqueada)
+  if ([int]$script:sinGramos -gt 0) { Log ('p0: ' + [int]$script:sinGramos + ' filas de Gate 0 con «Peso» que no calza «N,NN kg»: «peso en Gr» va vacío.') }
   try {
     $pp = @(Paso-P0 $res ([bool]$sanoP0)) | Where-Object { $_ -is [hashtable] } | Select-Object -Last 1
     if ($pp -and $pp.resp -eq 'fin') { $terminar = $true; break }
