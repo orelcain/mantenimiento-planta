@@ -140,8 +140,7 @@ describe('INSTALAR_LECTOR_ESPEJO_PS1', () => {
     expect(S).toContain(", 7, $false)")
     expect(S).toContain("if ($veces.Count -ge 6) { return ('no-abre tope-diario ' + $veces.Count) }")
     // e1.12: cerrar Matrix existe, pero solo por PID, dentro de Cierra-Pid y a pedido de la PWA (pruebas del lector).
-    expect(S).not.toMatch(/Stop-Process[^
-]*(matrix|marelec)|taskkill/i)
+    expect(S).not.toMatch(/Stop-Process[^\n]*(matrix|marelec)|taskkill/i)
     expect(S.match(/CloseMainWindow\(\)/g)?.length).toBe(1)
     expect(S.match(/\.Kill\(\)/g)?.length).toBe(1)
   })

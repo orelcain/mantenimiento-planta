@@ -4,6 +4,7 @@
  * para que se pueda probar.
  */
 import type { EstadoP0Lector } from './espejoP0'
+import { fraseRecuperacion } from './recuperarMatrix'
 
 /** El lector late cada 5 min; vivo = último latido hace ≤ 12 min (contrato). */
 export const VIVO_MAX_MIN = 12
@@ -405,6 +406,9 @@ export function frasePantalla(pantalla: string | undefined): { texto: string; av
 /** e1.7: frase de Matrix abierto por el lector (clave `matrix`). `null` si Matrix ya corría. */
 export function fraseMatrix(matrix: string | undefined): { texto: string; aviso: string | null } | null {
   if (!matrix) return null
+  // e1.12: «recup <pedido|auto> paso=N/6 <resultado> HH:mm» manda sobre las frases de e1.7.
+  const recup = fraseRecuperacion(matrix)
+  if (recup) return recup
   let m = /^abierto-por-lector (\S+ \S+)( esperando)?$/.exec(matrix)
   if (m) return { texto: `lo abrió el lector (${m[1]})`, aviso: 'Si Matrix no abre solo el informe «Pieza pieza Grader», alguien tiene que abrirlo una vez: el lector no navega por Matrix.' }
   m = /^no-abre (\S+)/.exec(matrix)

@@ -2,18 +2,18 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.35.0' as const
+export const APP_VERSION = '4.36.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
  * Fecha de la versión actual
  */
-export const VERSION_DATE = '2026-12-04' as const
+export const VERSION_DATE = '2026-12-05' as const
 
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Aprendizaje: simuladores y talleres bajo su máquina, cifras desplegables' as const
+export const VERSION_NAME = 'Espejo e1.12: recuperar Matrix a distancia desde la ficha del lector' as const
 
 /**
  * Nota:
