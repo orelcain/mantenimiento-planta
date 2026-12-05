@@ -189,8 +189,8 @@ const veces = (variable, ...horas) =>
   `$v = @(${horas.map((h) => `(Get-Date).AddHours(${-h}).ToString('yyyy-MM-ddTHH:mm:ss')`).join(', ')}); ` +
   `[IO.File]::WriteAllText(${variable}, ('{"veces":["' + ($v -join '","') + '"]}'), $UTF8)`
 
-test('la versión del lector es e1.12.1 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
-  assert.strictEqual(VERSION, 'e1.12.1')
+test('la versión del lector es e1.12.2 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
+  assert.strictEqual(VERSION, 'e1.12.2')
   assert.ok(LECTOR.includes('function Elige-Periodo-Forzado('))
   const paso = funcion('Paso-Periodo')
   assert.ok(!paso.includes('forzar') && !paso.includes('Forzado'))
@@ -463,7 +463,7 @@ test('periodo-a-mano: si Matrix no toma «Últimas 24 horas» sigue y no es fall
   assert.strictEqual(salida[1], 'reanclar=True')
 })
 
-test('barrera de uso: con el PC usado hace menos de 10 min no toca nada y reintenta (no queda atendido)', { skip: !PS }, () => {
+test('e1.12.2: el pedido MANUAL no espera el uso del PC (en planta el detector marcó uso sin nadie)', { skip: !PS }, () => {
   const salida = correr([
     '$script:sinUso = 120',
     `$r = Recuperar-Matrix '${PEDIDO}' $true`, 'Resumen $r',
@@ -474,10 +474,8 @@ test('barrera de uso: con el PC usado hace menos de 10 min no toca nada y reinte
     '$script:sinUso = 600',
     `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r',
   ].join('\n'))
-  assert.strictEqual(salida[0], 'res=espera-uso paso=0 atendido=False bit=')
-  assert.strictEqual(salida[1], 'res=espera-uso paso=0 atendido=False bit=')
-  assert.strictEqual(salida[2], 'res=espera-uso paso=0 atendido=False bit=')
-  assert.strictEqual(salida[3], 'res=recuperado paso=6 atendido=True bit=clic:i3,periodo:Últimas 24 horas')
+  assert.strictEqual(salida.length, 4)
+  for (const l of salida) assert.match(l, /^res=recuperado paso=6 atendido=True /)
 })
 
 test('barrera de licencia (con o sin tabla) y de sesión bloqueada: no hace ni un clic', { skip: !PS }, () => {
@@ -558,7 +556,7 @@ test('tope de 3 cierres en 24 h (cierres.json): no cierra; los de hace más de 2
   assert.ok(salida[1].startsWith('res=recuperado paso=6') && salida[1].includes('cierra:100'), salida[1])
 })
 
-test('un pedido manual se atiende UNA vez: el mismo no repite, uno nuevo sí, y «espera-uso» no lo da por atendido', { skip: !PS }, () => {
+test('un pedido manual se atiende UNA vez: el mismo no repite, uno nuevo sí (e1.12.2: sin espera de uso)', { skip: !PS }, () => {
   const otro = '2026-12-05T13:00:00.000Z'
   const salida = correr([
     '$script:sinUso = 30',
@@ -572,7 +570,7 @@ test('un pedido manual se atiende UNA vez: el mismo no repite, uno nuevo sí, y 
     "[void](Atiende-Recuperar 'otro-informe'); 'd: ' + ($script:bit -join ',')",
     "'ultimo=' + (Lee-EstadoRecuperar).ultimo",
   ].join('\n'))
-  assert.strictEqual(salida[0], 'a:  texto=espera-uso')
+  assert.strictEqual(salida[0], 'a: clic:i3,periodo:Últimas 24 horas texto=recuperado')
   assert.strictEqual(salida[1], 'b: clic:i3,periodo:Últimas 24 horas')
   assert.strictEqual(salida[2], 'c: clic:i3,periodo:Últimas 24 horas')
   assert.strictEqual(salida[3], 'd: clic:i3,periodo:Últimas 24 horas,clic:i3,periodo:Últimas 24 horas')
