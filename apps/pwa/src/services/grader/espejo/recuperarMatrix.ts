@@ -262,7 +262,7 @@ export interface AvisoMatrix {
 
 /**
  * Avisos de la sección «Matrix en planta». Ninguno dispara una acción: solo informan (el lector nunca actúa por
- * «sin filas nuevas», que puede ser colación o planta parada).
+ * «sin filas nuevas», que puede ser colación o planta detenida).
  * - Sin filas nuevas: la tabla se lee bien (sin error, con filas) y la última pieza va ≥30 min detrás de la lectura.
  * - Rango: el fin del rango de Matrix vence en menos de 6 h (hora de pared de planta, como el aviso de fechas fijas).
  * - Licencia: la pantalla de licencia de Matrix está a la vista.
@@ -278,7 +278,7 @@ export function avisosMatrix(est: EstadoLector | null, ahora: Date): AvisoMatrix
   if (tablaOk && ultima !== null && leido !== null) {
     const min = Math.floor((leido - ultima) / 60_000)
     if (min >= UMBRAL_SIN_FILAS_MIN) {
-      out.push({ clave: 'sin-filas', texto: `Sin filas nuevas hace ${min} min. Matrix lee bien la tabla; puede ser colación o planta parada. No se recupera solo: decide tú.` })
+      out.push({ clave: 'sin-filas', texto: `Sin filas nuevas hace ${min} min. Matrix lee bien la tabla; puede ser colación o planta detenida. No se recupera solo: decide tú.` })
     }
   }
   const fin = e.rango?.[1]

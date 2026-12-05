@@ -194,7 +194,7 @@ export function MatrixEnPlantaVista({ lector, ahoraMs, pedido, auto, ocupado, er
         )}
         {!nValido && <p className="text-footnote text-ink-warn">Los minutos van de {AUTO_MIN_MINUTOS} a {AUTO_MAX_MINUTOS}.</p>}
         <p className="text-footnote text-muted-foreground">
-          A cualquier hora. Como mucho 1 vez cada 30 min y 6 al día. No cierra Matrix salvo que lo pidas con el botón y la casilla. Solo avisa, sin tocar Matrix: 30 min sin filas nuevas (puede ser colación o planta parada), rango que vence en menos de 6 h y pantalla de licencia a la vista.
+          A cualquier hora. Como mucho 1 vez cada 30 min y 6 al día. No cierra Matrix salvo que lo pidas con el botón y la casilla. Solo avisa, sin tocar Matrix: 30 min sin filas nuevas (puede ser colación o planta detenida), rango que vence en menos de 6 h y pantalla de licencia a la vista.
         </p>
       </div>
 
