@@ -1,0 +1,755 @@
+/* GENERADO por scripts/build-resumen-grader.mjs desde apps/pwa/src/pages/monitor/resumenGraderPublico.ts. NO EDITAR A MANO:
+   cambiar la regla en la PWA y correr `node scripts/build-resumen-grader.mjs`. */
+"use strict";
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+// apps/pwa/src/pages/monitor/resumenGraderPublico.ts
+var resumenGraderPublico_exports = {};
+__export(resumenGraderPublico_exports, {
+  CALIBRES_PUBLICADOS: () => CALIBRES_PUBLICADOS,
+  VERSION_RESUMEN_GRADER: () => VERSION_RESUMEN_GRADER,
+  resumirGraderPublico: () => resumirGraderPublico
+});
+module.exports = __toCommonJS(resumenGraderPublico_exports);
+
+// apps/pwa/src/services/grader/graderShiftDisplay.ts
+var SHIFT_META_TABLE = {
+  "Turno 1": {
+    label: "Turno 1 \u2014 Ma\xF1ana",
+    shortLabel: "T1",
+    period: "ma\xF1ana",
+    textColorClass: "text-muted-foreground",
+    bgColorClass: "bg-muted",
+    borderColorClass: "border-border",
+    iconName: "Sun",
+    emoji: "\u2600",
+    isDayLike: true,
+    scheduleHint: "07:45\u201314:45"
+  },
+  "Turno 2": {
+    label: "Turno 2 \u2014 Tarde",
+    shortLabel: "T2",
+    period: "tarde",
+    textColorClass: "text-muted-foreground",
+    bgColorClass: "bg-muted",
+    borderColorClass: "border-border",
+    iconName: "Sunset",
+    emoji: "\u{1F305}",
+    isDayLike: true,
+    scheduleHint: "14:45\u201300:00"
+  },
+  "Turno 3": {
+    label: "Turno 3 \u2014 Noche",
+    shortLabel: "T3",
+    period: "noche",
+    textColorClass: "text-muted-foreground",
+    bgColorClass: "bg-muted",
+    borderColorClass: "border-border",
+    iconName: "Moon",
+    emoji: "\u{1F319}",
+    isDayLike: false,
+    scheduleHint: "00:00\u201307:00"
+  },
+  // Variante que Shoplogix emite en chonchi los lunes (madrugada 00:00→~07:00).
+  // El nombre y horario los define Shoplogix — no asumir que la lista es fija.
+  "Turno 1 Lunes": {
+    label: "Turno 1 Lunes \u2014 Madrugada",
+    shortLabel: "T1L",
+    period: "noche",
+    textColorClass: "text-muted-foreground",
+    bgColorClass: "bg-muted",
+    borderColorClass: "border-border",
+    iconName: "Sunrise",
+    emoji: "\u{1F304}",
+    isDayLike: false,
+    scheduleHint: "00:00\u201307:00 (lunes)"
+  },
+  // Producción que Shoplogix registró SIN turno asignado (turno no configurado
+  // en Shoplogix para esa ventana — caso real: pesca nocturna del domingo
+  // 2026-07-05 en Yal, 11.6k ciclos). Se muestra FIEL, nunca disfrazado de
+  // un turno con nombre (decisión PR #157).
+  "Unscheduled": {
+    label: "Sin turno asignado",
+    shortLabel: "S/T",
+    period: "desconocido",
+    textColorClass: "text-muted-foreground",
+    bgColorClass: "bg-muted",
+    borderColorClass: "border-border",
+    iconName: "Clock",
+    emoji: "\u23F1",
+    isDayLike: false,
+    scheduleHint: "ventana sin turno configurado"
+  },
+  "Turno d\xEDa": {
+    label: "Turno d\xEDa",
+    shortLabel: "D\xEDa",
+    period: "dia",
+    textColorClass: "text-muted-foreground",
+    bgColorClass: "bg-muted",
+    borderColorClass: "border-border",
+    iconName: "Sun",
+    emoji: "\u2600",
+    isDayLike: true,
+    scheduleHint: "07:45\u201300:00"
+  },
+  // Filete emite "Turno Dia" (sin tilde y con D mayúscula). Es el mismo
+  // concepto que "Turno día" pero con OTRO string: sin esta entrada la tabla
+  // caía al FALLBACK y la UI mostraba "?" como nombre del turno.
+  "Turno Dia": {
+    label: "Turno D\xEDa",
+    shortLabel: "D\xEDa",
+    period: "dia",
+    textColorClass: "text-muted-foreground",
+    bgColorClass: "bg-muted",
+    borderColorClass: "border-border",
+    iconName: "Sun",
+    emoji: "\u2600",
+    isDayLike: true,
+    scheduleHint: "07:30\u201315:45"
+  },
+  /*
+   * Filete emite "Turno Noche L" desde el 2026-08-17 (la variante de los lunes,
+   * igual que "Turno 1 Lunes" en Chonchi). Sin entrada propia caia en el
+   * fallback y la pantalla mostraba «?» donde va el nombre del turno.
+   * Sin `scheduleHint`: no se sabe su horario y no se inventa.
+   */
+  "Turno Noche L": {
+    label: "Turno Noche Lunes",
+    shortLabel: "NocheL",
+    period: "noche",
+    textColorClass: "text-muted-foreground",
+    bgColorClass: "bg-muted",
+    borderColorClass: "border-border",
+    iconName: "Sunrise",
+    emoji: "\u{1F304}",
+    isDayLike: false,
+    scheduleHint: ""
+  },
+  /* Los resumenes historicos que quedaron sin turno atribuido: decirlo, no «?». */
+  "Sin turno": {
+    label: "Sin turno asignado",
+    shortLabel: "S/T",
+    period: "desconocido",
+    textColorClass: "text-muted-foreground",
+    bgColorClass: "bg-muted/20",
+    borderColorClass: "border-muted-foreground/30",
+    iconName: "Clock",
+    emoji: "\u23F1",
+    isDayLike: false,
+    scheduleHint: ""
+  },
+  "Turno noche": {
+    label: "Turno noche",
+    shortLabel: "Noche",
+    period: "noche-corta",
+    textColorClass: "text-muted-foreground",
+    bgColorClass: "bg-muted",
+    borderColorClass: "border-border",
+    iconName: "Moon",
+    emoji: "\u{1F319}",
+    isDayLike: false,
+    scheduleHint: "23:00\u201307:45"
+  }
+};
+var TABLA_NORMALIZADA = Object.fromEntries(
+  Object.entries(SHIFT_META_TABLE).map(([k, v]) => [claveNormalizadaDeTurno(k), v])
+);
+function claveNormalizadaDeTurno(shiftId) {
+  return (shiftId || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim().replace(/\s*\*+$/, "");
+}
+
+// apps/pwa/src/services/grader/graderAnalyticsThroughput.ts
+var CALIBRE_WEIGHT_RANGES = [
+  { calibre: "0-2 lb", label: "0-2 lb (0\u2013916 g)", minGrams: 0, maxGrams: 916 },
+  { calibre: "2-4 lb", label: "2-4 lb (916\u20131833 g)", minGrams: 916, maxGrams: 1833 },
+  { calibre: "4-6 lb", label: "4-6 lb (1833\u20132749 g)", minGrams: 1833, maxGrams: 2749 },
+  { calibre: "6-8 lb", label: "6-8 lb (2749\u20133665 g)", minGrams: 2749, maxGrams: 3665 },
+  { calibre: "8-10 lb", label: "8-10 lb (3665\u20134581 g)", minGrams: 3665, maxGrams: 4581 },
+  { calibre: "10-12 lb", label: "10+ lb (4581\u20139163 g)", minGrams: 4581, maxGrams: 9163 }
+];
+var MARELEC_MS4_12_SPECS = {
+  model: "MS4/12",
+  serialNumber: "3943",
+  controller: "Marelec Z2",
+  // Anchos de cintas (sección 2.3.2)
+  beltWidths: {
+    zConveyor: 1200,
+    // mm
+    accelerationBelt: 300,
+    // mm (ambas cintas de aceleración)
+    gradingBelt: 300
+    // mm
+  },
+  // Dimensiones máximas de producto aceptadas (sección 2.3.2)
+  maxProductDimensions: {
+    lengthMm: 1100,
+    // mm — peces > 110cm → "too long"
+    widthMm: 290
+    // mm — casi el ancho total de la cinta (300mm)
+  },
+  // Velocidad máxima de cintas (sección 2.3.2)
+  maxBeltSpeedMps: 1.4,
+  // Rango y precisión del sistema de pesaje (sección 2.3.2)
+  weighingRangeKg: { min: 0, max: 15 },
+  weighingPrecision: [
+    { rangeKg: { min: 0, max: 5 }, stdevGrams: 20 },
+    { rangeKg: { min: 5, max: 15 }, stdevGrams: 50 }
+  ],
+  // Salidas (sección 2.3.2)
+  outputs: 12,
+  outputsSide: "right",
+  // Layout del Grading Belt — combinación de plano del manual + mediciones en terreno
+  //   Largo total: 17179mm (manual sección 2.3.3 — confirmado en planta)
+  //   Sensor (Detection Eye, final Accel Belt 2) → Gate 1 pivot: 1300mm (medición 2026-04-11)
+  //   Pitch entre pivots consecutivos: 1370mm uniforme (medición 2026-04-11)
+  //   Largo paleta flipper: 475mm (medición 2026-04-11)
+  gradingBeltLayout: {
+    totalLengthMm: 17179,
+    // confirmado en planta
+    sensorToGate1Mm: 1300,
+    // medición real (vs 1370mm estimado del plano)
+    gatePitchMm: 1370,
+    // medición real pivot-a-pivot (vs 800mm estimado del plano)
+    flipperPaddleLengthMm: 475
+    // medición real 2026-04-11
+  },
+  // Parámetros dis1-dis12 del controlador Z2 (valores reales, foto 2026-04-11)
+  // dis1=1250 → físico=1300mm → -50mm anticipo (gate 1)
+  // Los offsets Z2 vs físico NO son uniformes — calibración individual por flipper:
+  //   offsets (mm): [-50,-470,-240,-210,-230,-300,-370,-490,-560,-455,-200,-520]
+  // Ver valores completos en DEFAULT_PHYSICAL_CONFIG.z2ProgrammedDistancesMm
+  z2Calibration: {
+    sensorToGate1Mm: 1250,
+    // dis1 real del Z2
+    gate1OffsetFromPhysical: -50
+    // Z2 dispara 50mm antes del pivot físico (gate 1)
+  },
+  // Escala de velocidades de cintas según pantalla Z2 "Velocidad cintas"
+  // Derivada de: Sorting belt max 1s = 1781 unidades = 1.4 m/s (spec manual)
+  // Factor k = 1.4/1781 = 0.000786 m/s por unidad — mismo para las 4 cintas
+  // (verificado: ratio max100ms/max1s ≈ 1.787 uniforme en todas las cintas)
+  z2BeltSpeedScale: {
+    conversionFactorMpsPerUnit: 786e-6,
+    maxUnits1s: { zBelt: 554, accel1: 1432, accel2: 1702, sorting: 1781 },
+    // Lectura de referencia operativa (26/12/2025, turno normal):
+    referenceReadings: { zBelt: 494, accel1: 1313, accel2: 1560, sorting: 1631 },
+    // Velocidades calculadas de la referencia (en m/s):
+    referenceMps: { zBelt: 0.39, accel1: 1.03, accel2: 1.23, sorting: 1.28 }
+  }
+};
+
+// apps/pwa/src/services/grader/graderMatrixP0Causes.ts
+var MATRIX_CAUSE_ORDER_OFFICIAL = [
+  "fuera_de_limites",
+  "no_leido_fotocelula",
+  "too_close_too_long",
+  "puerta_no_preparada"
+];
+var MATRIX_CAUSE_ORDER_DERIVED = [
+  "fuera_de_calibre",
+  "fuera_de_calidad",
+  "fuera_de_conservacion",
+  "fuera_de_producto",
+  "otro"
+];
+var MATRIX_CAUSE_ORDER_ALL = [
+  ...MATRIX_CAUSE_ORDER_OFFICIAL,
+  ...MATRIX_CAUSE_ORDER_DERIVED
+];
+
+// apps/pwa/src/services/grader/graderAnalyticsClassifier.ts
+var CAUSE_META = {
+  fuera_de_rango: {
+    label: "Fuera de rango",
+    description: "Pieza con peso fuera de todos los rangos de calibre configurados en las compuertas activas."
+  },
+  fuera_de_limites: {
+    label: "Fuera de l\xEDmites",
+    description: `Objeto fuera de los par\xE1metros dimensionales del sistema (m\xE1x. ${MARELEC_MS4_12_SPECS.maxProductDimensions.lengthMm}mm largo, ${MARELEC_MS4_12_SPECS.maxProductDimensions.widthMm}mm ancho). La pieza va directo a Gate 0. Causas t\xEDpicas: pez demasiado largo, salm\xF3n mal alineado, doble pieza.`
+  },
+  no_leido_fotocelula: {
+    label: "No le\xEDdo por fotoc\xE9lula",
+    description: "El Detection Eye (fotoc\xE9lula al final de Accel Belt 2) no detect\xF3 correctamente la pieza. Puede deberse a suciedad en el lente del sensor, mala calibraci\xF3n, o posicionamiento incorrecto de la pieza. La pieza pasa sin clasificar y va a Gate 0."
+  },
+  too_close_too_long: {
+    label: "Too close or too long",
+    description: `Piezas demasiado cerca entre s\xED en la cinta (superan el m\xEDnimo de separaci\xF3n del sistema), o la pieza supera la longitud m\xE1xima admitida (${MARELEC_MS4_12_SPECS.maxProductDimensions.lengthMm}mm). Alta tasa indica congestionamiento: reducir alimentaci\xF3n de pockets o aumentar velocidad de cintas de aceleraci\xF3n.`
+  },
+  puerta_no_preparada: {
+    label: "Puerta no preparada",
+    description: "Una compuerta (flipper) no estaba lista cuando el sistema intent\xF3 activarla. Ocurre cuando la pieza anterior a\xFAn est\xE1 pasando por el flipper (problema de timing/sincronizaci\xF3n), o por falla mec\xE1nica del cilindro neum\xE1tico. La pieza va a Gate 0 o a la siguiente compuerta."
+  },
+  otro: {
+    label: "Otro / Desconocido",
+    description: "Causa de rechazo no clasificada en las categor\xEDas est\xE1ndar del Z2."
+  }
+};
+
+// apps/pwa/src/services/grader/graderGateObservations.ts
+var CALIBRE_ORDER = CALIBRE_WEIGHT_RANGES.map((r) => r.calibre);
+
+// apps/pwa/src/services/grader/graderSegmenter.ts
+var SHIFT_WINDOW_TOLERANCE_MS = 60 * 60 * 1e3;
+var PRODUCTION_BLOCK_GAP_MS = 20 * 60 * 1e3;
+var MAX_ORPHAN_DISTANCE_MS = 4 * 60 * 60 * 1e3;
+
+// apps/pwa/src/services/grader/graderCalibre.ts
+function norm(s) {
+  if (s == null) return "";
+  return String(s).trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+var CALIBRE_12_UP = "12-UP lb";
+function normalizeCalibre(v) {
+  const raw = norm(v);
+  if (!raw) return "Other";
+  if (raw.includes("fuera") && raw.includes("rango")) return "Other";
+  if (raw.includes("out") && raw.includes("range")) return "Other";
+  const s = raw.replace(/\s+/g, "").replace("\u2013", "-").replace("\u2014", "-");
+  const stripped = s.replace(/^hg/i, "");
+  const up = stripped.match(/^(\d+)\s*-?\s*(up|mas|\+)/i);
+  if (up) return Number(up[1]) >= 12 ? CALIBRE_12_UP : "10-12 lb";
+  if (/10\s*-\s*12/.test(stripped)) return "10-12 lb";
+  const m = stripped.match(/(\d+)\s*-\s*(\d+)/);
+  if (m) {
+    const lb = `${m[1]}-${m[2]} lb`;
+    const valid = ["0-2 lb", "2-4 lb", "4-6 lb", "6-8 lb", "8-10 lb", "10-12 lb"];
+    return valid.includes(lb) ? lb : "Other";
+  }
+  const solo = stripped.match(/^(\d+)(lb)?$/);
+  if (solo) return Number(solo[1]) >= 12 ? CALIBRE_12_UP : Number(solo[1]) >= 10 ? "10-12 lb" : "Other";
+  return "Other";
+}
+
+// apps/pwa/src/services/grader/espejo/espejoFilas.ts
+var RX_FECHA = /^\d{4}-\d{2}-\d{2}$/;
+var RX_HORA = /^\d{2}:\d{2}:\d{2}$/;
+var RX_ENTERO = /^\d+$/;
+var CAMPOS_PIEZA = 12;
+function parsearPesoKg(celda) {
+  const limpio = celda.replace(/kg/i, "").trim();
+  if (!limpio) return null;
+  const normal = limpio.includes(",") ? limpio.replace(/\./g, "").replace(",", ".") : limpio;
+  const n = Number(normal);
+  return Number.isFinite(n) ? n : null;
+}
+function parsearFila(cadena) {
+  if (typeof cadena !== "string") return null;
+  const partes = cadena.split("	");
+  if (partes.length < CAMPOS_PIEZA) return null;
+  const c = partes.map((x) => x.trim());
+  const fecha = c[0] ?? "";
+  const hora = c[1] ?? "";
+  if (!RX_FECHA.test(fecha) || !RX_HORA.test(hora)) return null;
+  const celdaCantidad = c[3] ?? "";
+  const celdaGate = c[5] ?? "";
+  if (!RX_ENTERO.test(celdaCantidad) || !RX_ENTERO.test(celdaGate)) return null;
+  const cantidad = Number(celdaCantidad);
+  const gate = Number(celdaGate);
+  const ts = `${fecha}T${hora}.000Z`;
+  if (Number.isNaN(Date.parse(ts))) return null;
+  return {
+    cadena,
+    ts,
+    fecha,
+    hora,
+    pesoKg: parsearPesoKg(c[2] ?? ""),
+    cantidad,
+    lote: c[4] ?? "",
+    gate,
+    calidad: c[6] ?? "",
+    conservacion: c[7] ?? "",
+    calibre: normalizeCalibre(c[8] ?? ""),
+    producto: c[9] ?? "",
+    turnoMatrix: (c[10] ?? "").toUpperCase().replace(/^TURNO\s*/, "")
+  };
+}
+function deduplicarCadenas(cadenas) {
+  return Array.from(new Set(cadenas));
+}
+function ordenarPorHora(piezas) {
+  return [...piezas].sort((a, b) => {
+    if (a.ts !== b.ts) return a.ts < b.ts ? -1 : 1;
+    return a.cadena < b.cadena ? -1 : a.cadena > b.cadena ? 1 : 0;
+  });
+}
+function parsearFilas(cadenas) {
+  const piezas = [];
+  let descartadas = 0;
+  for (const cad of deduplicarCadenas(cadenas)) {
+    const p = parsearFila(cad);
+    if (p) piezas.push(p);
+    else descartadas++;
+  }
+  return { piezas: ordenarPorHora(piezas), descartadas };
+}
+var MS_TURNO = 13 * 36e5;
+
+// apps/pwa/src/services/grader/espejo/pescaVivo.ts
+var gramos = (p) => p.pesoKg !== null && p.cantidad > 0 ? p.pesoKg * 1e3 / p.cantidad : 0;
+var ms = (p) => Date.parse(p.ts);
+var RANGO_CALIBRE_G = {
+  "2-4 lb": [900, 1835],
+  "4-6 lb": [1835, 2745],
+  "6-8 lb": [2745, 3665],
+  "8-10 lb": [3665, 4995],
+  "10-12 lb": [4585, 5495],
+  "12-UP lb": [5495, Infinity]
+};
+var PROGRAMA_VIGENCIA_MS = 90 * 6e4;
+var SeteoInferido = class {
+  porGate = /* @__PURE__ */ new Map();
+  constructor(piezas) {
+    for (const p of piezas) {
+      if (p.gate <= 0) continue;
+      const l = this.porGate.get(p.gate) ?? [];
+      l.push({ t: ms(p), calibre: p.calibre, calidad: p.calidad });
+      this.porGate.set(p.gate, l);
+    }
+    for (const l of this.porGate.values()) l.sort((a, b) => a.t - b.t);
+  }
+  /** Programa de la gate en `t`: la última pieza a ≤ 90 min antes; si no, la siguiente a ≤ 90 min; si no, la más cercana. */
+  programa(gate, t) {
+    const a = this.porGate.get(gate);
+    if (!a || a.length === 0) return null;
+    let lo = 0;
+    let hi = a.length - 1;
+    let i = -1;
+    while (lo <= hi) {
+      const m = lo + hi >> 1;
+      if (a[m].t <= t) {
+        i = m;
+        lo = m + 1;
+      } else hi = m - 1;
+    }
+    const p = i >= 0 ? a[i] : null;
+    const n = a[i + 1] ?? null;
+    if (p && t - p.t < PROGRAMA_VIGENCIA_MS) return p;
+    if (n && n.t - t < PROGRAMA_VIGENCIA_MS) return n;
+    return p ?? n;
+  }
+  gates() {
+    return [...this.porGate.keys()].sort((a, b) => a - b);
+  }
+};
+function derivarP0(z, seteo, gates = seteo.gates()) {
+  const w = gramos(z);
+  if (!(w > 10)) return null;
+  const t = ms(z);
+  const cals = Object.entries(RANGO_CALIBRE_G).filter(([, [a, b]]) => w >= a && w < b).map(([c]) => c);
+  const conCal = [];
+  for (const g of gates) {
+    const p = seteo.programa(g, t);
+    if (p && cals.includes(p.calibre)) conCal.push({ gate: g, p });
+  }
+  const gatesCalibre = {};
+  for (const x of conCal) (gatesCalibre[x.p.calibre] ??= []).push(x.gate);
+  const causa = conCal.length === 0 ? "sin-gate-peso" : conCal.some((x) => x.p.calidad === z.calidad) ? "tenia-gate" : z.calidad === "D" ? "calidad-d" : "calidad-sin-gate";
+  return { causa, calibres: cals, gatesCalibre };
+}
+var CALIBRES_LB = ["0-2 lb", "2-4 lb", "4-6 lb", "6-8 lb", "8-10 lb", "10-12 lb", "12-UP lb"];
+var G_POR_LB = 453.592;
+function calibrePorPeso(g) {
+  const i = Math.min(CALIBRES_LB.length - 1, Math.max(0, Math.floor(g / G_POR_LB / 2)));
+  return CALIBRES_LB[i];
+}
+function perfil(piezas) {
+  let n = 0;
+  let prem = 0;
+  let kg = 0;
+  const cal = {};
+  const calPeso = {};
+  const cali = {};
+  for (const p of piezas) {
+    const g = gramos(p);
+    if (p.gate <= 0 || !(g > 10)) continue;
+    n += p.cantidad;
+    kg += p.pesoKg ?? 0;
+    if (p.calidad === "Premium") prem += p.cantidad;
+    cal[p.calibre] = (cal[p.calibre] ?? 0) + p.cantidad;
+    const cp = calibrePorPeso(g);
+    calPeso[cp] = (calPeso[cp] ?? 0) + p.cantidad;
+    cali[p.calidad] = (cali[p.calidad] ?? 0) + p.cantidad;
+  }
+  const pcts = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v / n * 100]));
+  const calibrePct = pcts(cal);
+  let dom = null;
+  for (const [k, v] of Object.entries(calibrePct)) if (!dom || v > dom.pct) dom = { calibre: k, pct: v };
+  const calibrePesoPct = pcts(calPeso);
+  let domPeso = null;
+  for (const [k, v] of Object.entries(calibrePesoPct)) if (!domPeso || v > domPeso.pct) domPeso = { calibre: k, pct: v };
+  return {
+    piezas: n,
+    calibreDominante: dom,
+    calibrePct,
+    calibrePesoPct,
+    dominantePeso: domPeso,
+    calidadPct: pcts(cali),
+    premiumPct: n > 0 ? prem / n * 100 : null,
+    pesoMedioKg: n > 0 ? kg / n : null,
+    kg
+  };
+}
+var LOTE_MIN_PIEZAS = 30;
+function lotesDelTurno(piezas) {
+  const tramos = [];
+  for (let i = 0; i < piezas.length; i++) {
+    const p = piezas[i];
+    const u = tramos[tramos.length - 1];
+    if (u && u.lote === p.lote) {
+      u.hasta = i;
+      u.n += p.cantidad;
+    } else tramos.push({ lote: p.lote, desde: i, hasta: i, n: p.cantidad });
+  }
+  const firmes = [];
+  for (const t of tramos) {
+    const u = firmes[firmes.length - 1];
+    if (u && (t.n < LOTE_MIN_PIEZAS || t.lote === u.lote)) {
+      u.hasta = t.hasta;
+      if (t.lote === u.lote) u.n += t.n;
+      continue;
+    }
+    firmes.push({ ...t });
+  }
+  return firmes.map((t) => {
+    const del = piezas.slice(t.desde, t.hasta + 1).filter((p) => p.lote === t.lote);
+    return { lote: t.lote, desdeTs: piezas[t.desde].ts, hastaTs: piezas[t.hasta].ts, piezas: del.reduce((s, p) => s + p.cantidad, 0), perfil: perfil(del) };
+  });
+}
+function loteVivo(piezas) {
+  if (piezas.length === 0) return null;
+  const l = lotesDelTurno(piezas);
+  const actual = l[l.length - 1];
+  const ant = l.length > 1 ? l[l.length - 2] : null;
+  return { lote: actual.lote, desdeTs: actual.desdeTs, piezas: actual.piezas, perfil: actual.perfil, anterior: ant ? { lote: ant.lote, perfil: ant.perfil } : null };
+}
+
+// apps/pwa/src/services/grader/espejo/motivoP0.ts
+var DUENO_DE_MOTIVO = {
+  "no leido por fotocelula": "mantencion",
+  "puerta no preparada": "seteo",
+  "fuera de limites": "seteo"
+};
+var norm2 = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+var MOTIVO_CANONICO = {
+  "no leido por fotocelula": "No le\xEDdo por fotoc\xE9lula",
+  "puerta no preparada": "Puerta no preparada",
+  "fuera de limites": "Fuera de l\xEDmites"
+};
+var claveCruce = (ts, kg) => `${ts.slice(0, 19)}|${kg.toFixed(2)}`;
+function cruzarPuerta0(piezas, registros) {
+  const cola = /* @__PURE__ */ new Map();
+  for (const r of registros) {
+    if (r.weightKg === void 0 || r.weightKg === null) continue;
+    const k = claveCruce(r.ts, r.weightKg);
+    const l = cola.get(k) ?? [];
+    l.push((r.error ?? "").trim());
+    cola.set(k, l);
+  }
+  return piezas.map((p) => {
+    if (p.pesoKg === null) return null;
+    const l = cola.get(claveCruce(p.ts, p.pesoKg));
+    const motivo = l?.shift();
+    return motivo === void 0 ? null : motivo;
+  });
+}
+var grupoVacio = () => ({ pz: 0, kg: 0, exactoPz: 0, estimadoPz: 0 });
+function sumar(g, p) {
+  g.pz += p.cantidad;
+  g.kg += p.kg;
+  if (p.exacto) g.exactoPz += p.cantidad;
+  else g.estimadoPz += p.cantidad;
+}
+function clasificarP0(piezas, registros) {
+  const seteo = new SeteoInferido(piezas);
+  const gates = seteo.gates();
+  const g0 = piezas.filter((p) => p.gate === 0);
+  const motivos = registros && registros.length > 0 ? cruzarPuerta0(g0, registros) : g0.map(() => null);
+  const out = {
+    pz: 0,
+    kg: 0,
+    mantencion: grupoVacio(),
+    seteo: grupoVacio(),
+    sinReparto: grupoVacio(),
+    motivos: {},
+    exactitud: "sin-piezas",
+    pctExacto: null,
+    porPieza: []
+  };
+  g0.forEach((p, i) => {
+    const kg = p.pesoKg ?? 0;
+    const der = derivarP0(p, seteo, gates);
+    const causa = der?.causa ?? null;
+    const motivo = motivos[i] ?? null;
+    const duenoExacto = motivo !== null ? DUENO_DE_MOTIVO[norm2(motivo)] : void 0;
+    let dueno;
+    let exacto = false;
+    if (duenoExacto) {
+      dueno = duenoExacto;
+      exacto = true;
+    } else if (causa === null) {
+      dueno = "sin-reparto";
+    } else {
+      dueno = causa === "tenia-gate" ? "mantencion" : "seteo";
+    }
+    const pieza = { ts: p.ts, cantidad: p.cantidad, kg, dueno, motivo, exacto, causa, calidad: p.calidad, calibres: der?.calibres ?? [], gatesCalibre: der?.gatesCalibre ?? {} };
+    out.porPieza.push(pieza);
+    out.pz += p.cantidad;
+    out.kg += kg;
+    sumar(dueno === "mantencion" ? out.mantencion : dueno === "seteo" ? out.seteo : out.sinReparto, pieza);
+    if (motivo !== null) {
+      const clave = MOTIVO_CANONICO[norm2(motivo)] ?? motivo;
+      const m = out.motivos[clave] ?? { pz: 0, kg: 0 };
+      m.pz += p.cantidad;
+      m.kg += kg;
+      out.motivos[clave] = m;
+    }
+  });
+  if (out.pz > 0) {
+    const exactoPz = out.mantencion.exactoPz + out.seteo.exactoPz + out.sinReparto.exactoPz;
+    out.pctExacto = exactoPz / out.pz * 100;
+    out.exactitud = exactoPz === 0 ? "estimado" : exactoPz === out.pz ? "exacto" : "mixto";
+  }
+  return out;
+}
+var RAFAGA_VENTANA_MS = 15 * 6e4;
+
+// apps/pwa/src/services/grader/espejo/espejoP0.ts
+var RX_FECHA2 = /^\d{4}-\d{2}-\d{2}$/;
+var RX_HORA2 = /^\d{2}:\d{2}:\d{2}$/;
+var RX_ENTERO2 = /^\d+$/;
+var CAMPOS_P0 = 12;
+function gramos2(celda) {
+  let limpio = celda.replace(/g(r(amos)?)?$/i, "").trim();
+  if (!limpio) return void 0;
+  if (/^\d{1,3}(\.\d{3})+$/.test(limpio)) limpio = limpio.replace(/\./g, "");
+  const n = parsearPesoKg(limpio);
+  return n === null ? void 0 : n;
+}
+function parsearFilaP0(cadena) {
+  if (typeof cadena !== "string") return null;
+  const partes = cadena.split("	");
+  if (partes.length < CAMPOS_P0) return null;
+  const c = partes.map((x) => x.trim());
+  const fecha = c[2] ?? "";
+  const hora = c[3] ?? "";
+  if (!RX_FECHA2.test(fecha) || !RX_HORA2.test(hora)) return null;
+  const ts = `${fecha}T${hora}.000Z`;
+  if (Number.isNaN(Date.parse(ts))) return null;
+  const celdaCantidad = c[6] ?? "";
+  const pieces = RX_ENTERO2.test(celdaCantidad) ? Number(celdaCantidad) : 1;
+  const porPieza = gramos2(c[10] ?? "");
+  let weightKg = parsearPesoKg(c[8] ?? "") ?? void 0;
+  if (weightKg !== void 0 && weightKg > 5e3) weightKg = weightKg / 1e3;
+  if (weightKg === void 0 && porPieza !== void 0 && porPieza > 0) weightKg = porPieza * pieces / 1e3;
+  const r = { ts, pieces, error: c[9] ?? "" };
+  if (weightKg !== void 0) r.weightKg = weightKg;
+  if (porPieza !== void 0) r.weightPerPieceGrams = porPieza;
+  if (c[7]) r.quality = c[7];
+  if (c[1]) r.lot = c[1];
+  return r;
+}
+function registrosP0(cadenas) {
+  const out = [];
+  for (const cad of new Set(cadenas)) {
+    const r = parsearFilaP0(cad);
+    if (r) out.push(r);
+  }
+  return out.sort((a, b) => a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0);
+}
+function elegirFuenteP0(excel, espejo, ventana) {
+  const enVentana = (rs) => {
+    if (!rs) return 0;
+    if (!ventana) return rs.length;
+    let n = 0;
+    for (const r of rs) {
+      const t = Date.parse(r.ts);
+      if (t >= ventana.startMs && t < ventana.endMs) n++;
+    }
+    return n;
+  };
+  const nx = enVentana(excel);
+  const ne = enVentana(espejo);
+  if (nx === 0 && ne === 0) return null;
+  if (ne > nx && espejo) return { registros: espejo, fuente: "espejo" };
+  return { registros: excel, fuente: "excel" };
+}
+
+// apps/pwa/src/pages/monitor/resumenGraderPublico.ts
+var VERSION_RESUMEN_GRADER = 1;
+var CALIBRES_PUBLICADOS = 3;
+function resumirGraderPublico(args) {
+  const { startMs, endMs } = args;
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null;
+  const ini = new Date(startMs).toISOString();
+  const fin = new Date(endMs).toISOString();
+  const pz = parsearFilas(args.filasPiezas).piezas.filter((p) => p.ts >= ini && p.ts < fin);
+  if (pz.length === 0) return null;
+  let piezas = 0;
+  let g0 = 0;
+  let piezasSalida = 0;
+  let kgSalida = 0;
+  let conPeso = 0;
+  const porCalibre = /* @__PURE__ */ new Map();
+  for (const p of pz) {
+    piezas += p.cantidad;
+    if (p.gate === 0) {
+      g0 += p.cantidad;
+      continue;
+    }
+    piezasSalida += p.cantidad;
+    if (p.pesoKg !== null) {
+      kgSalida += p.pesoKg;
+      conPeso += p.cantidad;
+    }
+    porCalibre.set(p.calibre, (porCalibre.get(p.calibre) ?? 0) + p.cantidad);
+  }
+  const ventana = { startMs, endMs };
+  const espejoP0 = registrosP0(args.filasP0);
+  const fuente = elegirFuenteP0(args.p0Excel ?? null, espejoP0.length > 0 ? espejoP0 : null, ventana);
+  const registros = fuente ? fuente.registros.filter((r) => r.ts >= ini && r.ts < fin) : null;
+  const reparto = clasificarP0(pz, registros);
+  const orden = [...porCalibre.entries()].sort((a, b) => b[1] - a[1]);
+  const pct2 = (n) => piezasSalida > 0 ? n / piezasSalida * 100 : 0;
+  const principales = orden.slice(0, CALIBRES_PUBLICADOS);
+  const lote = loteVivo(pz)?.lote ?? null;
+  return {
+    v: VERSION_RESUMEN_GRADER,
+    ultima: pz[pz.length - 1].ts.slice(11, 16),
+    piezas,
+    g0,
+    p0Pct: piezas > 0 ? g0 / piezas * 100 : null,
+    mantencionPz: reparto.mantencion.pz,
+    seteoPz: reparto.seteo.pz,
+    sinRepartoPz: reparto.sinReparto.pz,
+    exactoPct: reparto.pctExacto,
+    fuenteP0: fuente?.fuente ?? null,
+    piezasSalida,
+    kgSalida,
+    pesoMedioKg: conPeso > 0 ? kgSalida / conPeso : null,
+    calibres: principales.map(([calibre, n]) => ({ calibre, pct: pct2(n) })),
+    otrosPct: pct2(orden.slice(CALIBRES_PUBLICADOS).reduce((s, [, n]) => s + n, 0)),
+    lote: lote && lote !== "" ? lote : null
+  };
+}
+// Annotate the CommonJS export names for ESM import in node:
+0 && (module.exports = {
+  CALIBRES_PUBLICADOS,
+  VERSION_RESUMEN_GRADER,
+  resumirGraderPublico
+});

@@ -104,3 +104,5 @@ No tomes una tarea que ya está EN CURSO por otro.
 - [ ] **Jack-Knife ronda 3, etapas 1 y 2** — HECHO — codex (pendiente revisión visual de Orel). Rama feat/jack-knife-pagina; sin commit ni push por instrucción explícita.
 
 - [ ] **Vidrio líquido fase 2 · cápsulas agrupadas** — EN REVISIÓN — PR #1409, rama feat/vidrio-fase2-capsulas. 11-11: menús desplegables y mapa de planta con vidrio, al día con main, preview verificado 375/1024/1440 claro y oscuro. Falta OK de merge de Orel.
+
+- [ ] **Monitor Eviscerado · tarjeta A del Grader sin sesión** — EN REVISIÓN — rama feat/monitor-tarjeta-grader (v4.38.0). Backend copia solo totales del espejo a `live.grader`; tarjeta en «El turno»; pestaña Grader con lo accionable arriba y el resto plegado; motivos reales de Puerta 0. Sin merge sin OK de Orel.

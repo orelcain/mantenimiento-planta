@@ -17,6 +17,7 @@ import { GraficoVivo } from './GraficoVivo'
 import { HojasP0, PorQueP0, type HojaP0 } from './PorQueP0'
 import { HojaLote, LotesDelTurno } from './LotesDelTurno'
 import { LineaManual } from './LineaManual'
+import { Plegado } from './Plegado'
 import { indiceLote } from './lotesTurnoDatos'
 import type { Accion } from './hayQueHacerDatos'
 import { cuentaDelTurno, extraDelTurno, horasDelTurno } from './cuantoLlevamosDatos'
@@ -155,19 +156,22 @@ export function GraderVivo(props: EntradaGraderVivo & { publico?: boolean }) {
       {d.pesca?.seteo && (
         <>
           <SeteoGates s={d.pesca.seteo} efectos={efectos} onAbrirGate={abrirGate} />
-          <SalidaPorCalibre s={d.pesca.seteo} publico={publico} />
         </>
       )}
       {d.pesca && (
         <>
-          <div className="grid items-start gap-3 lg:grid-cols-2">
-            <PorQueP0 a={d.pesca.arbol} piezasTurno={d.totales.piezas} hasta={ultimaHora ?? ''} onAbrir={(k) => setHoja({ tipo: 'fila', clave: k })} />
-            <div className="grid gap-3">
-              <LotesDelTurno filas={d.lotes} t0Ms={d.serie.t0Ms} hastaMin={d.serie.hastaMin} onAbrir={setLoteAbierto} />
-              <LineaManual d={d} enCurso={turnoEnCurso} />
-            </div>
-          </div>
-          <CampanaPesoVivo piezas={d.pesca.piezas} seteo={d.pesca.seteo} zonaTurno={d.pesca.zonaTurno} zonaHora={d.pesca.zonaHora} hasta={d.pesca.hora.hasta} desdeHora={d.pesca.hora.desde} />
+          {/* Arriba lo que se actúa (alertas, qué hacer, gráfico, gates y por qué va a P0); abajo, plegado, lo que se mira después. */}
+          <PorQueP0 a={d.pesca.arbol} piezasTurno={d.totales.piezas} hasta={ultimaHora ?? ''} onAbrir={(k) => setHoja({ tipo: 'fila', clave: k })} />
+          <Plegado titulo="Calibre, calidad y peso" sub="Salida por calibre y calidad, y la campana de peso del turno">
+            {d.pesca.seteo && <SalidaPorCalibre s={d.pesca.seteo} publico={publico} />}
+            <CampanaPesoVivo piezas={d.pesca.piezas} seteo={d.pesca.seteo} zonaTurno={d.pesca.zonaTurno} zonaHora={d.pesca.zonaHora} hasta={d.pesca.hora.hasta} desdeHora={d.pesca.hora.desde} />
+          </Plegado>
+          <Plegado titulo="Lotes del turno" sub={`${d.lotes.length} ${d.lotes.length === 1 ? 'lote' : 'lotes'}`}>
+            <LotesDelTurno filas={d.lotes} t0Ms={d.serie.t0Ms} hastaMin={d.serie.hastaMin} onAbrir={setLoteAbierto} />
+          </Plegado>
+          <Plegado titulo="Línea manual" sub="Piezas que no pasan por las Baader">
+            <LineaManual d={d} enCurso={turnoEnCurso} />
+          </Plegado>
           <HojaLote filas={d.lotes} k={loteAbierto} t0Ms={d.serie.t0Ms} onCerrar={() => setLoteAbierto(null)} />
           <HojasP0
             hoja={hoja}

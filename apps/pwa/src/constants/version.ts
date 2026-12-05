@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.36.0' as const
+export const APP_VERSION = '4.38.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-05' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Espejo e1.12: recuperar Matrix a distancia desde la ficha del lector' as const
+export const VERSION_NAME = 'Monitor Eviscerado: resumen del Grader sin sesión y pestaña Grader ordenada' as const
 
 /**
  * Nota:

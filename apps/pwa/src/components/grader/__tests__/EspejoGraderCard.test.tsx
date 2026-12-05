@@ -44,6 +44,16 @@ describe('EspejoGraderCard: nunca «0 piezas» a secas', () => {
     expect(screen.queryByText(/^0 piezas$/)).toBeNull()
   })
 
+  it('Puerta 0: muestra los motivos reales (no «pendiente») y, sin lectura, lo dice', () => {
+    const { unmount } = render(<EspejoGraderCard estado={estado({})} vivo minutos={0} resumen={CON_PIEZAS} motivosP0={{ 'No leído por fotocélula': { pz: 93, kg: 300 }, 'Fuera de límites': { pz: 145, kg: 500 } }} />)
+    expect(screen.getByText('Puerta 0 · No leído por fotocélula')).toBeTruthy()
+    expect(screen.getByText('145 pz')).toBeTruthy()
+    expect(screen.queryByText('pendiente')).toBeNull()
+    unmount()
+    render(<EspejoGraderCard estado={estado({})} vivo minutos={0} resumen={CON_PIEZAS} />)
+    expect(screen.getByText('sin lectura')).toBeTruthy()
+  })
+
   it('mientras se reparten las piezas muestra «Cargando piezas…»', () => {
     render(<EspejoGraderCard estado={estado({})} vivo minutos={0} resumen={null} />)
     expect(screen.getByText('Cargando piezas…')).toBeTruthy()

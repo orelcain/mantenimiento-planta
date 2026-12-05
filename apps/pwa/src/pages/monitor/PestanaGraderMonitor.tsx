@@ -27,6 +27,8 @@ import { minutosSinLectura } from '@/services/grader/espejo/alertasGrader'
 import { serieDesdeCubetas, type CubetaMinuto } from '@/services/grader/espejo/espejoMinutos'
 import { useIsAdmin } from '@/store/authStore'
 import { GraderVivo } from './GraderVivo'
+import { Plegado } from './Plegado'
+import { clasificarP0 } from '@/services/grader/espejo/motivoP0'
 import type { ParadaGrader } from './graderVivoDatos'
 import { Skeleton } from '@/components/piel/Skeleton'
 import { useCarpetaMatrixEstado } from '@/store/carpetaMatrixEstado'
@@ -243,6 +245,14 @@ export default function PestanaGraderMonitor(props: Parameters<typeof CoberturaE
   // e1.10: Puerta 0 que lee el espejo. Una sola fuente por turno (la que trae más registros; empate → Excel).
   const p0Espejo = useEspejoP0(lineaDelEspejo(lineId), ventana)
   const p0 = useMemo(() => elegirFuenteP0(gate0Exacto, p0Espejo, ventana), [gate0Exacto, p0Espejo, ventana])
+  // Motivos reales de Puerta 0 del turno (los mismos de «Por qué va a P0»), para la fila de la tarjeta del espejo.
+  const motivosP0 = useMemo(() => {
+    if (!ventana) return null
+    const ini = new Date(ventana.startMs).toISOString()
+    const fin = new Date(ventana.endMs).toISOString()
+    const pz = espejo.piezas.filter((p) => p.ts >= ini && p.ts < fin)
+    return clasificarP0(pz, p0?.registros ?? null).motivos
+  }, [ventana, espejo.piezas, p0])
   return (
     <div className="space-y-3">
       {ventana && !espejo.cargandoPiezas && (
@@ -261,6 +271,8 @@ export default function PestanaGraderMonitor(props: Parameters<typeof CoberturaE
           publico={!esAdmin}
         />
       )}
+      {/* Plegado: el lector y la cobertura se miran después; si el lector no late en un turno en curso, abierto para que se vea. */}
+      <Plegado titulo="Lector y cobertura" sub="Espejo del grader, lectura en vivo y cobertura de datos" abierto={turnoEnCurso && !!espejo.estado && !espejo.vivo}>
       <div className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0">
         {!espejo.cargando && espejo.estado && (
           <EspejoGraderCard
@@ -272,6 +284,7 @@ export default function PestanaGraderMonitor(props: Parameters<typeof CoberturaE
             publico={!esAdmin}
             turnoEnCurso={turnoEnCurso}
             turnoMonitor={turnoMonitor}
+            motivosP0={motivosP0}
             accion={<>
               <LecturaEnVivo linea={lineaDelEspejo(lineId)} lector={espejo.estado} />
               <ActualizarCausasP0 linea={lineaDelEspejo(lineId)} lector={espejo.estado} fuente={p0?.fuente ?? null} />
@@ -280,6 +293,7 @@ export default function PestanaGraderMonitor(props: Parameters<typeof CoberturaE
         )}
         <CoberturaEnMonitor {...props} espejo={tramosEspejo} />
       </div>
+      </Plegado>
     </div>
   )
 }
