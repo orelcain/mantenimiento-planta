@@ -189,8 +189,14 @@ $ErrorActionPreference = 'Continue'
 #   · Cada lote envía primero sus filas p0 (informe 'p0', estado leido/parcial, via 'fusion') y después las de pieza;
 #     el ancla avanza solo si salieron las dos (el servidor une con arrayUnion: reenviar no duplica). Igual en huecos
 #     y en RECARGA.
-#   · Sin alternancia ni lectura pasiva: un pedido «Actualizar causas P0» se da por atendido tras un ciclo al día
-#     (todo leído y enviado), y el pedido atendido viaja en todos los estados p0 siguientes.
+#   · Relectura forzada: la primera vez que ve el fusionado (tras el clásico, o al arrancar sin la constancia
+#     <dir>\\fusion-al-dia.txt) relee desde el corte por antigüedad, como cuando el ancla no calza, para que las últimas
+#     horas salgan con su Puerta 0. Al ver el clásico borra la constancia. El modo clásico no la usa.
+#   · Sin alternancia ni lectura pasiva: un pedido «Actualizar causas P0» fuerza esa relectura y se contesta «leido»,
+#     con las filas p0 enviadas, recién cuando terminó completa; el pedido atendido viaja en los estados p0 siguientes.
+#   · Semilla del #n: el segundo es el de la primera fila con fecha desde el inicio del tramo (una fila sin fecha justo
+#     ahí no la corta).
+#   · El fusionado medido el 05-12 no trae datos antes del 03-12 00:00: la historia antigua se recarga con el clásico.
 #   · Tras «Actualizar» espera al menos 30 s (el informe tarda 12-13 s en cargar ~89 mil filas).
 #   · Plomería probada; calidad sin verificar en planta (lectura por UIA de la tabla fusionada).
 $VERSION = 'e1.11'
@@ -278,12 +284,19 @@ $archivoAbrir = Join-Path $dir 'abrir.json'
 $archivoAlternar = Join-Path $dir 'ALTERNAR'
 $archivoAlternarBloq = Join-Path $dir 'alternar-bloqueado.txt'
 $archivoP0 = Join-Path $dir 'p0.json'
+# e1.11: constancia de que el fusionado ya se releyó entero desde el corte y se sigue viendo (se borra al ver el clásico).
+$archivoFusion = Join-Path $dir 'fusion-al-dia.txt'
 $TAREA ='Espejo del grader'
 if ($env:ESPEJO_TAREA) { $TAREA = $env:ESPEJO_TAREA }
 $UTF8 = New-Object System.Text.UTF8Encoding($false)
 $AE = [System.Windows.Automation.AutomationElement]
 $WALK = [System.Windows.Automation.TreeWalker]::ControlViewWalker
 $script:llave = ''
+# e1.11: relectura forzada del fusionado y el pedido de Puerta 0 que espera esa relectura.
+$script:fusionRel = ''
+$script:fusionRelHecha = $false
+$script:p0Relectura = 0
+$script:pedidoFusion = ''
 $script:filtroProc = $filtro
 
 function Log([string]$msg) {
@@ -806,13 +819,18 @@ function Fila-P0Fusion($gp, [int]$r, $c, $st) {
 
 # Diccionario de Puerta 0 para un tramo que empieza en la fila $desde: las filas Gate 0 del mismo segundo que quedan
 # antes, releídas de la tabla (no de un estado guardado). Así el #n es el de Filas-P0 sobre la tabla entera, se corte
-# la lectura donde se corte (dos filas pueden tener la misma fila p0 y distinta fila de pieza).
+# la lectura donde se corte (dos filas pueden tener la misma fila p0 y distinta fila de pieza). El segundo es el de la
+# primera fila VÁLIDA desde $desde (tope 50 filas): una fila sin fecha justo en $desde no corta la semilla.
 function Semilla-P0($gp, [int]$desde, [int]$filas) {
   $st = @{ dict = (Nuevo-Diccionario) }
   if (-not $script:fusion -or $desde -le 0 -or $desde -ge $filas) { return $st }
-  $c = Fila-Celdas $gp $desde
-  $sec = $c[0] + ' ' + $c[1]
-  if ($sec -notmatch '^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$') { return $st }
+  $sec = ''
+  $tope = [math]::Min($filas, $desde + 50)
+  for ($v = $desde; $v -lt $tope; $v++) {
+    $s = ([string](Celda $gp $v (Col 0))).Trim() + ' ' + ([string](Celda $gp $v (Col 1))).Trim()
+    if ($s -match '^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$') { $sec = $s; break }
+  }
+  if (-not $sec) { return $st }
   $lo = Desde-Corte $gp $desde $sec
   for ($r = $lo; $r -lt $desde; $r++) {
     $c = Fila-Celdas $gp $r
@@ -850,6 +868,44 @@ function Envia-Lote($lote, $loteP0, $estC, [bool]$parcial) {
   return (Envia $lote $estC)
 }
 
+# Relectura forzada del fusionado. $script:fusionRel = '' | 'pendiente' (la próxima lectura ignora el ancla y lee desde
+# el corte por antigüedad, como cuando el ancla no calza) | 'en-curso' (sigue por el ancla). $script:fusionRelHecha = la
+# última terminó completa; $script:p0Relectura = filas p0 que envió. Solo existe con el fusionado: el clásico no la usa.
+function Pide-RelFusion([string]$motivo) {
+  $script:fusionRel = 'pendiente'
+  $script:fusionRelHecha = $false
+  $script:p0Relectura = 0
+  try { Remove-Item -LiteralPath $archivoFusion -Force -ErrorAction Stop } catch { }
+  Log ('fusion: relee desde el corte (' + $motivo + ').')
+}
+
+# Con el fusionado a la vista y sin constancia (fusion-al-dia.txt) pide una relectura. $true = esta lectura ignora el ancla.
+function Rel-Fusion {
+  if (-not $script:fusionRel -and -not (Test-Path -LiteralPath $archivoFusion)) { Pide-RelFusion 'primera vista' }
+  return ($script:fusionRel -eq 'pendiente')
+}
+
+# Tras el envío del ciclo. $leida = hubo lectura normal (sin recarga); $relF = la lectura era parte de la relectura;
+# $ok = todo enviado y sin fin. Con el clásico a la vista se olvida todo (la próxima vista del fusionado relee).
+function Cierra-RelFusion([bool]$leida, [bool]$fusion, [bool]$relF, [bool]$ok, [bool]$parcial, [string]$err, [int]$p0) {
+  if (-not $leida) { return }
+  if (-not $fusion) {
+    if ($script:fusionRel -or $script:pedidoFusion -or (Test-Path -LiteralPath $archivoFusion)) {
+      $script:fusionRel = ''; $script:fusionRelHecha = $false; $script:pedidoFusion = ''
+      try { Remove-Item -LiteralPath $archivoFusion -Force -ErrorAction Stop } catch { }
+    }
+    return
+  }
+  if (-not $relF -or -not $ok) { return }
+  $script:p0Relectura = [int]$script:p0Relectura + $p0
+  if ($parcial) { $script:fusionRel = 'en-curso'; return }
+  if ($err) { return }
+  $script:fusionRel = ''
+  $script:fusionRelHecha = $true
+  try { [IO.File]::WriteAllText($archivoFusion, (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $UTF8) } catch { }
+  Log ('fusion: relectura completa, ' + [int]$script:p0Relectura + ' filas de Puerta 0.')
+}
+
 # Primera fila cuya «fecha hora» (yyyy-MM-dd HH:mm:ss) es >= $corte. Búsqueda binaria que lee solo las
 # columnas 0 y 1. Supone la tabla en orden ascendente; una fila sin fecha válida cuenta como «después».
 function Desde-Corte($gp, [int]$filas, [string]$corte) {
@@ -869,7 +925,8 @@ function Desde-Corte($gp, [int]$filas, [string]$corte) {
 # El tramo termina al llegar a la última fila, a $script:topeTramoSeg segundos o a $LOTE_MAX filas-pieza;
 # en los dos últimos casos parcial=$true y hastaIdx/hastaTexto marcan la última fila recorrida.
 # Devuelve $null si la tabla cambió durante la lectura. e1.6: $sinCorte (recarga de historia) lee desde la fila 0.
-function Lee-Tabla($gp, [int]$filas, $estado, $reloj, [bool]$sinCorte = $false) {
+# e1.11: $releer (relectura forzada del fusionado) trata el ancla como si no calzara: relee desde el corte.
+function Lee-Tabla($gp, [int]$filas, $estado, $reloj, [bool]$sinCorte = $false, [bool]$releer = $false) {
   $desde = 0
   $relectura = $false
   $semilla = Nuevo-Diccionario
@@ -879,7 +936,7 @@ function Lee-Tabla($gp, [int]$filas, $estado, $reloj, [bool]$sinCorte = $false) 
   $anclaOk = $false
   if ($estado.ancla) {
     $idxA = [int]$estado.ancla.idx
-    if ($idxA -lt $filas) { $anclaOk = (((Fila-Celdas $gp $idxA) -join "\`t") -eq $estado.ancla.texto) }
+    if ($idxA -lt $filas -and -not $releer) { $anclaOk = (((Fila-Celdas $gp $idxA) -join "\`t") -eq $estado.ancla.texto) }
     if ($anclaOk) {
       $desde = $idxA + 1
       $semillaSec = [string]$estado.sec
@@ -1129,15 +1186,20 @@ function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool
     Log ('reancla=' + $ra)
   }
 
+  # e1.11: relectura forzada del fusionado (primera vista o pedido de Puerta 0); nunca en recarga ni con el clásico.
+  $releer = $false
+  $res.relFusion = $false
+  if ($foto.fusion -and -not $recarga) { $releer = [bool](Rel-Fusion); $res.relFusion = [bool]$script:fusionRel }
+
   # Lectura, con un reintento si la tabla cambió mientras se leía.
-  $lec = Lee-Tabla $foto.gp $n $estado $reloj $recarga
+  $lec = Lee-Tabla $foto.gp $n $estado $reloj $recarga $releer
   if (-not $lec) {
     Espera 2
     $foto = Foto
     if ($foto.error) { $res.error = $foto.error; return $res }
     $n = [int]$foto.gp.Current.RowCount
     if ($aj -or $reanclar -or $cambioPer) { [void](Re-Ancla $foto.gp $n $estado) }
-    $lec = Lee-Tabla $foto.gp $n $estado $reloj $recarga
+    $lec = Lee-Tabla $foto.gp $n $estado $reloj $recarga $releer
     if (-not $lec) { $res.error = 'tabla-cambio'; return $res }
   }
   $res.ftabla = $n
@@ -2080,11 +2142,18 @@ function Paso-P0($res, [bool]$sano) {
   $pedido = [string]$script:p0Pedido
   if ($pedido -and $pedido -eq [string]$st.pedido) { $pedido = '' }
   # e1.11: con el fusionado, Puerta 0 ya viaja con cada lote: ni pasiva ni alternancia (sacaría el fusionado de
-  # pantalla) ni «apagado» (sería falso). Un pedido se contesta «leido» tras un ciclo al día; si no, sigue pendiente.
+  # pantalla) ni «apagado» (sería falso). Un pedido nuevo fuerza una relectura desde el corte y se contesta «leido», con
+  # las filas p0 que envió, recién cuando esa relectura terminó completa.
   if ($res.fusion) {
-    if (-not $pedido -or -not $res.alDiaP0) { return $out }
-    $out.resp = Envia-P0 @() (Estado-P0 'leido' ([int]$script:p0Ciclo) '' '' 'pedido' $pedido 'fusion' $true '')
-    if ($out.resp -eq 'ok') { $st.pedido = $pedido; Guarda-EstadoP0 $st; Log ('p0: pedido ' + $pedido + ' atendido con el informe fusionado (' + [int]$script:p0Ciclo + ' filas en el ciclo).') }
+    if ($pedido -and $pedido -ne [string]$script:pedidoFusion) {
+      $script:pedidoFusion = $pedido
+      Pide-RelFusion ('pedido ' + $pedido)
+      return $out
+    }
+    if (-not $script:pedidoFusion -or -not $script:fusionRelHecha) { return $out }
+    $ped = [string]$script:pedidoFusion
+    $out.resp = Envia-P0 @() (Estado-P0 'leido' ([int]$script:p0Relectura) '' '' 'pedido' $ped 'fusion' $true '')
+    if ($out.resp -eq 'ok') { $st.pedido = $ped; Guarda-EstadoP0 $st; $script:pedidoFusion = ''; Log ('p0: pedido ' + $ped + ' atendido con el fusionado releído (' + [int]$script:p0Relectura + ' filas p0).') }
     return $out
   }
   # Pasiva: Matrix ya muestra «Puerta 0»; no se pulsa nada.
@@ -2414,6 +2483,9 @@ while (-not $terminar) {
     $script:reanclar = $false
   }
 
+  # e1.11: avance de la relectura forzada del fusionado (con las filas p0 de este envío, antes de los huecos).
+  Cierra-RelFusion ([bool]($res.lec -and -not $rec)) ([bool]$res.fusion) ([bool]$res.relFusion) ([bool]($envioOk -and -not $fin)) ([bool]($res.lec -and $res.lec.parcial)) ([string]$res.error) ([int]$script:p0Ciclo)
+
   # e1.7: huecos del espejo, solo con el turno al día: sin recarga ni modo vivo, y la lectura normal completa y enviada.
   $huecoSigue = $false
   $enviadasH = 0
@@ -2453,8 +2525,6 @@ while (-not $terminar) {
   # e1.10: Puerta 0 (pasiva, alternancia o respuesta a un pedido) después del latido, para que el vigilante vea el ciclo.
   # Alterna solo tras un ciclo normal sano: sin recarga, todo leído y enviado, sin huecos pendientes ni sesión bloqueada.
   $sanoP0 = ($resp -eq 'ok' -and -not $rec -and $res.lec -and -not $res.lec.parcial -and -not [string]$res.error -and $envioOk -and -not $huecoSigue -and -not $script:bloqueada)
-  # e1.11: con el fusionado, un pedido de Puerta 0 se da por atendido con el turno leído y enviado hasta el final.
-  $res.alDiaP0 = [bool]($resp -eq 'ok' -and -not $rec -and $res.lec -and -not $res.lec.parcial -and -not [string]$res.error -and $envioOk)
   if ([int]$script:sinGramos -gt 0) { Log ('p0: ' + [int]$script:sinGramos + ' filas de Gate 0 con «Peso» que no calza «N,NN kg»: «peso en Gr» va vacío.') }
   try {
     $pp = @(Paso-P0 $res ([bool]$sanoP0)) | Where-Object { $_ -is [hashtable] } | Select-Object -Last 1

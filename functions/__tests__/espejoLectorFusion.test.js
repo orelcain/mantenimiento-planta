@@ -133,8 +133,9 @@ test('e1.11: versión, encabezado del script y espera de 30 s solo con el fusion
 
 test('ninguna lectura de fecha u hora queda en las columnas 0 y 1 fijas: todas pasan por el mapa (Col)', () => {
   assert.doesNotMatch(LECTOR, /\(Celda \$gp (?:\$\w+|\(\$\w+ - 1\)) [01]\)/)
-  assert.strictEqual(LECTOR.split('(Col 0)').length - 1, 6)
-  assert.strictEqual(LECTOR.split('(Col 1)').length - 1, 6)
+  // 6 de e1.10 (Verifica-Ajuste, Re-Ancla ×2, Desde-Corte, Plan-Huecos ×2) + la semilla de Puerta 0.
+  assert.strictEqual(LECTOR.split('(Col 0)').length - 1, 7)
+  assert.strictEqual(LECTOR.split('(Col 1)').length - 1, 7)
 })
 
 test('gramos desde «Peso»: punto de miles, sin punto bajo 1000, vacío si no calza (solo texto)', { skip: !PS }, () => {
@@ -273,6 +274,53 @@ foreach ($sigue in @($true, $false)) {
   assert.ok(Number(salida.at(-1).split('=')[1]) > 0)
 })
 
+test('#n de Puerta 0 con una fila sin fecha intercalada en cada posición y el tramo cortado en cada frontera', { skip: !PS }, () => {
+  // Caso de la segunda mirada: dos filas Gate 0 con la misma fila p0 en el mismo segundo, separadas por una fila sin fecha.
+  const base = { Especie: 'COHO', Lote: '720.260.801', Fecha: '2026-12-04', Turno: 'A', 'Cantidad de piezas': '1', Calidad: 'Premium', Conservacion: 'FRESCO', Producto: 'HG', 'Peso de las piezas': '4,10 kg', Peso: '4,10 kg', Error: 'Fuera de límites' }
+  const datos = [
+    { ...base, Hora: '11:00:01', Gate: '0', Calibre: '8 - 10 LB' }, { ...base, Hora: '11:00:01', Gate: '0', Calibre: '10 - 12 LB' }, { ...base, Hora: '11:00:01', Gate: '0', Calibre: '8 - 10 LB' },
+    { ...base, Hora: '11:00:02', Gate: '9', Calibre: '8 - 10 LB' }, { ...base, Hora: '11:00:02', Gate: '0', Calibre: '8 - 10 LB' }, { ...base, Hora: '11:00:02', Gate: '0', Calibre: '8 - 10 LB' },
+  ]
+  const p0 = datos.filter((o) => o.Gate === '0').map(comoP0)
+  const vacia = fila(ENC, { Especie: '', Seqnr: '' })
+  const casos = []
+  for (let pos = 1; pos < datos.length; pos++) {
+    const t = datos.map((o) => fila(ENC, o))
+    t.splice(pos, 0, vacia)
+    t.push(fila(ENC, { Especie: 'Total' }))
+    casos.push(tablaPs(t) + `
+for ($k = 1; $k -le ${t.length}; $k++) {
+  $tr = Por-Tramos $k ${t.length}
+  $p = @($tr | Where-Object { $_.StartsWith('p0|') } | ForEach-Object { $_.Substring(3) }) | Sort-Object
+  if (($p -join '|') -cne ($esperado -join '|')) { 'MAL pos=${pos} k=' + $k + ' ' + (($p | ForEach-Object { $_.Split([char]9)[11] }) -join ',') }
+}
+'pos=${pos} revisada'`)
+  }
+  const salida = correr(pila() + POR_TRAMOS + activar(ENC) + `$esperado = (Filas-P0 @(${p0.map(psArr).join(',')})).filas | Sort-Object\n` + casos.join('\n'))
+  assert.deepStrictEqual(salida, datos.slice(1).map((_, i) => `pos=${i + 1} revisada`))
+})
+
+test('al pasar del clásico al fusionado, la relectura forzada saca la Puerta 0 de lo ya enviado (el ancla calzaba)', { skip: !PS }, () => {
+  const datos = datosN()
+  const tabla = [...datos.map((o) => fila(ENC, o)), fila(ENC, { Especie: 'Total' })]
+  const n = tabla.length
+  const p0 = datos.filter((o) => o.Gate === '0').map(comoP0)
+  const salida = correr(pila() + tablaPs(tabla) + activar(ENC) + `
+$esperado = (Filas-P0 @(${p0.map(psArr).join(',')})).filas | Sort-Object
+# Lo ya enviado por el clásico: el ancla está en la última fila y calza en el fusionado (misma proyección de pieza).
+$u = ${n - 2}
+$texto = (Fila-Celdas $gp $u) -join "\`t"
+$est = @{ ancla = @{ idx = $u; texto = $texto }; sec = '2026-12-04 10:00:05'; conteos = @(@{ k = $texto; n = 3 }); piezas = 17; primera = ''; ultima = '' }
+$reloj = [Diagnostics.Stopwatch]::StartNew()
+$a = Lee-Tabla $gp ${n} $est $reloj $false $false
+'sin releer: items=' + $a.items.Count + ' anclaOk=' + $a.anclaOk
+$b = Lee-Tabla $gp ${n} $est $reloj $false $true
+$p = @($b.items | Where-Object { $_.p0 } | ForEach-Object { $_.p0 }) | Sort-Object
+'releer: items=' + $b.items.Count + ' relectura=' + $b.relectura + ' p0=' + $p.Count + ' igual=' + (($p -join '|') -ceq ($esperado -join '|'))
+`)
+  assert.deepStrictEqual(salida, ['sin releer: items=0 anclaOk=True', 'releer: items=17 relectura=True p0=14 igual=True'])
+})
+
 test('con el mapa del fusionado, Desde-Corte, Re-Ancla y Plan-Huecos leen Fecha y Hora de sus columnas (no de 0 y 1)', { skip: !PS }, () => {
   const datos = datosN()
   const reves = [...ENC].reverse()
@@ -307,6 +355,11 @@ $script:p0Pedido = ''
 $script:p0Pendiente = $null
 $script:topeP0Seg = 240
 $script:p0Ciclo = 0
+$archivoFusion = Join-Path $dir 'fusion-al-dia.txt'
+$script:fusionRel = ''
+$script:fusionRelHecha = $false
+$script:p0Relectura = 0
+$script:pedidoFusion = ''
 `
 const FALSOS_ENVIO = `
 $script:alternas = 0
@@ -316,7 +369,7 @@ function Envios { return (($script:envios | ForEach-Object { $_.informe + ':' + 
 `
 const pilaEnvio = () => PRELUDIO_ENVIO + ['Nuevo-Diccionario', 'Normaliza-Texto', 'Texto-Vivo'].map(funcion).join('\n') + '\n'
   + bloque('# ---- e1.10: Puerta 0 (puro) ----', '# ---- e1.10: Puerta 0 (UI Automation) ----')
-  + ['Envia-P0', 'Paso-P0', 'Estado-Fusion', 'Envia-Lote'].map(funcion).join('\n') + FALSOS_ENVIO
+  + ['Envia-P0', 'Paso-P0', 'Estado-Fusion', 'Envia-Lote', 'Pide-RelFusion', 'Rel-Fusion', 'Cierra-RelFusion'].map(funcion).join('\n') + FALSOS_ENVIO
 
 test('Envia-Lote: primero Puerta 0 y después pieza; si p0 falla no va pieza; sin filas p0 es el Envia de siempre', { skip: !PS }, () => {
   const salida = correr(pilaEnvio() + `
@@ -345,34 +398,51 @@ $script:envios.Clear(); $script:respuestas.pieza = 'ok'
   assert.ok(LECTOR.includes('if ($res.fusion) { for ($i = $inicio; $i -le $ultimo; $i++) { if ($items[$i].p0) { $loteP0.Add([string]$items[$i].p0) } } }'))
 })
 
-test('Paso-P0 con el fusionado: no alterna ni contesta «apagado»; el pedido se atiende tras un ciclo al día y queda pegado', { skip: !PS }, () => {
+test('Paso-P0 con el fusionado: un pedido fuerza la relectura y se contesta recién al terminarla completa, con sus filas p0', { skip: !PS }, () => {
   const salida = correr(pilaEnvio() + `
 [IO.File]::WriteAllText($archivoAlternar, '')
+[IO.File]::WriteAllText($archivoFusion, 'x')
 $iso = '2026-12-05T13:00:00.000Z'
-$res = @{ error = ''; fusion = $true; alDiaP0 = $false; el = 'grilla'; rango = @(); limite = $false; p0 = $null }
+$res = @{ error = ''; fusion = $true; el = 'grilla'; rango = @(); limite = $false; p0 = $null }
+function E { return ('rel=' + $script:fusionRel + ' hecha=' + $script:fusionRelHecha + ' p0=' + $script:p0Relectura + ' constancia=' + (Test-Path $archivoFusion)) }
+'al dia: releer=' + (Rel-Fusion) + ' ' + (E)
 'sin pedido: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios) + ' alternas=' + $script:alternas
 $script:p0Pedido = $iso
-'a medias: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios) + ' alternas=' + $script:alternas
-$res.alDiaP0 = $true; $script:p0Ciclo = 7
-'al dia: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios) + ' filas=' + $script:envios[0].est.filas
+'pedido: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios) + ' ' + (E) + ' releer=' + (Rel-Fusion)
+Cierra-RelFusion $true $true $true $true $true '' 5
+'tramo parcial: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios) + ' ' + (E)
+Cierra-RelFusion $true $true $true $false $false '' 9
+'envio fallido: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios) + ' ' + (E)
+Cierra-RelFusion $true $true $true $true $false '' 3
+'completa: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios) + ' filas=' + $script:envios[0].est.filas + ' ' + (E)
 $script:envios.Clear()
 'otra vez: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios)
 'lote siguiente: ' + (Envia-Lote ([string[]]@('a')) ([string[]]@("COHO\`t1\`t2026-12-05\`t10:00:01\`tA\`t0\`t1\`tPremium\`t4,10 kg\`tX\`t4.100\`t#0")) @{ error = '' } $false) + ' | ' + (Envios)
 Remove-Item $archivoAlternar
 $script:envios.Clear(); $script:p0Pedido = '2026-12-05T13:30:00.000Z'
-'alternar apagado: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios)
+'alternar apagado: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios) + ' ' + (E)
+Cierra-RelFusion $true $false $false $true $false '' 0
+'clasico visto: ' + (E) + ' pedido=' + $script:pedidoFusion + ' releer al volver=' + (Rel-Fusion)
 $res.fusion = $false; $script:envios.Clear(); $script:p0Pedido = '2026-12-05T13:40:00.000Z'
 'clasico apagado: ' + ((Paso-P0 $res $true).resp) + ' | ' + (Envios)
 `)
   assert.deepStrictEqual(salida, [
+    'al dia: releer=False rel= hecha=False p0=0 constancia=True',
     'sin pedido:  |  alternas=0',
-    'a medias:  |  alternas=0',
-    'al dia: ok | p0:0/leido/fusion/pedido/pedido=2026-12-05T13:00:00.000Z filas=7',
+    'pedido:  |  rel=pendiente hecha=False p0=0 constancia=False releer=True',
+    'tramo parcial:  |  rel=en-curso hecha=False p0=5 constancia=False',
+    'envio fallido:  |  rel=en-curso hecha=False p0=5 constancia=False',
+    'completa: ok | p0:0/leido/fusion/pedido/pedido=2026-12-05T13:00:00.000Z filas=8 rel= hecha=True p0=8 constancia=True',
     'otra vez:  | ',
     'lote siguiente: ok | p0:1/leido/fusion/fusion/pedido=2026-12-05T13:00:00.000Z pieza:1',
-    'alternar apagado: ok | p0:0/leido/fusion/pedido/pedido=2026-12-05T13:30:00.000Z',
+    'alternar apagado:  |  rel=pendiente hecha=False p0=0 constancia=False',
+    'clasico visto: rel= hecha=False p0=0 constancia=False pedido= releer al volver=True',
     'clasico apagado: ok | p0:0/apagado//pedido/pedido=2026-12-05T13:40:00.000Z',
   ])
+  // El ciclo pide la relectura solo con el fusionado y fuera de recarga, y el bucle la cierra antes de los huecos.
+  assert.ok(LECTOR.includes('  if ($foto.fusion -and -not $recarga) { $releer = [bool](Rel-Fusion); $res.relFusion = [bool]$script:fusionRel }\n'))
+  assert.ok(LECTOR.includes('  $lec = Lee-Tabla $foto.gp $n $estado $reloj $recarga $releer\n'))
+  assert.ok(LECTOR.includes('  Cierra-RelFusion ([bool]($res.lec -and -not $rec)) ([bool]$res.fusion) ([bool]$res.relFusion) ([bool]($envioOk -and -not $fin)) ([bool]($res.lec -and $res.lec.parcial)) ([string]$res.error) ([int]$script:p0Ciclo)\n'))
   // Un ciclo que falla (antes de leer o por excepción) con el fusionado a la vista sigue marcado como fusionado.
   assert.ok(LECTOR.includes('  $res.limite = $foto.limite\n  # e1.11: también en los ciclos que fallan, para que Paso-P0 no conteste «apagado» con el fusionado a la vista.\n  $res.fusion = [bool]$foto.fusion\n'))
   assert.ok(LECTOR.includes('    $res.fusion = [bool]($script:ultFoto -and $script:ultFoto.fusion)\n'))
