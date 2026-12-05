@@ -39,6 +39,7 @@ import { buildHourlyRows, peakPieces, piezasPorHoraDeMaquina } from '@/services/
 import { computePaceToTarget, lineMaxPerHour, type PaceInput, type PaceToTarget } from '@/services/shoplogix/monitorPace'
 import { ventanaDeActividad, desdePrimeraPieza, piezasAntesDelArranque } from '@/services/shoplogix/monitorActividad'
 import { refrescarPulso, type PulsoMonitor } from '@/services/shoplogix/publicShiftMonitor.service'
+import { TarjetaGraderTurno } from './monitor/TarjetaGraderTurno'
 import { aWallClockMs, elegirContador, pulsoVivo } from './monitor/contadorCrudo'
 import type { PulsoVivoElegido } from './monitor/contadorCrudo'
 import { horaExtraDelTurno } from './monitor/horaExtra'
@@ -7717,6 +7718,9 @@ function MonitorDelToken() {
           </div>
         </section>
         </TarjetaTablero>
+
+        {/* Resumen del Grader (propuesta A): viene en el documento público, sirve sin sesión. */}
+        {!modoPantalla && conGrader && <TarjetaGraderTurno g={live.grader} />}
 
         {/* Cadencia */}
         {(() => {

@@ -61,7 +61,7 @@ export interface TurnoDelMonitor {
   baader: number | null
 }
 
-export function EspejoGraderCard({ estado, vivo, minutos, resumen, errorPiezas = false, accion, publico = false, turnoEnCurso = true, turnoMonitor = null, className }: {
+export function EspejoGraderCard({ estado, vivo, minutos, resumen, errorPiezas = false, accion, publico = false, turnoEnCurso = true, turnoMonitor = null, motivosP0 = null, className }: {
   estado: EstadoLector
   vivo: boolean
   minutos: number | null
@@ -79,6 +79,8 @@ export function EspejoGraderCard({ estado, vivo, minutos, resumen, errorPiezas =
   /** Con el turno cerrado la pastilla dice «Turno cerrado», no «Vivo»: el lector puede seguir latiendo para el siguiente. */
   turnoEnCurso?: boolean
   turnoMonitor?: TurnoDelMonitor | null
+  /** Piezas y kg a Puerta 0 por motivo exacto (`clasificarP0().motivos`); vacío o `null` si no hay lectura de Puerta 0. */
+  motivosP0?: Record<string, { pz: number; kg: number }> | null
   className?: string
 }) {
   const codigoError = estado.estado.error
@@ -108,6 +110,7 @@ export function EspejoGraderCard({ estado, vivo, minutos, resumen, errorPiezas =
   const ultimaAviso = estado.ultimoLatidoMs !== null ? horaLocal(estado.ultimoLatidoMs) : '—'
   // Turno cerrado: lo que importa es lo que trajo el espejo, no si el lector sigue latiendo.
   const conCifra = vivo || !turnoEnCurso
+  const motivos = Object.entries(motivosP0 ?? {}).sort((a, b) => b[1].pz - a[1].pz)
   const estadoLector = vivo ? `vivo · ${textoHace(minutos ?? 0)}` : minutos === null ? 'sin lectura' : `sin lectura ${textoHace(minutos)}`
 
   return (
@@ -175,11 +178,18 @@ export function EspejoGraderCard({ estado, vivo, minutos, resumen, errorPiezas =
           // Shoplogix cuenta las 3 Baader (16.188 el 21-11 T2); el grader cuenta más: también le llega la línea manual.
           <Fila k="3 Baader (Shoplogix)" v={`${miles(t.baader)} piezas`} />
         )}
+        {t && t.baader !== null && conCifra && (
+          <p className="pb-1.5 text-footnote text-muted-foreground">
+            Las Baader se alinean con el grader corriendo el reloj el tiempo que tarda la pieza en llegar: por eso este total puede diferir un poco del de «El turno». Los kilos y el peso medio son de las piezas que salieron por las gates 1 a 12, no de las de Gate 0.
+          </p>
+        )}
         {publico ? null : conCifra ? (
           <>
             {!turnoEnCurso && <Fila k="Lector" v={estadoLector} />}
             <Fila k="Pieza pieza" v={`leída ${horaDeLectura(estado.leidoEn)}`} />
-            <Fila k="Puerta 0 (motivos)" v="pendiente" />
+            {motivos.length > 0
+              ? motivos.map(([m, x]) => <Fila key={m} k={`Puerta 0 · ${m}`} v={`${miles(x.pz)} pz`} />)
+              : <Fila k="Puerta 0 (motivos)" v="sin lectura" />}
             <Fila
               k="Turno de Matrix vs regla"
               v={resumen?.coincidencia ? `coincide ${Math.round(resumen.coincidencia.pct)} % · Turno ${resumen.coincidencia.letra}` : '—'}

@@ -1,0 +1,85 @@
+/**
+ * Resumen del Grader en el monitor público (node:test nativo): lee solo las horas del turno, no inventa nada sin
+ * lector, no rompe el refresco si falla y nunca escribe `undefined`. Datos reales: `fixtures/grader-publico-0512.json`.
+ */
+const { test } = require('node:test')
+const assert = require('node:assert')
+const G = require('../graderPublico')
+const fx = require('./fixtures/grader-publico-0512.json')
+
+/** `db` falso: `getAll` devuelve el fixture en la hora 10 y nada en las demás; registra qué se pidió. */
+function dbFalso({ falla = false } = {}) {
+  const pedidos = []
+  const consultas = []
+  return {
+    pedidos,
+    consultas,
+    doc: (ruta) => ({ ruta }),
+    collection: (n) => ({
+      doc: (id) => ({ collection: (sub) => ({ where: () => ({ get: async () => { consultas.push(`${n}/${id}/${sub}`); return { docs: [] } } }) }) }),
+    }),
+    getAll: async (...refs) => {
+      if (falla) throw new Error('sin red')
+      pedidos.push(...refs.map((r) => r.ruta))
+      return refs.map((r) => {
+        const sub = r.ruta.split('/')[2]
+        const filas = r.ruta.endsWith('/10') ? (sub === 'horas' ? fx.filasPiezas : fx.filasP0) : null
+        return { exists: filas !== null, data: () => ({ filas }) }
+      })
+    },
+  }
+}
+const live = { scheduledStart: '2026-12-05T10:00:00.000Z', plannedEnd: '2026-12-05T10:30:00.000Z', scheduledEnd: '2026-12-05T10:25:00.000Z', shiftClosed: false }
+const ref = { plantSlug: 'chonchi', plantLineId: 'chonchi-eviscerado', shiftDocId: '2026-12-05_Turno 2' }
+
+test('ventana: inicio programado y fin planificado; cerrado usa el fin real; sin fin válido, 13 h', () => {
+  assert.deepEqual(G.ventanaDeLive(live), { startMs: Date.parse('2026-12-05T10:00:00Z'), endMs: Date.parse('2026-12-05T10:30:00Z') })
+  const cerrado = { ...live, shiftClosed: true, effectiveEnd: '2026-12-05T10:20:00.000Z' }
+  assert.equal(G.ventanaDeLive(cerrado).endMs, Date.parse('2026-12-05T10:20:00Z'))
+  const sinFin = { scheduledStart: live.scheduledStart }
+  assert.equal(G.ventanaDeLive(sinFin).endMs, Date.parse('2026-12-05T23:00:00Z'))
+  assert.equal(G.ventanaDeLive({}), null)
+})
+
+test('horas: un documento por hora del turno, con el cruce de medianoche, y con tope', () => {
+  const h = G.horasDeVentana(Date.parse('2026-12-05T22:30:00Z'), Date.parse('2026-12-06T01:10:00Z'))
+  assert.deepEqual(h.map((x) => `${x.fecha}/${x.hh}`), ['2026-12-05/22', '2026-12-05/23', '2026-12-06/00', '2026-12-06/01'])
+  assert.equal(G.horasDeVentana(0, 1e12).length, 24)
+})
+
+test('solo Eviscerado Chonchi tiene lector; un link viejo sin línea de Chonchi cuenta como Eviscerado', () => {
+  assert.equal(G.lineaDelEspejo('chonchi', 'chonchi-eviscerado'), 'chonchi')
+  assert.equal(G.lineaDelEspejo('chonchi', undefined), 'chonchi')
+  assert.equal(G.lineaDelEspejo('yal', 'yal-eviscerado'), null)
+  assert.equal(G.lineaDelEspejo('filete', 'chonchi-filete'), null)
+  assert.equal(G.lineaDelEspejo('chonchi', 'chonchi-empaque'), null)
+})
+
+test('conGrader publica solo totales y lee únicamente las horas del turno (1 + 1 documentos)', async () => {
+  const db = dbFalso()
+  const out = await G.conGrader(db, ref, live)
+  assert.equal(out.grader.v, 1)
+  assert.equal(out.grader.g0, fx.independiente.g0)
+  assert.equal(out.grader.piezasSalida, fx.independiente.salida)
+  assert.equal(out.grader.mantencionPz, fx.independiente.motivosP0['No leído por fotocélula'])
+  assert.deepEqual(db.pedidos, ['graderEspejo/chonchi__2026-12-05/horas/10', 'graderEspejo/chonchi__2026-12-05/p0/10'])
+  assert.equal(db.consultas.length, 0, 'turno en curso: no hay Excel que buscar')
+  assert.equal(JSON.stringify(out).includes('undefined'), false)
+  assert.equal(out.scheduledStart, live.scheduledStart, 'el resto del live no se toca')
+})
+
+test('turno cerrado: además busca la Puerta 0 del Excel con el mismo id que la pestaña', async () => {
+  const db = dbFalso()
+  await G.conGrader(db, ref, { ...live, shiftClosed: true, effectiveEnd: live.plannedEnd })
+  assert.deepEqual(db.consultas, ['graderDailySummaries/2026-12-05__Turno 2/meta'])
+})
+
+test('sin lector, sin piezas o con error: el live queda igual, sin la clave grader y sin romper', async () => {
+  const sinLinea = await G.conGrader(dbFalso(), { ...ref, plantSlug: 'yal', plantLineId: 'yal-eviscerado' }, live)
+  assert.equal('grader' in sinLinea, false)
+  const sinPiezas = await G.conGrader(dbFalso(), ref, { ...live, scheduledStart: '2026-12-05T18:00:00.000Z', plannedEnd: '2026-12-05T19:00:00.000Z' })
+  assert.equal('grader' in sinPiezas, false)
+  const conFallo = await G.conGrader(dbFalso({ falla: true }), ref, live)
+  assert.equal('grader' in conFallo, false)
+  assert.equal(await G.conGrader(dbFalso(), ref, null), null)
+})

@@ -16,7 +16,7 @@
  */
 import { segmentByDayAndShift, type ShoplogixShiftWindow } from '../graderSegmenter'
 import { DEFAULT_SHIFT_SCHEDULE } from '../graderShiftSchedule'
-import { normalizeCalibre } from '../graderExcelParser'
+import { normalizeCalibre } from '../graderCalibre'
 import type { CalibreRange, PieceRecord } from '../types'
 
 export interface PiezaEspejo {

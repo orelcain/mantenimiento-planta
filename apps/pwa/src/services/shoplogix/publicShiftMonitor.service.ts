@@ -17,6 +17,7 @@
  * Date.now().
  */
 
+import type { ResumenGraderPublico } from '@/pages/monitor/resumenGraderPublico'
 import { doc, onSnapshot } from '@/services/firestoreTracked'
 import { db } from '../firebase'
 
@@ -88,6 +89,8 @@ export interface ForecastHistoryShift {
 }
 
 export interface PublicMonitorLive {
+  /** Resumen del Grader del turno (solo totales), copiado por el servidor para el enlace sin sesión. Ausente sin lector o sin piezas. */
+  grader?: ResumenGraderPublico | null
   updatedAt: string
   lastSyncAt: string | null
   /** El contador VIVO del whiteboard de Shoplogix al momento del sync (el
