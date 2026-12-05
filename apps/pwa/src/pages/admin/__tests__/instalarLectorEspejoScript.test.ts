@@ -94,7 +94,8 @@ describe('INSTALAR_LECTOR_ESPEJO_PS1', () => {
   })
 
   it('e1.9: elige el periodo con UNA sola llamada a Select, dentro de Paso-Periodo y solo con el archivo PERIODO', () => {
-    expect(S.match(/\.Select\(\)/g)?.length).toBe(1)
+    // Paso-Periodo (e1.9) y su hermana forzada Elige-Periodo-Forzado (e1.12, una vez por pedido de recuperación).
+    expect(S.match(/\.Select\(\)/g)?.length).toBe(2)
     const i = S.indexOf('function Paso-Periodo(')
     const f = S.indexOf('\n}\n', i)
     const cuerpo = S.slice(i, f)
@@ -138,11 +139,15 @@ describe('INSTALAR_LECTOR_ESPEJO_PS1', () => {
   it('e1.7: abre Matrix minimizado y sin activar, con tope, y nunca lo cierra', () => {
     expect(S).toContain(", 7, $false)")
     expect(S).toContain("if ($veces.Count -ge 6) { return ('no-abre tope-diario ' + $veces.Count) }")
-    expect(S).not.toMatch(/Stop-Process[^\n]*(matrix|marelec)|CloseMainWindow|taskkill/i)
+    // e1.12: cerrar Matrix existe, pero solo por PID, dentro de Cierra-Pid y a pedido de la PWA (pruebas del lector).
+    expect(S).not.toMatch(/Stop-Process[^
+]*(matrix|marelec)|taskkill/i)
+    expect(S.match(/CloseMainWindow\(\)/g)?.length).toBe(1)
+    expect(S.match(/\.Kill\(\)/g)?.length).toBe(1)
   })
 
-  it('es la versión e1.11 (una sola línea $VERSION) y avisa arranque, actualización y rango en el latido', () => {
-    expect(S.match(/^\$VERSION = 'e[0-9.]+'\r?$/gm)).toEqual(["$VERSION = 'e1.11'"])
+  it('es la versión e1.12 (una sola línea $VERSION) y avisa arranque, actualización y rango en el latido', () => {
+    expect(S.match(/^\$VERSION = 'e[0-9.]+'\r?$/gm)).toEqual(["$VERSION = 'e1.12'"])
     expect(S).toContain('version = $VERSION; arranque = $script:arranque; actualiz = [string]$script:actualiz; ajuste = [string]$script:ajuste;')
     expect(S).not.toMatch(/version = 'e1\.[0-2]'/)
   })

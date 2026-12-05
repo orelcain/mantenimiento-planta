@@ -2692,9 +2692,9 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
           $it = Ultimo-Habilitado $inf.items
           if (-not $it) { $detenido = 'detenido:sin-item-habilitado'; break }
           $rIt = (Info-Item $it).rect
-          $rA = $null
-          if ($inf.area) { $rA = (Info-Item $inf.area).rect }
-          if (Esta-Visible $rIt $rA) {
+          $rAreaIt = $null
+          if ($inf.area) { $rAreaIt = (Info-Item $inf.area).rect }
+          if (Esta-Visible $rIt $rAreaIt) {
             $e = [string](Recup-Clic $it)
             if ($e) { Log ('recuperar: clic al último informe no enviado: ' + $e); $detenido = 'detenido:clic-no-enviado' }
             else { $clic = $true }
