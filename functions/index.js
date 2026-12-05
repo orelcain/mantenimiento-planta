@@ -1847,7 +1847,24 @@ exports.espejoGraderIngesta = onRequest(
       } catch (e) {
         logger.warn('espejoGraderIngesta: pedido de Puerta 0 ilegible', e?.code || e?.name || 'desconocido')
       }
-      return res.status(200).json({ ok: true, guardadas: filas.length, detener: false, ...(actualizar ? { actualizar } : {}), ...(vivo || {}), ...(pedidoP0 || {}) })
+      // e1.12: recuperar Matrix a distancia (pedido manual) y regla automática. Sin caché, try/catch como Puerta 0.
+      let recuperar = null
+      try {
+        const pr = await db.collection('graderEspejoRecuperar').doc(linea).get()
+        const d = pr.exists ? pr.data() : null
+        const t = d ? d.pedidoEn : null
+        recuperar = espejoGraderMod.recuperarVigente(t && typeof t.toMillis === 'function' ? t.toMillis() : null, d ? d.cerrar : false, Date.now())
+      } catch (e) {
+        logger.warn('espejoGraderIngesta: pedido de recuperar Matrix ilegible', e?.code || e?.name || 'desconocido')
+      }
+      let recuperarAuto = null
+      try {
+        const pa = await db.collection('graderEspejoRecuperarAuto').doc(linea).get()
+        recuperarAuto = espejoGraderMod.recuperarAutoDeConfig(pa.exists ? pa.data() : null)
+      } catch (e) {
+        logger.warn('espejoGraderIngesta: regla de recuperar Matrix ilegible', e?.code || e?.name || 'desconocido')
+      }
+      return res.status(200).json({ ok: true, guardadas: filas.length, detener: false, ...(actualizar ? { actualizar } : {}), ...(vivo || {}), ...(pedidoP0 || {}), ...(recuperar || {}), ...(recuperarAuto || {}) })
     } catch (e) {
       logger.error('espejoGraderIngesta error', prefijo, e?.code || e?.name || 'desconocido')
       return res.status(500).json({ ok: false, error: 'interno' })

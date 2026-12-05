@@ -272,6 +272,36 @@ function pedidoP0Vigente(pedidoEnMs, ahoraMs) {
   return { p0Pedido: new Date(pedidoEnMs).toISOString() }
 }
 
+// e1.12: recuperar Matrix a distancia. La PWA escribe dos documentos propios por línea (no comparten campos con el
+// vivo ni con Puerta 0): `graderEspejoRecuperar/{linea}` (pedido manual: pedidoEn + cerrar) y
+// `graderEspejoRecuperarAuto/{linea}` (regla automática: minutos, 0 = apagada). La ingesta los devuelve en cada
+// respuesta (`recuperar`, `recuperarCerrar`, `recuperarAuto`) y el lector atiende el pedido UNA vez.
+const RECUPERAR_MAX_MS = 60 * 60 * 1000
+const AUTO_MIN_MINUTOS = 10
+const AUTO_MAX_MINUTOS = 120
+
+/**
+ * Pedido manual vigente (1 h, como Puerta 0). `cerrar` solo vale `true` si el documento trae exactamente `true`.
+ * @returns {{recuperar: string, recuperarCerrar: boolean} | null}
+ */
+function recuperarVigente(pedidoEnMs, cerrar, ahoraMs) {
+  if (typeof pedidoEnMs !== 'number' || !Number.isFinite(pedidoEnMs)) return null
+  if (typeof ahoraMs !== 'number' || !Number.isFinite(ahoraMs)) return null
+  const edad = ahoraMs - pedidoEnMs
+  if (edad < -60 * 1000 || edad > RECUPERAR_MAX_MS) return null
+  return { recuperar: new Date(pedidoEnMs).toISOString(), recuperarCerrar: cerrar === true }
+}
+
+/**
+ * Regla automática: `doc.minutos` entero entre 10 y 120. 0, ausente o cualquier otra cosa = apagada (sin campo).
+ * @returns {{recuperarAuto: number} | null}
+ */
+function recuperarAutoDeConfig(doc) {
+  const m = doc && typeof doc === 'object' ? doc.minutos : null
+  if (!Number.isInteger(m) || m < AUTO_MIN_MINUTOS || m > AUTO_MAX_MINUTOS) return null
+  return { recuperarAuto: m }
+}
+
 /**
  * Qué escribe un envío en `graderEspejoEstado/{equipo}`. El de pieza es el latido (informe, leidoEn, estado). El de
  * Puerta 0 (e1.10) va en su propio campo `p0`: si pisara `estado`, el monitor perdería filasTabla, error y parcial del
@@ -285,6 +315,9 @@ function camposEstado({ equipo, linea, informe, leidoEn, estado, prefijo }) {
 module.exports = {
   PEDIDO_P0_MAX_MS,
   pedidoP0Vigente,
+  RECUPERAR_MAX_MS,
+  recuperarVigente,
+  recuperarAutoDeConfig,
   camposEstado,
   MAX_CLAVES_ESTADO,
   MAX_FECHAS_CONTEOS,

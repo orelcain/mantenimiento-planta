@@ -26,6 +26,7 @@ import {
 } from '@/services/grader/espejo/espejoVersionLogica'
 import { INSTALAR_LECTOR_ESPEJO_PS1 } from './instalarLectorEspejoScript'
 import { COMANDO_REGISTRO_LECTOR, EstadoLectorEspejo } from './EstadoLectorEspejo'
+import { MatrixEnPlanta } from './MatrixEnPlanta'
 import { COMANDO_PERIODO_APAGAR, COMANDO_PERIODO_ENCENDER, COMANDO_RECARGA } from '@/services/grader/espejo/espejoEstado'
 
 const NOMBRE_POR_DEFECTO = 'PC Matrix'
@@ -165,7 +166,7 @@ export function LectorEspejoCard() {
           El lector corre en el PC de Matrix y envía cada 5 minutos lo que ve en «Pieza pieza Grader». Cada lector usa una llave propia; detenerlo revoca esa llave.
         </p>
         <p className="text-xs text-muted-foreground">
-          El lector mueve las fechas del rango y desmarca «Limitar»; no toca nada más. Si Matrix no toma el rango, deja las fechas como estaban. Mientras corre, evita que el PC se suspenda; el bloqueo con contraseña de planta no se toca.
+          El lector mueve las fechas del rango y desmarca «Limitar». Solo si lo pides con «Recuperar Matrix» (o con «Recuperar solo» encendido) cambia el informe y el periodo de Matrix y, con tu permiso, lo cierra y lo abre; nunca escribe al grader. Si Matrix no toma el rango, deja las fechas como estaban. Mientras corre, evita que el PC se suspenda; el bloqueo con contraseña de planta no se toca.
         </p>
 
         <ol className="list-decimal space-y-1 pl-4 text-xs" aria-label="Pasos para instalar el lector">
@@ -283,6 +284,10 @@ export function LectorEspejoCard() {
           <p className="text-xs text-muted-foreground">
             Pégalo en PowerShell en el PC de Matrix: muestra las últimas 25 líneas del registro del lector.
           </p>
+        </div>
+
+        <div className="border-t border-border pt-3">
+          <MatrixEnPlanta />
         </div>
 
         <div className="space-y-2 border-t border-border pt-3">

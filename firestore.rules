@@ -2015,6 +2015,38 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // e1.12: recuperar Matrix a distancia. Pedido manual: la función de ingesta lo devuelve al lector en su próximo
+    // envío y el lector lo atiende una vez (vale 1 h). `cerrar` autoriza cerrar y abrir Matrix si no responde: por eso
+    // solo un admin lo escribe. pedidoEn = hora del servidor (identifica el pedido); un pedido por minuto por línea.
+    match /graderEspejoRecuperar/{linea} {
+      allow read: if isNotAnonymous();
+      allow create, update: if isAdmin()
+        && linea.matches('^[a-z0-9_-]{1,40}$')
+        && request.resource.data.keys().hasOnly(['pedidoPor', 'pedidoNombre', 'pedidoEn', 'cerrar'])
+        && request.resource.data.pedidoPor == request.auth.uid
+        && request.resource.data.pedidoEn == request.time
+        && request.resource.data.pedidoNombre is string
+        && request.resource.data.pedidoNombre.size() <= 60
+        && request.resource.data.cerrar is bool
+        && (resource == null || request.time > resource.data.pedidoEn + duration.value(1, 'm'));
+      allow delete: if false;
+    }
+
+    // e1.12: regla «Recuperar solo». minutos = 0 (apagada) o de 10 a 120 min sin leer antes de actuar.
+    match /graderEspejoRecuperarAuto/{linea} {
+      allow read: if isNotAnonymous();
+      allow create, update: if isAdmin()
+        && linea.matches('^[a-z0-9_-]{1,40}$')
+        && request.resource.data.keys().hasOnly(['pedidoPor', 'pedidoNombre', 'pedidoEn', 'minutos'])
+        && request.resource.data.pedidoPor == request.auth.uid
+        && request.resource.data.pedidoEn == request.time
+        && request.resource.data.pedidoNombre is string
+        && request.resource.data.pedidoNombre.size() <= 60
+        && request.resource.data.minutos is int
+        && (request.resource.data.minutos == 0 || (request.resource.data.minutos >= 10 && request.resource.data.minutos <= 120));
+      allow delete: if false;
+    }
+
     // E1.3: versión del lector que debe correr en planta. Solo un admin la publica.
     match /graderEspejoVersion/{doc} {
       allow read: if isNotAnonymous();

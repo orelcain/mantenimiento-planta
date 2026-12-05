@@ -1,10 +1,10 @@
 /**
- * Instalador del lector del espejo del grader (e1.11) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader».
+ * Instalador del lector del espejo del grader (e1.12) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader».
  * Fuente: _HERRAMIENTAS/matrix-diagnostico/instalar-lector-espejo.ps1 (copiado TAL CUAL).
  * Si el .ps1 cambia, regenerar este archivo con generar-ts.mjs; no editarlo a mano.
  */
 export const INSTALAR_LECTOR_ESPEJO_PS1 = `& {
-  # Instalador del lector del espejo del grader (e1.11). Pegar TODO en PowerShell y Enter. Un solo pegado.
+  # Instalador del lector del espejo del grader (e1.12). Pegar TODO en PowerShell y Enter. Un solo pegado.
   # Este archivo lo genera armar-instalador.mjs: no editar a mano; editar lector-espejo.ps1 o vigilante-espejo.ps1 y regenerar.
   # Trae un código de alta de UN solo uso que vence en 25 min: al canjearlo, la función entrega la llave y el
   # código ya no sirve. La llave se guarda cifrada (DPAPI) y nunca se muestra.
@@ -101,6 +101,10 @@ export const INSTALAR_LECTOR_ESPEJO_PS1 = `& {
 #   5. e1.10, solo con el archivo <dir>\\ALTERNAR: la pestaña, el botón o la opción de menú de nombre EXACTO «Puerta 0» y
 #      la de «Pieza pieza Grader» para volver (InvokePattern.Invoke; el menú se abre con ExpandCollapsePattern.Expand).
 #      En «Puerta 0» solo desmarca «Limitar» y pulsa «Actualizar» una vez. Nunca lista, árbol ni combo.
+#   6. e1.12, SOLO a pedido de la PWA («Recuperar Matrix») o con la regla «Recuperar solo» encendida: clic por mensaje
+#      (PostMessage al HWND de Matrix, sin cursor ni teclado) en la categoría «Informes» y en su último ítem, rueda por
+#      mensaje sobre esa lista, la opción «Últimas 24 horas» del combo de periodo (Select) y, con el permiso del pedido,
+#      cerrar y abrir Matrix (solo el PID cuyo .exe es el de matrix-ruta.txt). Nunca escribe al grader.
 # Si no encuentra EXACTAMENTE 2 fechas editables y 1 casilla «Limitar el informe», no toca ni el rango ni la casilla.
 # Si Matrix no toma el rango nuevo, devuelve las fechas como estaban y sigue sin moverlas (clave «ajuste» del latido).
 # e1.5: la casilla se revisa en cada «Actualizar» aunque las fechas fallen. Matrix (Qt) ignora la escritura de sus
@@ -199,7 +203,25 @@ $ErrorActionPreference = 'Continue'
 #   · El fusionado medido el 05-12 no trae datos antes del 03-12 00:00: la historia antigua se recarga con el clásico.
 #   · Tras «Actualizar» espera al menos 30 s (el informe tarda 12-13 s en cargar ~89 mil filas).
 #   · Plomería probada; calidad sin verificar en planta (lectura por UIA de la tabla fusionada).
-$VERSION = 'e1.11'
+# e1.12 — recuperar Matrix a distancia: botón «Recuperar Matrix» de la ficha de Diagnóstico Matrix y regla «Recuperar solo».
+#   · La respuesta de la función trae \`recuperar\` (ISO del pedido manual, vale 1 h), \`recuperarCerrar\` (permiso para cerrar
+#     y abrir Matrix) y \`recuperarAuto\` (minutos de la regla automática; sin campo = apagada). El pedido se atiende UNA vez
+#     (<dir>\\recuperar.json), salvo «espera-uso» y «bloqueada», que reintentan en el ciclo siguiente mientras siga vigente.
+#   · Escalera de 6 peldaños que se detiene en el primero que falla, sin deshacer nada: 0 barreras (licencia en pantalla,
+#     sesión bloqueada y PC usado hace menos de 10 min con GetLastInputInfo), 1 Matrix abierto (misma vía y tope de 6/24 h
+#     que e1.7, sin esperar los 30 min), 2 responde (Process.Responding y que el escaneo conteste; si no y el pedido lo
+#     permite: CloseMainWindow, 20 s, Kill solo si sigue vivo; solo el PID del .exe de matrix-ruta.txt; 3 cierres/24 h en
+#     cierres.json), 3 «Informes» desplegado, 4 clic por mensaje al último ítem habilitado de «Informes» (con rueda por
+#     mensaje si queda fuera de la vista) y esperar el informe fusionado 30 s con 3 s de persistencia, 5 periodo «Últimas
+#     24 horas» (si Matrix no lo toma sigue: «periodo-a-mano»), 6 Actualizar y re-anclar en el ciclo siguiente.
+#   · Ventana minimizada: SW_SHOWNOACTIVATE antes del clic y SW_SHOWMINNOACTIVE después, pase lo que pase.
+#   · Regla automática (solo con \`recuperarAuto\` > 0): si sin-matrix, sin-tabla, otro-informe o un ciclo reventado
+#     persisten N min y el PC no se usa hace 10 min, hace los mismos peldaños SIN cerrar Matrix salvo que haya un pedido
+#     vigente con permiso. Como mucho 1 cada 30 min y 6 en 24 h (recuperaciones.json). «Sin filas nuevas» nunca actúa.
+#   · Con el periodo fuera de «Usuario definido», cada «Actualizar» re-ancla por contenido (el inicio de la tabla se corre).
+#   · Clave «matrix» (tope 200): «recup <pedidoISO|auto> paso=N/6 <resultado> HH:mm»; sin claves nuevas en el latido.
+#   · ESPEJO_RECUPERAR=0 apaga todo esto. Plomería probada con arnés; calidad sin verificar en planta.
+$VERSION = 'e1.12'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -237,6 +259,8 @@ if ($env:ESPEJO_MIN_CONTEOS) { $minConteos = [double]$env:ESPEJO_MIN_CONTEOS }
 # e1.10: tope de la lectura de «Puerta 0» (s).
 $topeP0 = 240
 if ($env:ESPEJO_TOPE_P0) { $topeP0 = [double]$env:ESPEJO_TOPE_P0 }
+# e1.12: ESPEJO_RECUPERAR=0 apaga el botón «Recuperar Matrix» y la regla «Recuperar solo».
+$recuperarOk = ($env:ESPEJO_RECUPERAR -ne '0')
 $equipo =([string]$env:COMPUTERNAME) -replace '[^A-Za-z0-9_-]', ''
 if ($env:ESPEJO_EQUIPO) { $equipo = ([string]$env:ESPEJO_EQUIPO) -replace '[^A-Za-z0-9_-]', '' }
 if ($equipo.Length -gt 40) { $equipo = $equipo.Substring(0, 40) }
@@ -286,6 +310,10 @@ $archivoAlternarBloq = Join-Path $dir 'alternar-bloqueado.txt'
 $archivoP0 = Join-Path $dir 'p0.json'
 # e1.11: constancia de que el fusionado ya se releyó entero desde el corte y se sigue viendo (se borra al ver el clásico).
 $archivoFusion = Join-Path $dir 'fusion-al-dia.txt'
+# e1.12: último pedido de recuperar atendido, cierres de Matrix de las últimas 24 h y recuperaciones automáticas.
+$archivoRecuperar = Join-Path $dir 'recuperar.json'
+$archivoCierres = Join-Path $dir 'cierres.json'
+$archivoRecuperaciones = Join-Path $dir 'recuperaciones.json'
 $TAREA ='Espejo del grader'
 if ($env:ESPEJO_TAREA) { $TAREA = $env:ESPEJO_TAREA }
 $UTF8 = New-Object System.Text.UTF8Encoding($false)
@@ -491,11 +519,13 @@ function Foto {
   $acc = @{ grillas = (New-Object System.Collections.Generic.List[object]); casillas = (New-Object System.Collections.Generic.List[object]); fechas = (New-Object System.Collections.Generic.List[string]); licencia = $false; visitados = 0; procesos = 0 }
   $reloj = [Diagnostics.Stopwatch]::StartNew()
   Escanea $acc $reloj
-  $f = @{ error = ''; el = $null; gp = $null; filas = 0; rango = [string[]]@(); limite = $false; p0 = $null; fusion = $false }
+  $f = @{ error = ''; el = $null; gp = $null; filas = 0; rango = [string[]]@(); limite = $false; p0 = $null; fusion = $false; licencia = $false }
   # e1.11: el mapa se rehace en cada foto; sin fusionado a la vista no queda ninguno (identidad).
   $script:mapa = $null
   $script:fusion = $null
   $f.rango = [string[]]@($acc.fechas | Select-Object -First 4)
+  # e1.12: la pantalla de licencia se avisa aunque no haya tabla (la escalera de recuperar no hace clic con ella encima).
+  $f.licencia = [bool]$acc.licencia
   $f.limite = (@($acc.casillas | Where-Object { $_.nombre -match '(?i)limit' -and $_.estado -eq 'On' }).Count -gt 0)
   if ($acc.procesos -eq 0) { $f.error = 'sin-matrix'; return $f }
   $mejor = $null
@@ -1099,6 +1129,10 @@ function Envia($filas, $estC, [string]$informe = 'pieza') {
     # e1.10: pedido de Puerta 0, tal cual (del texto crudo: PowerShell 7 convertiría el ISO a fecha y el monitor lo
     # compara letra por letra). Sin campo = sin pedido vigente.
     $script:p0Pedido = Iso-Pedido $cuerpoResp
+    # e1.12: pedido de recuperar Matrix (ISO crudo, vale 1 h), permiso de cerrar y regla automática. Sin campo = nada.
+    $script:recuperarPedido = Iso-Pedido $cuerpoResp 'recuperar'
+    $script:recuperarCerrar = Campo-Verdadero $cuerpoResp 'recuperarCerrar'
+    $script:recuperarAuto = Minutos-Auto $cuerpoResp
     # e1.4: cada 200 dice si sigue el modo vivo (sin vivoSeg = vuelve a ESPEJO_CADA). Un envío fallido no lo toca.
     $antes = $script:vivoFin
     $script:vivoFin = $null
@@ -1180,7 +1214,8 @@ function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool
   # e1.6: con «Limitar» marcada el informe se corta en 10 000 filas: una recarga así daría un día por completo sin
   # estarlo. No lee; la recarga sigue pendiente hasta que la casilla quede desmarcada.
   if ($recarga -and $foto.limite) { $res.error = 'recarga-con-limite'; return $res }
-  if ($aj -or $reanclar -or $cambioPer) {
+  # e1.12: con el periodo fuera de «Usuario definido» el inicio de la tabla se corre en cada «Actualizar».
+  if ($aj -or $reanclar -or $cambioPer -or ($refrescar -and $script:periodoRelativo)) {
     $ra = Re-Ancla $foto.gp $n $estado
     $res.reancla = $ra
     Log ('reancla=' + $ra)
@@ -1198,7 +1233,7 @@ function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool
     $foto = Foto
     if ($foto.error) { $res.error = $foto.error; return $res }
     $n = [int]$foto.gp.Current.RowCount
-    if ($aj -or $reanclar -or $cambioPer) { [void](Re-Ancla $foto.gp $n $estado) }
+    if ($aj -or $reanclar -or $cambioPer -or ($refrescar -and $script:periodoRelativo)) { [void](Re-Ancla $foto.gp $n $estado) }
     $lec = Lee-Tabla $foto.gp $n $estado $reloj $recarga $releer
     if (-not $lec) { $res.error = 'tabla-cambio'; return $res }
   }
@@ -1503,13 +1538,13 @@ function Lanza-Minimizado([string]$ruta) {
 }
 
 # Matrix no corre: lo abre si se puede. Como mucho 1 vez cada 30 min y 6 en 24 h. Devuelve la clave «matrix».
-function Abre-Matrix([datetime]$ahora) {
+function Abre-Matrix([datetime]$ahora, [bool]$sinEspera = $false) {
   if (-not $script:abrirMatrix) { return 'no-abre apagado' }
   $veces = Lee-Aperturas $ahora
   $ult = $null
   foreach ($t in $veces) { if (-not $ult -or $t -gt $ult) { $ult = $t } }
   if ($veces.Count -ge 6) { return ('no-abre tope-diario ' + $veces.Count) }
-  if ($ult -and ($ahora - $ult).TotalMinutes -lt 30) { return ('abierto-por-lector ' + $ult.ToString('yyyy-MM-dd HH:mm') + ' esperando') }
+  if ($ult -and -not $sinEspera -and ($ahora - $ult).TotalMinutes -lt 30) { return ('abierto-por-lector ' + $ult.ToString('yyyy-MM-dd HH:mm') + ' esperando') }
   $ruta = Ruta-Matrix
   if (-not $ruta) { return 'no-abre sin-ruta' }
   $veces.Add($ahora)
@@ -1763,9 +1798,9 @@ $VIAS_P0 = [string[]]@('pestana', 'boton', 'menu')
 $FMT_P0 = 'yyyy-MM-dd HH:mm:ss'
 
 # p0Pedido de la respuesta CRUDA de la función: el ISO tal cual ('' si no viene o no tiene forma de ISO en UTC).
-function Iso-Pedido([string]$crudo) {
+function Iso-Pedido([string]$crudo, [string]$campo = 'p0Pedido') {
   if (-not $crudo) { return '' }
-  $m = [regex]::Match($crudo, '"p0Pedido"\\s*:\\s*"(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z)"')
+  $m = [regex]::Match($crudo, '"' + [regex]::Escape($campo) + '"\\s*:\\s*"(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?Z)"')
   if ($m.Success) { return $m.Groups[1].Value }
   return ''
 }
@@ -2256,6 +2291,593 @@ function Minimiza-Matrix {
   }
 }
 
+# ---- e1.12: recuperar Matrix a distancia (puro) ----
+# Pedido manual (botón «Recuperar Matrix» de la ficha) o regla automática («Recuperar solo»). Escalera de 6 peldaños que
+# se detiene en el primero que falla, sin deshacer nada. Nunca escribe al grader, sin teclado ni cursor (solo PostMessage
+# al HWND de Matrix). Solo mata un proceso por PID y solo si su .exe es EXACTAMENTE el de matrix-ruta.txt.
+$RECUP_PASOS = 6
+$RECUP_USO_MIN_SEG = 600
+$RECUP_TOPE_CIERRES = 3
+$RECUP_TOPE_DIARIO = 6
+$RECUP_ESPACIO_AUTO_MIN = 30
+$RECUP_CIERRE_ESPERA_SEG = 20
+$RECUP_VENTANA_SEG = 120
+$RECUP_FUSION_SEG = 30
+$RECUP_PERSISTE_SEG = 3
+$RECUP_RUEDA_MAX = 12
+$RECUP_PERIODO = 'Últimas 24 horas'
+# Errores que, sostenidos, disparan la regla automática. «Sin filas nuevas» NO está: puede ser colación o planta parada.
+$RECUP_ERRORES_AUTO = @('sin-matrix', 'sin-tabla', 'otro-informe', 'excepcion', 'tope-10-min', 'tabla-inestable')
+
+# Enteros y booleanos de la respuesta CRUDA de la función (como Iso-Pedido: sin convertir tipos).
+function Campo-Entero([string]$crudo, [string]$campo) {
+  if (-not $crudo) { return 0 }
+  $m = [regex]::Match($crudo, '"' + [regex]::Escape($campo) + '"\\s*:\\s*(\\d{1,4})\\b')
+  if ($m.Success) { return [int]$m.Groups[1].Value }
+  return 0
+}
+function Campo-Verdadero([string]$crudo, [string]$campo) {
+  if (-not $crudo) { return $false }
+  return [bool]([regex]::IsMatch($crudo, '"' + [regex]::Escape($campo) + '"\\s*:\\s*true\\b'))
+}
+# Minutos de la regla automática: de 10 a 120; cualquier otra cosa = apagada (0).
+function Minutos-Auto([string]$crudo) {
+  $n = Campo-Entero $crudo 'recuperarAuto'
+  if ($n -ge 10 -and $n -le 120) { return $n }
+  return 0
+}
+
+# Clave «matrix» (tope 200: la función rechaza el envío ENTERO si se pasa): «recup <pedidoISO|auto> paso=N/6 <resultado> HH:mm».
+# Resultados: en-curso, recuperado, recuperado-periodo-a-mano, detenido:<motivo>, espera-uso, licencia, bloqueada,
+# tope-cierres, tope-diario.
+function Texto-Recup([string]$pedido, [int]$paso, [string]$resultado, [datetime]$ahora) {
+  $p = $(if ($pedido) { $pedido } else { 'auto' })
+  $r = (([string]$resultado) -replace '\\s+', '-')
+  $t = 'recup ' + $p + ' paso=' + $paso + '/' + $RECUP_PASOS + ' ' + $r + ' ' + $ahora.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+  if ($t.Length -gt 200) { $t = $t.Substring(0, 200) }
+  return $t
+}
+
+# PIDs cuyo .exe es EXACTAMENTE la ruta guardada ($procesos = @{ Id; Ruta; Responde }). Sin ruta guardada: ninguno.
+function Pids-Matrix($procesos, [string]$ruta) {
+  $r = New-Object System.Collections.Generic.List[int]
+  if ($ruta) {
+    foreach ($p in @($procesos)) {
+      if ($p -and [string]$p.Ruta -and [string]::Equals([string]$p.Ruta, $ruta, [StringComparison]::OrdinalIgnoreCase)) { $r.Add([int]$p.Id) }
+    }
+  }
+  return $r.ToArray()
+}
+# Procesos de Matrix a mirar: los de la ruta guardada; sin ruta guardada, todos los que calzan con el filtro.
+function Relevantes($procesos, [string]$ruta) {
+  $l = @($procesos | Where-Object { $_ })
+  if (-not $ruta) { return $l }
+  return @($l | Where-Object { [string]$_.Ruta -and [string]::Equals([string]$_.Ruta, $ruta, [StringComparison]::OrdinalIgnoreCase) })
+}
+
+# Rectángulos en pantalla como @{ x; y; w; h }. $area = $null: solo importa que el ítem tenga tamaño.
+function Esta-Visible($r, $area) {
+  if (-not $r -or $r.w -lt 4 -or $r.h -lt 4) { return $false }
+  if (-not $area) { return $true }
+  return ($r.x -ge ($area.x - 2) -and $r.y -ge ($area.y - 2) -and ($r.x + $r.w) -le ($area.x + $area.w + 2) -and ($r.y + $r.h) -le ($area.y + $area.h + 2))
+}
+
+# Segundos desde el último uso real del PC, a partir de GetLastInputInfo y el reloj de Windows (32 bits, con vuelta).
+function Segundos-De-Reloj([uint32]$ultimo, [int]$tick) {
+  $ahora = [BitConverter]::ToUInt32([BitConverter]::GetBytes($tick), 0)
+  $dif = [int64]$ahora - [int64]$ultimo
+  if ($dif -lt 0) { $dif += 4294967296 }
+  return [int][math]::Floor($dif / 1000)
+}
+
+# Veces dentro de las últimas 24 h de un archivo { "veces": ["yyyy-MM-ddTHH:mm:ss", …] } (aperturas, cierres, recuperaciones).
+function Lee-VecesDe([string]$archivo, [datetime]$ahora) {
+  $l = New-Object System.Collections.Generic.List[datetime]
+  if (-not (Test-Path -LiteralPath $archivo)) { return , $l }
+  try {
+    $j = Get-Content -LiteralPath $archivo -Raw -Encoding UTF8 | ConvertFrom-Json
+    foreach ($s in @($j.veces)) {
+      $t = [datetime]::MinValue
+      $ok = $false
+      if ($s -is [datetime]) { $t = $s; $ok = $true }
+      else { $ok = [datetime]::TryParseExact([string]$s, 'yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$t) }
+      if ($ok -and ($ahora - $t).TotalHours -lt 24 -and $t -le $ahora.AddMinutes(1)) { $l.Add($t) }
+    }
+  } catch { }
+  return , $l
+}
+function Anota-VecesDe([string]$archivo, $veces, [datetime]$ahora) {
+  $veces.Add($ahora)
+  $txt = ConvertTo-Json -InputObject @{ veces = [string[]]@($veces | ForEach-Object { $_.ToString('yyyy-MM-ddTHH:mm:ss', [Globalization.CultureInfo]::InvariantCulture) }) } -Compress
+  try { [IO.File]::WriteAllText($archivo, $txt, $UTF8) } catch { Log ('recuperar: no se pudo guardar ' + (Split-Path -Leaf $archivo)) }
+}
+function Ultima-Vez($veces) {
+  $ult = $null
+  foreach ($t in $veces) { if (-not $ult -or $t -gt $ult) { $ult = $t } }
+  return $ult
+}
+
+# recuperar.json: último pedido manual atendido (se atiende UNA vez por pedido). PowerShell 7 convierte el ISO a fecha al
+# leer el JSON; PowerShell 5.1 (planta) lo deja como texto.
+function Lee-EstadoRecuperar {
+  $e = @{ ultimo = '' }
+  if (-not (Test-Path -LiteralPath $archivoRecuperar)) { return $e }
+  try {
+    $j = Get-Content -LiteralPath $archivoRecuperar -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($j.ultimo -is [datetime]) { $e.ultimo = $j.ultimo.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ss.fffZ') } else { $e.ultimo = [string]$j.ultimo }
+  } catch { Log 'recuperar.json ilegible: se empieza de cero.' }
+  return $e
+}
+function Guarda-EstadoRecuperar([string]$ultimo) {
+  try {
+    $tmp = $archivoRecuperar + '.tmp'
+    [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject @{ ultimo = $ultimo } -Compress), $UTF8)
+    Move-Item -LiteralPath $tmp -Destination $archivoRecuperar -Force
+  } catch { Log ('recuperar.json no guardado: ' + $_.Exception.Message) }
+}
+
+# ---- e1.12: recuperar Matrix a distancia (Windows y UI Automation) ----
+# Cada efecto real vive detrás de una función fina (las pruebas la redefinen): Procesos-Matrix, Ruta-Guardada,
+# Segundos-Sin-Uso, Cierra-Pid, Recup-Ventana, Recup-Informes, Info-Item, Recup-Clic, Recup-Rueda, Recup-Muestra,
+# Recup-Oculta, Recup-Minimizada y Elige-Periodo-Forzado.
+function Prepara-Nativos {
+  if ('EspejoGrader.Recuperar' -as [type]) { return $true }
+  try {
+    $def = '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l); ' +
+      '[DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p); ' +
+      '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd); ' +
+      '[DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO p); ' +
+      '[StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; } ' +
+      '[StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }'
+    Add-Type -Namespace EspejoGrader -Name Recuperar -MemberDefinition $def -ErrorAction Stop
+    return $true
+  } catch { Log ('recuperar: no se pudo preparar Windows: ' + $_.Exception.Message); return $false }
+}
+
+# Segundos desde la última tecla o movimiento del mouse en esta sesión; -1 si no se pudo saber (entonces no se toca nada).
+function Segundos-Sin-Uso {
+  if (-not (Prepara-Nativos)) { return -1 }
+  try {
+    $li = New-Object 'EspejoGrader.Recuperar+LASTINPUTINFO'
+    $li.cbSize = [uint32][Runtime.InteropServices.Marshal]::SizeOf($li)
+    if (-not [EspejoGrader.Recuperar]::GetLastInputInfo([ref]$li)) { return -1 }
+    return (Segundos-De-Reloj ([uint32]$li.dwTime) ([int][Environment]::TickCount))
+  } catch { return -1 }
+}
+
+# Ruta que el lector guardó al ver Matrix correr: la ÚNICA contra la que se compara un PID para cerrarlo. No usa
+# Ruta-Matrix (que cae al único .exe de la carpeta de Marelec).
+function Ruta-Guardada {
+  try { if (Test-Path -LiteralPath $archivoRutaMatrix) { return ([IO.File]::ReadAllText($archivoRutaMatrix)).Trim() } } catch { }
+  return ''
+}
+
+# Procesos que calzan con el filtro, con su .exe y si Windows los ve respondiendo (Process.Responding, sin tocar UI Automation).
+function Procesos-Matrix {
+  $l = New-Object System.Collections.Generic.List[object]
+  foreach ($p in @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match $script:filtroProc })) {
+    $ruta = ''
+    try { $ruta = [string]$p.MainModule.FileName } catch { }
+    $resp = $true
+    try { $resp = [bool]$p.Responding } catch { }
+    $l.Add(@{ Id = [int]$p.Id; Ruta = $ruta; Responde = $resp })
+  }
+  return $l.ToArray()
+}
+
+# Cierra UN proceso por PID: CloseMainWindow, espera y Kill solo si sigue vivo. 'cerro' | 'mato' | 'fallo'.
+function Cierra-Pid([int]$id, [double]$seg) {
+  $p = $null
+  try { $p = Get-Process -Id $id -ErrorAction Stop } catch { return 'cerro' }
+  try { [void]$p.CloseMainWindow() } catch { }
+  $fin = (Get-Date).AddSeconds($seg)
+  while ((Get-Date) -lt $fin) {
+    try { if ($p.WaitForExit(1000)) { return 'cerro' } } catch { return 'cerro' }
+    Revisa-Detener
+  }
+  try { $p.Refresh(); if ($p.HasExited) { return 'cerro' } } catch { }
+  try { $p.Kill(); [void]$p.WaitForExit(5000); return 'mato' } catch { return 'fallo' }
+}
+
+# La ventana de nivel superior de Matrix con su panel de menús (la de más MenuItem de los procesos de Matrix).
+function Recup-Ventana {
+  $mejor = $null
+  $nMejor = 0
+  foreach ($p in @(Relevantes @(Procesos-Matrix) (Ruta-Guardada))) {
+    try {
+      $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, [int]$p.Id)
+      $condItem = New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'MenuItem')
+      foreach ($w in @($AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond))) {
+        $n = @($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condItem)).Count
+        if ($n -gt $nMejor) { $mejor = $w; $nMejor = $n }
+      }
+    } catch { }
+  }
+  return $mejor
+}
+function Recup-Minimizada($ventana) {
+  try { return ($ventana.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Current.WindowVisualState -eq [System.Windows.Automation.WindowVisualState]::Minimized) } catch { return $false }
+}
+function Recup-ShowWindow($ventana, [int]$cmd) {
+  if (-not (Prepara-Nativos)) { return $false }
+  try {
+    $h = [IntPtr][int]$ventana.Current.NativeWindowHandle
+    if ($h -eq [IntPtr]::Zero) { return $false }
+    return [bool][EspejoGrader.Recuperar]::ShowWindow($h, $cmd)
+  } catch { return $false }
+}
+# SW_SHOWNOACTIVATE (4): la muestra sin quitarle el foco a nadie. SW_SHOWMINNOACTIVE (7): la vuelve a minimizar.
+function Recup-Muestra($ventana) { return (Recup-ShowWindow $ventana 4) }
+function Recup-Oculta($ventana) { return (Recup-ShowWindow $ventana 7) }
+
+# Panel «Informes»: la categoría de nombre «Informes» o, si las categorías no traen nombre y son 3, la 2.ª (Resultados,
+# Informes, Configuración). @{ cat; area; items } con los MenuItem en orden de pantalla (los de una categoría plegada
+# pueden no existir o no tener tamaño).
+function Recup-Informes($ventana) {
+  $vacio = @{ cat = $null; area = $null; items = @() }
+  if (-not $ventana) { return $vacio }
+  try {
+    $cats = @($ventana.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'MenuCategory'))))
+    $inf = $null
+    foreach ($c in $cats) {
+      $nom = ''
+      try { $nom = Normaliza-Texto ([string]$c.Current.Name) } catch { }
+      if ($nom -match '^(informes?|reports?)$') { $inf = $c; break }
+    }
+    if (-not $inf -and $cats.Count -eq 3) { $inf = $cats[1] }
+    if (-not $inf) { return $vacio }
+    $items = @($inf.FindAll([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'MenuItem'))))
+    $area = $inf.FindFirst([System.Windows.Automation.TreeScope]::Descendants, (New-Object System.Windows.Automation.PropertyCondition($AE::ClassNameProperty, 'QScrollArea')))
+    return @{ cat = $inf; area = $area; items = $items }
+  } catch { return $vacio }
+}
+# Habilitado y rectángulo en pantalla de un elemento ($null si no tiene).
+function Info-Item($el) {
+  $r = $null
+  $hab = $false
+  if (-not $el) { return @{ habilitado = $false; rect = $null } }
+  try { $hab = [bool]$el.Current.IsEnabled } catch { }
+  try {
+    $b = $el.Current.BoundingRectangle
+    if (-not $b.IsEmpty) { $r = @{ x = [double]$b.X; y = [double]$b.Y; w = [double]$b.Width; h = [double]$b.Height } }
+  } catch { }
+  return @{ habilitado = $hab; rect = $r }
+}
+# ¿Los ítems de «Informes» están desplegados? (existen y alguno tiene tamaño)
+function Recup-Desplegado($inf) {
+  foreach ($it in @($inf.items)) { if (Esta-Visible (Info-Item $it).rect $null) { return $true } }
+  return $false
+}
+function Ultimo-Habilitado($items) {
+  $l = @($items)
+  for ($i = $l.Count - 1; $i -ge 0; $i--) { if ((Info-Item $l[$i]).habilitado) { return $l[$i] } }
+  return $null
+}
+
+# HWND de la ventana nativa que contiene el elemento (en Qt los ítems no tienen ventana propia).
+function Recup-Hwnd($el) {
+  $x = $el
+  for ($i = 0; $i -lt 25 -and $x; $i++) {
+    $n = 0
+    try { $n = [int]$x.Current.NativeWindowHandle } catch { }
+    if ($n -ne 0) { return [IntPtr]$n }
+    try { $x = [System.Windows.Automation.TreeWalker]::RawViewWalker.GetParent($x) } catch { $x = $null }
+  }
+  return [IntPtr]::Zero
+}
+# Clic por mensaje en el centro del elemento (coordenadas de cliente), sin mover el cursor ni quitar el foco. '' = enviado.
+function Recup-Clic($el) {
+  if (-not (Prepara-Nativos)) { return 'sin-windows' }
+  try {
+    $r = $el.Current.BoundingRectangle
+    if ($r.IsEmpty -or $r.Width -lt 4 -or $r.Height -lt 4) { return 'sin-posicion' }
+    $h = Recup-Hwnd $el
+    if ($h -eq [IntPtr]::Zero) { return 'sin-ventana' }
+    $pt = New-Object 'EspejoGrader.Recuperar+POINT'
+    $pt.X = [int]($r.X + $r.Width / 2)
+    $pt.Y = [int]($r.Y + $r.Height / 2)
+    [void][EspejoGrader.Recuperar]::ScreenToClient($h, [ref]$pt)
+    $lp = [IntPtr](($pt.Y -shl 16) -bor ($pt.X -band 0xFFFF))
+    [void][EspejoGrader.Recuperar]::PostMessage($h, 0x0200, [IntPtr]0, $lp)
+    Start-Sleep -Milliseconds 120
+    [void][EspejoGrader.Recuperar]::PostMessage($h, 0x0201, [IntPtr]1, $lp)
+    Start-Sleep -Milliseconds 120
+    [void][EspejoGrader.Recuperar]::PostMessage($h, 0x0202, [IntPtr]0, $lp)
+    return ''
+  } catch { return [string]$_.Exception.Message }
+}
+# Una muesca de rueda sobre el área de la lista: WM_MOUSEWHEEL lleva el delta en la palabra alta de wParam y la
+# posición en PANTALLA en lParam. Sin cursor.
+function Recup-Rueda($area, [int]$delta) {
+  if (-not $area -or -not (Prepara-Nativos)) { return 'sin-area' }
+  try {
+    $r = $area.Current.BoundingRectangle
+    if ($r.IsEmpty -or $r.Width -lt 4 -or $r.Height -lt 4) { return 'sin-posicion' }
+    $h = Recup-Hwnd $area
+    if ($h -eq [IntPtr]::Zero) { return 'sin-ventana' }
+    $x = [int]($r.X + $r.Width / 2)
+    $y = [int]($r.Y + $r.Height / 2)
+    $lp = [IntPtr](($y -shl 16) -bor ($x -band 0xFFFF))
+    $wp = [IntPtr](($delta -band 0xFFFF) -shl 16)
+    [void][EspejoGrader.Recuperar]::PostMessage($h, 0x020A, $wp, $lp)
+    return ''
+  } catch { return [string]$_.Exception.Message }
+}
+
+# Elige «Últimas 24 horas» por UIA (SelectionItemPattern.Select, sin desplegar ni teclear) una vez por pedido. Hermana de
+# Paso-Periodo, que no se toca: esta no usa el archivo PERIODO ni periodo-hecho.txt. Devuelve el estado de e1.9:
+# elegida | ya-en | no-cambia | sin-combo | varios | sin-opciones | sin-coincidencia | error. Deja la clave «periodo» al día.
+function Elige-Periodo-Forzado($el, [string]$pedida) {
+  $obs = Combo-Periodo (Ventana-Raiz $el)
+  $vNorm = Normaliza-Texto $obs.valor
+  $script:periodoRelativo = ((-not $obs.error) -and $vNorm -and ($vNorm -notmatch $PERIODO_MANUAL))
+  $resultado = ''
+  $opcion = ''
+  if ($obs.error) { $resultado = [string]$obs.error }
+  elseif ($obs.nombres.Count -eq 0) { $resultado = 'sin-opciones' }
+  else {
+    $i = Elige-Periodo $obs.nombres $pedida
+    if ($i -lt 0) { $resultado = 'sin-coincidencia' }
+    else {
+      $opcion = [string]$obs.nombres[$i]
+      if ($vNorm -eq (Normaliza-Texto $opcion)) { $resultado = 'ya-en' }
+      else {
+        try {
+          $obs.items[$i].GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+          Espera 2
+          $ahora = Valor-De $obs.el
+          if ((Normaliza-Texto $ahora) -eq (Normaliza-Texto $opcion)) { $resultado = 'elegida'; $obs.valor = $ahora; $script:periodoRelativo = $true }
+          else { $resultado = 'no-cambia'; $obs.valor = $ahora }
+        } catch {
+          if ([string]$_.Exception.Message -eq 'DETENER') { throw }
+          $resultado = 'error'
+          Log ('recuperar: error al elegir el periodo «' + $opcion + '»: ' + $_.Exception.Message)
+        }
+      }
+    }
+  }
+  $script:periodoTexto = Texto-Periodo $resultado $opcion $obs.valor $obs.nombres
+  Log ('periodo (recuperar): ' + $script:periodoTexto)
+  return $resultado
+}
+
+# ---- e1.12: recuperar Matrix a distancia (la escalera) ----
+# Escribe la clave «matrix» y la manda en un latido corto (para que la PWA vea «en curso» mientras dura). Devuelve la
+# respuesta del envío; con «fin» (llave revocada) la escalera se detiene.
+function Avisa-Recup([int]$paso, [string]$resultado) {
+  $ahora = Get-Date
+  $script:matrixTexto = Texto-Recup ([string]$script:recupPedido) $paso $resultado $ahora
+  $script:recupHasta = $ahora.AddHours(1)
+  $e = $script:estCActual
+  if (-not $e) { $e = @{ version = $VERSION } }
+  $e.matrix = $script:matrixTexto
+  $resp = [string](Envia @() $e)
+  if ($resp -eq 'fin') { $script:recupFin = $true }
+  return $resp
+}
+function Fin-Recup([int]$paso, [string]$resultado, [bool]$atendido = $true) {
+  [void](Avisa-Recup $paso $resultado)
+  Log ('recuperar: ' + $script:matrixTexto)
+  return @{ resultado = $resultado; paso = $paso; fin = [bool]$script:recupFin; atendido = $atendido; silencio = $false }
+}
+
+# Peldaño 1: abre Matrix si no corre (misma vía y mismo tope de 6/24 h que e1.7, sin esperar los 30 min) y espera su
+# ventana principal. '' = listo | resultado que detiene la escalera.
+function Recup-Abre-Y-Espera([datetime]$ahora) {
+  $yaCorria = (@(Relevantes @(Procesos-Matrix) (Ruta-Guardada)).Count -gt 0)
+  if (-not $yaCorria) {
+    $t = [string](Abre-Matrix $ahora $true)
+    if ($t -notlike 'abierto-por-lector*') {
+      if ($t -like 'no-abre tope-diario*') { return 'tope-diario' }
+      return ('detenido:' + (($t -replace '\\s+', '-')))
+    }
+  }
+  $seg = 0
+  $colgado = $false
+  while ($seg -lt $RECUP_VENTANA_SEG) {
+    # Con Matrix colgado no se llama a UI Automation: recién abierto se le da tiempo; si ya corría, lo juzga el peldaño 2.
+    $colgado = $false
+    foreach ($p in @(Relevantes @(Procesos-Matrix) (Ruta-Guardada))) { if (-not $p.Responde) { $colgado = $true } }
+    if ($colgado -and $yaCorria) { return '' }
+    if (-not $colgado) {
+      $f = Foto
+      if ($f.licencia -or $f.error -eq 'licencia-en-pantalla') { return 'licencia' }
+      if ($f.error -ne 'sin-matrix' -and (Recup-Ventana)) { return '' }
+    }
+    Espera 3
+    $seg += 3
+  }
+  if ($colgado) { return '' }
+  return 'detenido:sin-ventana'
+}
+
+# Peldaño 2: ¿responde? Process.Responding en TODOS los procesos de Matrix y, solo entonces, que el escaneo UIA conteste.
+function Matrix-Responde {
+  $v = @(Relevantes @(Procesos-Matrix) (Ruta-Guardada))
+  if ($v.Count -eq 0) { return $false }
+  foreach ($p in $v) { if (-not $p.Responde) { return $false } }
+  try { $f = Foto; return ($f.error -ne 'sin-matrix') } catch { return $false }
+}
+
+# La escalera. $pedido = ISO del pedido manual ('' = regla automática). Devuelve @{ resultado; paso; fin; atendido; silencio }.
+function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
+  $script:recupPedido = $pedido
+  $script:recupFin = $false
+  $ahora = Get-Date
+  $auto = (-not $pedido)
+  # Regla automática: como mucho 1 cada 30 min y 6 en 24 h (recuperaciones.json).
+  $recs = $null
+  if ($auto) {
+    $recs = Lee-VecesDe $archivoRecuperaciones $ahora
+    if ($recs.Count -ge $RECUP_TOPE_DIARIO) { return (Fin-Recup 0 'tope-diario') }
+    $ultR = Ultima-Vez $recs
+    if ($ultR -and ($ahora - $ultR).TotalMinutes -lt $RECUP_ESPACIO_AUTO_MIN) { return @{ resultado = ''; paso = 0; fin = $false; atendido = $false; silencio = $true } }
+  }
+  # Peldaño 0: barreras. Nunca se llama a UI Automation con Matrix colgado.
+  $ruta = Ruta-Guardada
+  $vivos = @(Relevantes @(Procesos-Matrix) $ruta)
+  $colgado = $false
+  foreach ($p in $vivos) { if (-not $p.Responde) { $colgado = $true } }
+  if ($vivos.Count -gt 0 -and -not $colgado) {
+    $f0 = Foto
+    if ($f0.licencia -or $f0.error -eq 'licencia-en-pantalla') { return (Fin-Recup 0 'licencia') }
+  }
+  if ($script:bloqueada) { return (Fin-Recup 0 'bloqueada' $false) }
+  $sin = [int](Segundos-Sin-Uso)
+  if ($sin -lt $RECUP_USO_MIN_SEG) { return (Fin-Recup 0 'espera-uso' $false) }
+  if ($auto) { Anota-VecesDe $archivoRecuperaciones $recs $ahora }
+
+  # Peldaños 1 y 2 (con un solo cierre y reapertura si no responde y se permitió cerrar).
+  $pasada = 0
+  while ($true) {
+    [void](Avisa-Recup 1 'en-curso')
+    if ($script:recupFin) { return @{ resultado = 'fin'; paso = 1; fin = $true; atendido = $true; silencio = $false } }
+    $r1 = Recup-Abre-Y-Espera (Get-Date)
+    if ($r1) { return (Fin-Recup 1 $r1) }
+    [void](Avisa-Recup 2 'en-curso')
+    if ($script:recupFin) { return @{ resultado = 'fin'; paso = 2; fin = $true; atendido = $true; silencio = $false } }
+    if (Matrix-Responde) { break }
+    if (-not $cerrar -or $pasada -ge 1) { return (Fin-Recup 2 'detenido:no-responde') }
+    $cierres = Lee-VecesDe $archivoCierres (Get-Date)
+    if ($cierres.Count -ge $RECUP_TOPE_CIERRES) { return (Fin-Recup 2 'tope-cierres') }
+    $pids = @(Pids-Matrix @(Procesos-Matrix) (Ruta-Guardada))
+    if ($pids.Count -eq 0) { return (Fin-Recup 2 'detenido:sin-pid') }
+    Anota-VecesDe $archivoCierres $cierres (Get-Date)
+    foreach ($id in $pids) {
+      $c = [string](Cierra-Pid ([int]$id) $RECUP_CIERRE_ESPERA_SEG)
+      Log ('recuperar: Matrix no respondía; pid ' + $id + ' cerrado (' + $c + ').')
+    }
+    Espera 3
+    $pasada++
+  }
+
+  # Peldaños 3 y 4: «Informes» a la vista y clic por mensaje al último ítem (el fusionado). La ventana minimizada se
+  # muestra sin activar y se vuelve a minimizar pase lo que pase.
+  $v = Recup-Ventana
+  if (-not $v) { return (Fin-Recup 3 'detenido:sin-ventana') }
+  $oculta = [bool](Recup-Minimizada $v)
+  if ($oculta) { [void](Recup-Muestra $v); Espera 1 }
+  $detenido = ''
+  $pasoFalla = 3
+  try {
+    $f = Foto
+    if (-not $f.fusion) {
+      [void](Avisa-Recup 3 'en-curso')
+      $inf = Recup-Informes $v
+      if (-not $inf.cat) { $detenido = 'detenido:sin-categoria-informes' }
+      elseif (-not (Recup-Desplegado $inf)) {
+        $e = [string](Recup-Clic $inf.cat)
+        if ($e) { Log ('recuperar: clic en «Informes» no enviado: ' + $e); $detenido = 'detenido:informes-no-despliega' }
+        else {
+          $listo = $false
+          for ($k = 0; $k -lt 5 -and -not $listo; $k++) { Espera 1; $inf = Recup-Informes $v; $listo = [bool](Recup-Desplegado $inf) }
+          if (-not $listo) { $detenido = 'detenido:informes-no-despliega' }
+        }
+      }
+      if (-not $detenido) {
+        $pasoFalla = 4
+        [void](Avisa-Recup 4 'en-curso')
+        $clic = $false
+        for ($k = 0; $k -le $RECUP_RUEDA_MAX -and -not $clic -and -not $detenido; $k++) {
+          $inf = Recup-Informes $v
+          $it = Ultimo-Habilitado $inf.items
+          if (-not $it) { $detenido = 'detenido:sin-item-habilitado'; break }
+          $rIt = (Info-Item $it).rect
+          $rAreaIt = $null
+          if ($inf.area) { $rAreaIt = (Info-Item $inf.area).rect }
+          if (Esta-Visible $rIt $rAreaIt) {
+            $e = [string](Recup-Clic $it)
+            if ($e) { Log ('recuperar: clic al último informe no enviado: ' + $e); $detenido = 'detenido:clic-no-enviado' }
+            else { $clic = $true }
+          } else {
+            [void](Recup-Rueda $inf.area (-120))
+            Espera 1
+          }
+        }
+        if (-not $clic -and -not $detenido) { $detenido = 'detenido:informe-fuera-de-vista' }
+        if ($clic) {
+          # Éxito = el fusionado a la vista dentro de 30 s y que persista 3 s.
+          $ok = $false
+          $seg = 0
+          while ($seg -lt $RECUP_FUSION_SEG -and -not $ok) {
+            Espera 2
+            $seg += 2
+            $ff = Foto
+            if ($ff.fusion) {
+              Espera $RECUP_PERSISTE_SEG
+              $seg += $RECUP_PERSISTE_SEG
+              $ff2 = Foto
+              if ($ff2.fusion) { $ok = $true }
+            }
+          }
+          if (-not $ok) { $detenido = 'detenido:no-cargo-fusionado' }
+        }
+      }
+    }
+  } finally {
+    if ($oculta) { [void](Recup-Oculta $v) }
+  }
+  if ($detenido) { return (Fin-Recup $pasoFalla $detenido) }
+
+  # Peldaño 5: «Últimas 24 horas» (una vez por pedido). Si Matrix no lo toma, sigue y queda «periodo-a-mano».
+  [void](Avisa-Recup 5 'en-curso')
+  if ($script:recupFin) { return @{ resultado = 'fin'; paso = 5; fin = $true; atendido = $true; silencio = $false } }
+  $per = 'sin-grilla'
+  for ($k = 0; $k -lt 3; $k++) {
+    $fp = Foto
+    if ($fp.el) {
+      try { $per = [string](Elige-Periodo-Forzado $fp.el $RECUP_PERIODO) }
+      catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw }; $per = 'error'; Log ('recuperar: periodo: ' + $_.Exception.Message) }
+      break
+    }
+    Espera 2
+  }
+  $aMano = (@('elegida', 'ya-en') -notcontains $per)
+
+  # Peldaño 6: el ciclo siguiente pulsa Actualizar, re-ancla por contenido y lee.
+  $script:reanclar = $true
+  $script:refrescarYa = $true
+  $script:errDesde = $null
+  return (Fin-Recup 6 $(if ($aMano) { 'recuperado-periodo-a-mano' } else { 'recuperado' }))
+}
+
+# Qué hacer en este ciclo: un pedido manual vigente no atendido, o la regla automática si el error persiste N min. Cada
+# ciclo, lo último. Devuelve @{ fin }. Nunca durante una recarga de historia.
+function Atiende-Recuperar([string]$errC) {
+  $out = @{ fin = $false }
+  if (-not $script:recuperarOk) { return $out }
+  $ahora = Get-Date
+  if (@($RECUP_ERRORES_AUTO) -contains $errC) { if (-not $script:errDesde) { $script:errDesde = $ahora } } else { $script:errDesde = $null }
+  if ($script:recarga) { return $out }
+  $pedido = [string]$script:recuperarPedido
+  if ($pedido) {
+    $st = Lee-EstadoRecuperar
+    if ($pedido -ne [string]$st.ultimo) {
+      $r = $null
+      try { $r = Recuperar-Matrix $pedido ([bool]$script:recuperarCerrar) }
+      catch {
+        if ([string]$_.Exception.Message -eq 'DETENER') { throw }
+        # Un pedido que reventó no se reintenta solo (una vez por pedido): queda atendido y el error al log.
+        Guarda-EstadoRecuperar $pedido
+        Log ('recuperar: error ' + $_.Exception.Message)
+        [void](Fin-Recup 0 'detenido:error')
+        $out.fin = [bool]$script:recupFin
+        return $out
+      }
+      if ($r.atendido) { Guarda-EstadoRecuperar $pedido }
+      $out.fin = [bool]$r.fin
+      return $out
+    }
+  }
+  $n = [int]$script:recuperarAuto
+  if ($n -ge 10 -and $script:errDesde -and ($ahora - $script:errDesde).TotalMinutes -ge $n) {
+    $r = Recuperar-Matrix '' ([bool]$script:recuperarCerrar)
+    $out.fin = [bool]$r.fin
+  }
+  return $out
+}
+# ---- fin e1.12 ----
+
 # ---------- Arranque ----------
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 $nuevoMutex = $false
@@ -2316,6 +2938,18 @@ $script:p0Pedido = ''
 $script:p0Pendiente = $null
 $script:topeP0Seg = $topeP0
 $script:minimizar = $null
+# e1.12: pedido manual de la última respuesta, permiso de cerrar, minutos de la regla automática, desde cuándo persiste un
+# error, el pedido en curso, el fin del texto «recup», el latido del ciclo y si el ciclo siguiente va sin esperar.
+$script:recuperarOk = $recuperarOk
+$script:recuperarPedido = ''
+$script:recuperarCerrar = $false
+$script:recuperarAuto = 0
+$script:errDesde = $null
+$script:recupPedido = ''
+$script:recupHasta = $null
+$script:recupFin = $false
+$script:estCActual = $null
+$script:refrescarYa = $false
 try { [IO.File]::WriteAllText($archivoPid, [string]$PID, $UTF8) } catch { }
 $script:arranque = Modo-Arranque
 $script:actualiz = ''
@@ -2408,7 +3042,11 @@ while (-not $terminar) {
   # e1.7: el error va tal cual; el bloqueo viaja aparte (claves «bloqueada» y «pantalla»).
   $errC = [string]$res.error
   # e1.7: Matrix no corre: el lector lo abre (con tope). Con Matrix a la vista la clave conserva solo la última apertura.
-  if ($errC -eq 'sin-matrix') { $script:matrixTexto = Abre-Matrix (Get-Date) }
+  # e1.12: el texto «recup …» de una recuperación vigente (1 h) manda sobre estas frases; vencido, se borra.
+  $hayRecup = ([string]$script:matrixTexto -like 'recup *')
+  if ($hayRecup -and $script:recupHasta -and (Get-Date) -gt $script:recupHasta) { $script:matrixTexto = ''; $hayRecup = $false }
+  if ($errC -eq 'sin-matrix') { $tAbre = Abre-Matrix (Get-Date); if (-not $hayRecup) { $script:matrixTexto = $tAbre } }
+  elseif ($hayRecup) { }
   elseif ($script:matrixTexto -like 'no-abre*') { $script:matrixTexto = '' }
   elseif ($script:matrixTexto -like '* esperando') { $script:matrixTexto = $script:matrixTexto.Substring(0, $script:matrixTexto.Length - 10) }
   # e1.6: en recarga el latido sigue contando el turno normal (piezas, primera, última) y va «parcial»: el monitor
@@ -2420,6 +3058,8 @@ while (-not $terminar) {
   }
   $estC = @{ version = $VERSION; arranque = $script:arranque; actualiz = [string]$script:actualiz; ajuste = [string]$script:ajuste; bloqueada = [bool]$script:bloqueada; filasTabla = [int]$res.ftabla; piezas = [int]$latPiezas; primera = $latPrimera; ultima = $latUltima; rango = [string[]]@($res.rango); limite = [bool]$res.limite; gate0 = [int]$res.gate0; relectura = [bool]$res.relectura; error = $errC; seg = [math]::Round($reloj.Elapsed.TotalSeconds, 1); leidas = [int]$items.Count; pendientes = [int]$res.pendientes; parcial = $latParcial; vivo = (Texto-Vivo); recarga = (Texto-Recarga $rec $script:recargaCierre $(if ($rec) { [int]$rec.avance } else { 0 }) $(if ($rec) { [int]$rec.total } else { 0 }) ([string]$res.error)); pantalla = (Texto-Pantalla $script:pantallaPedida $script:bloqueada (Get-Date)); matrix = [string]$script:matrixTexto; huecos = (Texto-Huecos); periodo = [string]$script:periodoTexto }
 
+  # e1.12: el latido corto de la escalera de recuperar usa los datos de este ciclo.
+  $script:estCActual = $estC
   $enviadas = 0
   $fin = ''
   if ($items.Count -eq 0) {
@@ -2530,6 +3170,19 @@ while (-not $terminar) {
     $pp = @(Paso-P0 $res ([bool]$sanoP0)) | Where-Object { $_ -is [hashtable] } | Select-Object -Last 1
     if ($pp -and $pp.resp -eq 'fin') { $terminar = $true; break }
   } catch { Log ('p0: error ' + $_.Exception.Message) }
+  # e1.12: pedido de recuperar Matrix (manual o regla automática), después de Puerta 0 y con el latido ya escrito.
+  try {
+    $ra12 = @(Atiende-Recuperar $errC) | Where-Object { $_ -is [hashtable] } | Select-Object -Last 1
+    if ($ra12 -and $ra12.fin) { $terminar = $true; break }
+  } catch {
+    if ([string]$_.Exception.Message -eq 'DETENER') {
+      try { Remove-Item -LiteralPath $archivoDetener -Force } catch { }
+      Log 'Archivo DETENER: el lector termina.'
+      $terminar = $true
+      break
+    }
+    Log ('recuperar: error ' + $_.Exception.Message)
+  }
   try { Minimiza-Matrix } catch { }
   # Una versión nueva no se pone en marcha a mitad de un tramo ni de una recarga (la recarga la retoma igual al volver).
   if (($res.lec -and $res.lec.parcial -and -not [string]$res.error -and $envioOk) -or $script:recarga) { } else {
@@ -2548,6 +3201,8 @@ while (-not $terminar) {
     $espera = 5
     $refrescar = (((Get-Date) - $script:ultRefresco).TotalSeconds -ge $cada)
   }
+  # e1.12: tras recuperar, el ciclo siguiente va ya: pulsa «Actualizar» y re-ancla.
+  if ($script:refrescarYa) { $script:refrescarYa = $false; $espera = 5; $refrescar = $true }
   try { Espera $espera } catch {
     if ([string]$_.Exception.Message -eq 'DETENER') {
       try { Remove-Item -LiteralPath $archivoDetener -Force } catch { }
