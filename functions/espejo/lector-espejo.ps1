@@ -130,7 +130,7 @@ $ErrorActionPreference = 'Continue'
 #   · Con el periodo fuera de «Usuario definido», cada «Actualizar» re-ancla por contenido (el inicio de la tabla se corre).
 #   · Clave «matrix» (tope 200): «recup <pedidoISO|auto> paso=N/6 <resultado> HH:mm»; sin claves nuevas en el latido.
 #   · ESPEJO_RECUPERAR=0 apaga todo esto. Plomería probada con arnés; calidad sin verificar en planta.
-$VERSION = 'e1.12'
+$VERSION = 'e1.12.1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -435,6 +435,9 @@ function Foto {
   $f.rango = [string[]]@($acc.fechas | Select-Object -First 4)
   # e1.12: la pantalla de licencia se avisa aunque no haya tabla (la escalera de recuperar no hace clic con ella encima).
   $f.licencia = [bool]$acc.licencia
+  # e1.12.1: encabezados que ve la foto (diagnóstico del peldaño 4 de recuperar).
+  $f.enc = [string[]]@()
+  $f.ncol = 0
   $f.limite = (@($acc.casillas | Where-Object { $_.nombre -match '(?i)limit' -and $_.estado -eq 'On' }).Count -gt 0)
   if ($acc.procesos -eq 0) { $f.error = 'sin-matrix'; return $f }
   $mejor = $null
@@ -452,6 +455,8 @@ function Foto {
     $tp = $mejor.El.GetCurrentPattern([System.Windows.Automation.TablePattern]::Pattern)
     $enc = @($tp.Current.GetColumnHeaders() | ForEach-Object { ([string]$_.Current.Name).Trim() })
   } catch { }
+  $f.enc = [string[]]@($enc)
+  $f.ncol = @($enc).Count
   $mf = $null
   # e1.11: primero los dos encabezados exactos de siempre; después el fusionado por nombre de columna.
   if (-not (Calza-Encabezado $enc $INFORMES['Pieza pieza Grader']) -and -not (Calza-Encabezado $enc $INFORMES['Puerta 0'])) { $mf = Mapa-Fusion $enc }
@@ -2214,6 +2219,10 @@ $RECUP_VENTANA_SEG = 120
 $RECUP_FUSION_SEG = 30
 $RECUP_PERSISTE_SEG = 3
 $RECUP_RUEDA_MAX = 12
+# e1.12.1: como mucho 3 ítems de «Informes» (del último hacia arriba), «Actualizar» tras cada clic sin fusionado, y 1 s para que Qt reacomode.
+$RECUP_ITEMS_MAX = 3
+$RECUP_ACTUALIZA_SEG = 30
+$RECUP_REACOMODA_SEG = 1
 $RECUP_PERIODO = 'Últimas 24 horas'
 # Errores que, sostenidos, disparan la regla automática. «Sin filas nuevas» NO está: puede ser colación o planta parada.
 $RECUP_ERRORES_AUTO = @('sin-matrix', 'sin-tabla', 'otro-informe', 'excepcion', 'tope-10-min', 'tabla-inestable')
@@ -2608,6 +2617,98 @@ function Matrix-Responde {
   try { $f = Foto; return ($f.error -ne 'sin-matrix') } catch { return $false }
 }
 
+# e1.12.1: índices (en orden de pantalla) de los ítems HABILITADOS de «Informes». Un ítem deshabilitado nunca se pulsa.
+function Indices-Habilitados($items) {
+  $l = @($items)
+  $r = New-Object System.Collections.Generic.List[int]
+  for ($i = 0; $i -lt $l.Count; $i++) { if ((Info-Item $l[$i]).habilitado) { $r.Add($i) } }
+  return $r.ToArray()
+}
+# Nombres de los ítems con + (habilitado) o - (deshabilitado), para lector.log.
+function Nombres-Items($items) {
+  $r = @()
+  foreach ($it in @($items)) {
+    $n = ''
+    try { $n = ([string]$it.Current.Name).Trim() } catch { }
+    $h = $(if ((Info-Item $it).habilitado) { '+' } else { '-' })
+    $r += ($h + $n)
+  }
+  return ($r -join ' | ')
+}
+# Pulsa «Actualizar» con InvokePattern (como Ciclo). $true = pulsado.
+function Invoca-Boton($boton) {
+  try { $boton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true }
+  catch { Log ('recuperar: «Actualizar» no se pudo pulsar: ' + $_.Exception.Message); return $false }
+}
+# Espera el fusionado hasta $maxSeg s y que persista $RECUP_PERSISTE_SEG s. Devuelve la última Foto (o $null).
+function Espera-Fusion-Recup([int]$maxSeg) {
+  $seg = 0
+  $ff = $null
+  while ($seg -lt $maxSeg) {
+    Espera 2
+    $seg += 2
+    $ff = Foto
+    if ($ff.fusion) {
+      Espera $RECUP_PERSISTE_SEG
+      $seg += $RECUP_PERSISTE_SEG
+      $ff = Foto
+      if ($ff.fusion) { return $ff }
+    }
+  }
+  return $ff
+}
+# Diagnóstico corto (≤110) para la clave «matrix»: ítem pulsado/total, ítems probados, habilitados, ventana minimizada,
+# «Actualizar» pulsado y los 3 primeros encabezados de la tabla (+ cuántas columnas más hay). Sin espacios.
+function Diag-Paso4([int]$it, [int]$n, [int]$probados, [int]$hab, [bool]$min, [bool]$act, $foto) {
+  $nom = New-Object System.Collections.Generic.List[string]
+  $nc = 0
+  if ($foto) {
+    try { $nc = [int]$foto.ncol } catch { }
+    foreach ($e in @($foto.enc | Select-Object -First 3)) {
+      $s = ([string]$e) -replace '[\s|,]+', '_'
+      if ($s.Length -gt 12) { $s = $s.Substring(0, 12) }
+      $nom.Add($s)
+    }
+  }
+  $resto = [math]::Max(0, $nc - $nom.Count)
+  $t = 'it=' + $it + '/' + $n + ',pr=' + $probados + ',hab=' + $hab + ',min=' + [int]$min + ',act=' + [int]$act + ',enc=' + ($nom -join '|') + '+' + $resto
+  if ($t.Length -gt 110) { $t = $t.Substring(0, 110) }
+  return $t
+}
+# «Informes» a la vista (lo despliega con UN clic a la categoría si hace falta). '' = listo | detenido:<motivo>.
+function Recup-Asegura-Informes($v) {
+  $inf = Recup-Informes $v
+  if (-not $inf.cat) { return 'detenido:sin-categoria-informes' }
+  if (Recup-Desplegado $inf) { return '' }
+  $e = [string](Recup-Clic $inf.cat)
+  if ($e) { Log ('recuperar: clic en «Informes» no enviado: ' + $e); return 'detenido:informes-no-despliega' }
+  $listo = $false
+  for ($k = 0; $k -lt 5 -and -not $listo; $k++) { Espera 1; $inf = Recup-Informes $v; $listo = [bool](Recup-Desplegado $inf) }
+  if (-not $listo) { return 'detenido:informes-no-despliega' }
+  return ''
+}
+# Clic por mensaje al ítem de «Informes» de índice $idx (con la rueda si queda fuera de la vista). '' = pulsado | detenido:<motivo>.
+function Recup-Pulsa-Item($v, [int]$idx) {
+  for ($k = 0; $k -le $RECUP_RUEDA_MAX; $k++) {
+    $inf = Recup-Informes $v
+    $l = @($inf.items)
+    if ($idx -ge $l.Count) { return 'detenido:sin-item-habilitado' }
+    $it = $l[$idx]
+    $ii = Info-Item $it
+    if (-not $ii.habilitado) { return 'detenido:sin-item-habilitado' }
+    $rAreaIt = $null
+    if ($inf.area) { $rAreaIt = (Info-Item $inf.area).rect }
+    if (Esta-Visible $ii.rect $rAreaIt) {
+      $e = [string](Recup-Clic $it)
+      if ($e) { Log ('recuperar: clic al informe no enviado: ' + $e); return 'detenido:clic-no-enviado' }
+      return ''
+    }
+    [void](Recup-Rueda $inf.area (-120))
+    Espera 1
+  }
+  return 'detenido:informe-fuera-de-vista'
+}
+
 # La escalera. $pedido = ISO del pedido manual ('' = regla automática). Devuelve @{ resultado; paso; fin; atendido; silencio }.
 function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
   $script:recupPedido = $pedido
@@ -2665,61 +2766,59 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
   $v = Recup-Ventana
   if (-not $v) { return (Fin-Recup 3 'detenido:sin-ventana') }
   $oculta = [bool](Recup-Minimizada $v)
-  if ($oculta) { [void](Recup-Muestra $v); Espera 1 }
+  # e1.12.1: con la ventana recién restaurada se espera 1 s a que Qt reacomode antes de leer rectángulos.
+  if ($oculta) { [void](Recup-Muestra $v); Espera $RECUP_REACOMODA_SEG }
   $detenido = ''
   $pasoFalla = 3
   try {
     $f = Foto
     if (-not $f.fusion) {
       [void](Avisa-Recup 3 'en-curso')
-      $inf = Recup-Informes $v
-      if (-not $inf.cat) { $detenido = 'detenido:sin-categoria-informes' }
-      elseif (-not (Recup-Desplegado $inf)) {
-        $e = [string](Recup-Clic $inf.cat)
-        if ($e) { Log ('recuperar: clic en «Informes» no enviado: ' + $e); $detenido = 'detenido:informes-no-despliega' }
-        else {
-          $listo = $false
-          for ($k = 0; $k -lt 5 -and -not $listo; $k++) { Espera 1; $inf = Recup-Informes $v; $listo = [bool](Recup-Desplegado $inf) }
-          if (-not $listo) { $detenido = 'detenido:informes-no-despliega' }
-        }
-      }
+      $detenido = [string](Recup-Asegura-Informes $v)
       if (-not $detenido) {
         $pasoFalla = 4
         [void](Avisa-Recup 4 'en-curso')
-        $clic = $false
-        for ($k = 0; $k -le $RECUP_RUEDA_MAX -and -not $clic -and -not $detenido; $k++) {
-          $inf = Recup-Informes $v
-          $it = Ultimo-Habilitado $inf.items
-          if (-not $it) { $detenido = 'detenido:sin-item-habilitado'; break }
-          $rIt = (Info-Item $it).rect
-          $rAreaIt = $null
-          if ($inf.area) { $rAreaIt = (Info-Item $inf.area).rect }
-          if (Esta-Visible $rIt $rAreaIt) {
-            $e = [string](Recup-Clic $it)
-            if ($e) { Log ('recuperar: clic al último informe no enviado: ' + $e); $detenido = 'detenido:clic-no-enviado' }
-            else { $clic = $true }
-          } else {
-            [void](Recup-Rueda $inf.area (-120))
-            Espera 1
+        $inf = Recup-Informes $v
+        $nItems = @($inf.items).Count
+        $hab = @(Indices-Habilitados $inf.items)
+        Log ('recuperar: paso 4: ' + $nItems + ' ítems, ' + $hab.Count + ' habilitados [' + (Nombres-Items $inf.items) + '], ventana minimizada=' + $oculta)
+        if ($hab.Count -eq 0) { $detenido = 'detenido:sin-item-habilitado' }
+        $ok = $false
+        $probados = 0
+        $ult = $null
+        $act = $false
+        $idx = -1
+        # Del último habilitado hacia arriba, como mucho $RECUP_ITEMS_MAX: clic, espera; sin fusionado, «Actualizar» una vez y espera.
+        for ($c = 0; $c -lt $RECUP_ITEMS_MAX -and $c -lt $hab.Count -and -not $ok -and -not $detenido; $c++) {
+          $idx = [int]$hab[$hab.Count - 1 - $c]
+          if ($c -gt 0) {
+            $e = [string](Recup-Asegura-Informes $v)
+            if ($e) { Log ('recuperar: ítem ' + ($idx + 1) + ': ' + $e); break }
           }
+          $e = [string](Recup-Pulsa-Item $v $idx)
+          if ($e) {
+            Log ('recuperar: ítem ' + ($idx + 1) + ': ' + $e)
+            if ($c -eq 0) { $detenido = $e }
+            break
+          }
+          $probados++
+          $act = $false
+          $ult = Espera-Fusion-Recup $RECUP_FUSION_SEG
+          if ($ult -and $ult.fusion) { $ok = $true; break }
+          # Sin fusionado: puede que el informe recién abierto no cargue hasta «Actualizar».
+          $boton = Boton-Actualizar $v
+          if ($boton) { $act = [bool](Invoca-Boton $boton) }
+          if ($act) {
+            Espera $RECUP_ACTUALIZA_SEG
+            $ult = Espera-Fusion-Recup 10
+            if ($ult -and $ult.fusion) { $ok = $true; break }
+          }
+          $enL = ''
+          if ($ult) { $enL = (@($ult.enc) -join '|') }
+          Log ('recuperar: ítem ' + ($idx + 1) + '/' + $nItems + ' sin fusionado (actualizar=' + $act + '); columnas=' + $(if ($ult) { $ult.ncol } else { 0 }) + ' [' + $enL + '] error=' + $(if ($ult) { $ult.error } else { '' }))
         }
-        if (-not $clic -and -not $detenido) { $detenido = 'detenido:informe-fuera-de-vista' }
-        if ($clic) {
-          # Éxito = el fusionado a la vista dentro de 30 s y que persista 3 s.
-          $ok = $false
-          $seg = 0
-          while ($seg -lt $RECUP_FUSION_SEG -and -not $ok) {
-            Espera 2
-            $seg += 2
-            $ff = Foto
-            if ($ff.fusion) {
-              Espera $RECUP_PERSISTE_SEG
-              $seg += $RECUP_PERSISTE_SEG
-              $ff2 = Foto
-              if ($ff2.fusion) { $ok = $true }
-            }
-          }
-          if (-not $ok) { $detenido = 'detenido:no-cargo-fusionado' }
+        if (-not $ok -and -not $detenido) {
+          $detenido = 'detenido:no-cargo-fusionado|' + (Diag-Paso4 ($idx + 1) $nItems $probados $hab.Count $oculta $act $ult)
         }
       }
     }

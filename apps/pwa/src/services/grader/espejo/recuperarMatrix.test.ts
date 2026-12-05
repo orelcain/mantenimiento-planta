@@ -86,6 +86,10 @@ describe('estadoRecuperar', () => {
     expect(e.detalle).toMatch(/Matrix quedó como estaba/)
     expect(base(`recup ${ISO} paso=2/6 detenido:no-responde 06:33`).detalle).toMatch(/cerrarlo y abrirlo/)
     expect(base(`recup ${ISO} paso=4/6 detenido:algo-nuevo 06:33`).titulo).toBe('Se detuvo en el paso 4: algo-nuevo')
+    // e1.12.1: el diagnóstico tras «|» no cambia el motivo y se muestra aparte.
+    const d = base(`recup ${ISO} paso=4/6 detenido:no-cargo-fusionado|it=3/9,pr=3,hab=5,min=1,act=1,enc=Especie|Lote|Fecha+30 09:18`)
+    expect(d.titulo).toBe('Se detuvo en el paso 4: el informe fusionado no cargó')
+    expect(d.detalle).toContain('Diagnóstico: it=3/9,pr=3,hab=5,min=1,act=1,enc=Especie')
   })
   it('en espera: PC en uso o sesión bloqueada (el pedido sigue vigente y se reintenta)', () => {
     expect(base(`recup ${ISO} paso=0/6 espera-uso 06:33`).modo).toBe('espera')

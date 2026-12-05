@@ -73,7 +73,8 @@ $script:textos = New-Object System.Collections.Generic.List[string]
 $script:respuesta = 'ok'
 function Envia($filas, $estC, [string]$informe = 'pieza') { $script:textos.Add([string]$estC.matrix); return $script:respuesta }
 $script:tiempo = 0.0
-function Espera([double]$s) { $script:tiempo += $s }
+$script:ev = New-Object System.Collections.Generic.List[string]
+function Espera([double]$s) { $script:tiempo += $s; if ($s -eq 1) { $script:ev.Add('e1') } }
 function Revisa-Detener { }
 $script:recuperarOk = $true
 $script:recuperarPedido = ''
@@ -102,6 +103,10 @@ $script:cargaFusion = $true
 $script:ultimoHabilitado = $true
 $script:periodoRes = 'elegida'
 $script:sinUso = 900
+$script:hayBoton = $true
+$script:cargaTrasActualizar = $false
+$script:enc = @('Especie', 'Lote', 'Fecha', 'Calibre')
+$script:ncol = 33
 `
 
 // Parte 2: las funciones finas simuladas. Se pegan DESPUÉS del bloque real para que lo pisen.
@@ -112,6 +117,8 @@ function Ruta-Matrix { return '${RUTA}' }
 function Lanza-Minimizado([string]$ruta) { $script:bit.Add('abre'); Add-Proc 300 $ruta $true; return $true }
 function Foto {
   $f = @{ error = ''; el = $null; gp = $null; filas = 0; rango = [string[]]@(); limite = $false; p0 = $null; fusion = $false; licencia = $false }
+  $f.enc = [string[]]@($script:enc)
+  $f.ncol = $script:ncol
   if ($script:procs.Count -eq 0) { $f.error = 'sin-matrix'; return $f }
   $f.licencia = [bool]$script:licencia
   if ($script:licencia) { $f.error = 'licencia-en-pantalla'; return $f }
@@ -120,11 +127,13 @@ function Foto {
   $f.error = 'otro-informe'
   return $f
 }
+function Boton-Actualizar($v) { if ($script:hayBoton) { return 'boton' }; return $null }
+function Invoca-Boton($b) { $script:bit.Add('actualiza'); if ($script:cargaTrasActualizar) { $script:informe = 'fusion' }; return $true }
 function Recup-Ventana { if ($script:procs.Count -gt 0) { return 'ventana' }; return $null }
 function Recup-Minimizada($v) { return [bool]$script:minimizada }
-function Recup-Muestra($v) { $script:bit.Add('muestra'); return $true }
+function Recup-Muestra($v) { $script:bit.Add('muestra'); $script:ev.Add('muestra'); return $true }
 function Recup-Oculta($v) { $script:bit.Add('oculta'); return $true }
-function Recup-Informes($v) { return @{ cat = 'cat'; area = 'area'; items = @('i1', 'i2', 'i3') } }
+function Recup-Informes($v) { $script:ev.Add('informes'); return @{ cat = 'cat'; area = 'area'; items = @('i1', 'i2', 'i3') } }
 function Info-Item($el) {
   if ($el -eq 'area') { return @{ habilitado = $true; rect = @{ x = 0.0; y = 0.0; w = 200.0; h = 300.0 } } }
   if (-not $script:desplegado) { return @{ habilitado = $true; rect = $null } }
@@ -180,8 +189,8 @@ const veces = (variable, ...horas) =>
   `$v = @(${horas.map((h) => `(Get-Date).AddHours(${-h}).ToString('yyyy-MM-ddTHH:mm:ss')`).join(', ')}); ` +
   `[IO.File]::WriteAllText(${variable}, ('{"veces":["' + ($v -join '","') + '"]}'), $UTF8)`
 
-test('la versión del lector es e1.12 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
-  assert.strictEqual(VERSION, 'e1.12')
+test('la versión del lector es e1.12.1 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
+  assert.strictEqual(VERSION, 'e1.12.1')
   assert.ok(LECTOR.includes('function Elige-Periodo-Forzado('))
   const paso = funcion('Paso-Periodo')
   assert.ok(!paso.includes('forzar') && !paso.includes('Forzado'))
@@ -365,14 +374,88 @@ test('detiene en el 4: si tras el tope de ruedas sigue fuera de la vista, no hac
 
 test('peldaño 4: elige el ÚLTIMO ítem HABILITADO (si el último está deshabilitado, el anterior)', { skip: !PS }, () => {
   const salida = correr(['$script:ultimoHabilitado = $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
-  assert.ok(salida[0].startsWith('res=detenido:no-cargo-fusionado paso=4 atendido=True bit=clic:i2'), salida[0])
+  assert.ok(salida[0].startsWith('res=detenido:no-cargo-fusionado|it=1/3,pr=2,') && salida[0].includes('bit=clic:i2,actualiza,clic:i1,actualiza'), salida[0])
 })
 
 test('detiene en el 4 si el clic no carga el fusionado en 30 s: no sigue al periodo ni re-ancla', { skip: !PS }, () => {
   const salida = correr(['$script:cargaFusion = $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', "'espera=' + $script:tiempo + ' reanclar=' + $script:reanclar"].join('\n'))
-  assert.strictEqual(salida[0], 'res=detenido:no-cargo-fusionado paso=4 atendido=True bit=clic:i3')
+  assert.ok(salida[0].startsWith('res=detenido:no-cargo-fusionado|it=1/3,pr=3,hab=3,min=0,act=1,enc=Especie|Lote|Fecha+30 paso=4 atendido=True bit=clic:i3,actualiza,clic:i2,actualiza,clic:i1,actualiza'), salida[0])
   assert.ok(/^espera=\d+ reanclar=False$/.test(salida[1]) && Number(/\d+/.exec(salida[1])[0]) >= 30, salida[1])
 })
+
+// ---- e1.12.1: diagnóstico y reintentos del peldaño 4 ----
+test('e1.12.1 · diagnóstico: el texto de matrix trae ítem/total, habilitados, minimizada, actualizar y 3 encabezados + resto, y nunca pasa de 200', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:minimizada = $true; $script:cargaFusion = $false; $script:enc = @('Especie con espacios', 'Lote|raro,coma', 'Fecha de producción larguísima', 'X'); $script:ncol = 33",
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    "$script:matrixTexto",
+    "$script:matrixTexto.Length",
+    "'log=' + (($script:logs | Where-Object { $_ -like '*paso 4*' -or $_ -like '*sin fusionado*' }) -join ' // ')",
+  ].join('\n'))
+  assert.ok(FORMATO_MATRIX.test(salida[0]), salida[0])
+  assert.ok(salida[0].includes('detenido:no-cargo-fusionado|it=1/3,pr=3,hab=3,min=1,act=1,enc=Especie_con_|Lote_raro_co|Fecha_de_pro+30'), salida[0])
+  assert.ok(Number(salida[1]) <= 200)
+  assert.ok(salida[2].includes('3 ítems, 3 habilitados') && salida[2].includes('ventana minimizada=True') && salida[2].includes('columnas=33'), salida[2])
+})
+
+test('e1.12.1 · diagnóstico: aunque los encabezados sean enormes y haya pedido ISO, la clave matrix cabe en 200', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:cargaFusion = $false; $script:enc = @(('A' * 300), ('B' * 300), ('C' * 300)); $script:ncol = 9999",
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    "$script:textos | ForEach-Object { $_.Length }",
+    "$script:matrixTexto",
+  ].join('\n'))
+  const largos = salida.slice(0, -1).map(Number)
+  assert.ok(largos.length >= 5 && largos.every((n) => n <= 200), largos.join(','))
+  assert.ok(FORMATO_MATRIX.test(salida[salida.length - 1]), salida[salida.length - 1])
+})
+
+test('e1.12.1 · sin fusionado tras el clic: pulsa «Actualizar» UNA vez, espera ≥30 s y recién entonces mira (si carga, no prueba otro ítem)', { skip: !PS }, () => {
+  const salida = correr([
+    '$script:cargaFusion = $false; $script:cargaTrasActualizar = $true',
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+    "'espera=' + $script:tiempo",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=clic:i3,actualiza,periodo:Últimas 24 horas')
+  // 30 s sin fusionado + 30 s tras «Actualizar» + persistencia: bastante más que los 30 s de antes.
+  assert.ok(Number(/\d+/.exec(salida[1])[0]) >= 60, salida[1])
+})
+
+test('e1.12.1 · sin botón «Actualizar» único: no lo inventa, sigue con el siguiente ítem y declara el diagnóstico con act=0', { skip: !PS }, () => {
+  const salida = correr(['$script:cargaFusion = $false; $script:hayBoton = $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.ok(salida[0].includes('bit=clic:i3,clic:i2,clic:i1') && !salida[0].includes('actualiza') && salida[0].includes('act=0'), salida[0])
+})
+
+test('e1.12.1 · si el último ítem no da el fusionado prueba el penúltimo y se queda con el primero que lo da', { skip: !PS }, () => {
+  const salida = correr([
+    // Solo el ítem 2 carga el fusionado.
+    'function Recup-Clic($el) { $script:bit.Add(\'clic:\' + $el); if ($el -eq \'cat\') { return \'\' }; if ($el -eq \'i2\') { $script:informe = \'fusion\' }; return \'\' }',
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=clic:i3,actualiza,clic:i2,periodo:Últimas 24 horas')
+})
+
+test('e1.12.1 · nunca pulsa más de 3 ítems aunque haya 10, y nunca uno deshabilitado', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:cargaFusion = $false",
+    "function Recup-Informes($v) { return @{ cat = 'cat'; area = 'area'; items = @('i1','i2','i3','i4','i5','i6','i7','i8','i9','i10') } }",
+    "function Info-Item($el) { if ($el -eq 'area') { return @{ habilitado = $true; rect = @{ x = 0.0; y = 0.0; w = 200.0; h = 300.0 } } }; $hab = ($el -ne 'i10' -and $el -ne 'i8'); return @{ habilitado = $hab; rect = @{ x = 0.0; y = 10.0; w = 200.0; h = 35.0 } } }",
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+  ].join('\n'))
+  const clics = (salida[0].match(/clic:i\d+/g) || [])
+  assert.deepStrictEqual(clics, ['clic:i9', 'clic:i7', 'clic:i6'])
+  assert.ok(salida[0].includes('it=6/10,pr=3,hab=8'), salida[0])
+})
+
+test('e1.12.1 · con la ventana recién restaurada espera 1 s antes de leer rectángulos', { skip: !PS }, () => {
+  const salida = correr(['$script:minimizada = $true', `$r = Recuperar-Matrix '${PEDIDO}' $false`, "$script:ev -join ','"].join('\n'))
+  assert.ok(salida[0].startsWith('muestra,e1,informes'), salida[0])
+  assert.ok(LECTOR.includes('Espera $RECUP_REACOMODA_SEG') && LECTOR.includes('$RECUP_REACOMODA_SEG = 1'))
+})
+// ---- fin e1.12.1 ----
 
 test('periodo-a-mano: si Matrix no toma «Últimas 24 horas» sigue y no es falla', { skip: !PS }, () => {
   const salida = correr(["$script:periodoRes = 'no-cambia'", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', "'reanclar=' + $script:reanclar"].join('\n'))
