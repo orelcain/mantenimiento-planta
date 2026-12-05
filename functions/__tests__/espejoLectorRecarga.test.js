@@ -46,7 +46,7 @@ function correr(guion) {
 }
 
 test('el lector es e1.8 y la recarga tiene sus archivos aparte del estado normal', () => {
-  assert.match(LECTOR, /^\$VERSION = 'e1\.10'$/m)
+  assert.match(LECTOR, /^\$VERSION = 'e1\.11'$/m)
   assert.ok(LECTOR.includes("$archivoRecarga = Join-Path $dir 'RECARGA'"))
   assert.ok(LECTOR.includes("$archivoRecargaEstado = Join-Path $dir 'recarga.json'"))
   // Los envíos de la recarga avanzan SU ancla, en recarga.json; estado.json no se toca.
@@ -114,7 +114,7 @@ test('Lee-Tabla en recarga lee desde la fila 0, sin el corte de 16 h, con los #n
   ]
   const tabla = '$script:T = @(' + filas.map((f) => '@(' + f.map((c) => `'${c}'`).join(',') + ')').join(',') + ')\n'
   const stubs = 'function Celda($gp, [int]$r, [int]$c) { return $script:T[$r][$c] }\n'
-  const guion = funcion('Fila-Celdas') + funcion('Nuevo-Diccionario') + funcion('Desde-Corte') + funcion('Lee-Tabla') + stubs + tabla + [
+  const guion = funcion('Col') + funcion('Fila-Celdas') + funcion('Nuevo-Diccionario') + funcion('Desde-Corte') + funcion('Lee-Tabla') + stubs + tabla + [
     '$LOTE_MAX = 2000; $script:topeTramoSeg = 90; $script:horasAtras = 16',
     '$gp = [pscustomobject]@{ Current = [pscustomobject]@{ RowCount = 3 } }',
     "$est = @{ ancla = $null; piezas = 0; primera = ''; ultima = ''; sec = ''; conteos = @() }",
