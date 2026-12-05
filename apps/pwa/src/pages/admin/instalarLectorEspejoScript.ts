@@ -1,5 +1,5 @@
 /**
- * Instalador del lector del espejo del grader (e1.12.2) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader».
+ * Instalador del lector del espejo del grader (e1.13) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader».
  * Fuente: _HERRAMIENTAS/matrix-diagnostico/instalar-lector-espejo.ps1 (copiado TAL CUAL).
  * Si el .ps1 cambia, regenerar este archivo con generar-ts.mjs; no editarlo a mano.
  */
@@ -105,6 +105,8 @@ export const INSTALAR_LECTOR_ESPEJO_PS1 = `& {
 #      (PostMessage al HWND de Matrix, sin cursor ni teclado) en la categoría «Informes» y en su último ítem, rueda por
 #      mensaje sobre esa lista, la opción «Últimas 24 horas» del combo de periodo (Select) y, con el permiso del pedido,
 #      cerrar y abrir Matrix (solo el PID cuyo .exe es el de matrix-ruta.txt). Nunca escribe al grader.
+#   7. e1.13: el combo de periodo con muescas de rueda por mensaje (PostMessage WM_MOUSEWHEEL al HWND de Matrix, sobre
+#      el combo, sin desplegarlo, sin cursor ni teclado) cuando Select no toma «Últimas 24 horas».
 # Si no encuentra EXACTAMENTE 2 fechas editables y 1 casilla «Limitar el informe», no toca ni el rango ni la casilla.
 # Si Matrix no toma el rango nuevo, devuelve las fechas como estaban y sigue sin moverlas (clave «ajuste» del latido).
 # e1.5: la casilla se revisa en cada «Actualizar» aunque las fechas fallen. Matrix (Qt) ignora la escritura de sus
@@ -221,7 +223,25 @@ $ErrorActionPreference = 'Continue'
 #   · Con el periodo fuera de «Usuario definido», cada «Actualizar» re-ancla por contenido (el inicio de la tabla se corre).
 #   · Clave «matrix» (tope 200): «recup <pedidoISO|auto> paso=N/6 <resultado> HH:mm»; sin claves nuevas en el latido.
 #   · ESPEJO_RECUPERAR=0 apaga todo esto. Plomería probada con arnés; calidad sin verificar en planta.
-$VERSION = 'e1.12.2'
+# e1.13 — rango siempre al día y siempre el fusionado.
+#   · Periodo por rueda: si Select no cambia el combo (Qt lo ignora), el lector manda muescas de rueda por mensaje al
+#     centro del combo (lParam en coordenadas de PANTALLA; delta -120 = opción siguiente, +120 = anterior), una por vez,
+#     y lee el valor tras cada una. La dirección sale del índice actual y el de destino en las opciones; si se pasa,
+#     corrige en sentido contrario. Para al llegar, si el valor no cambia en 2 muescas seguidas o al tope (= nº de
+#     opciones). Si no llega, vuelve con la misma rueda al valor de antes. Nunca despliega el combo. Ventana minimizada:
+#     SW_SHOWNOACTIVATE antes y SW_SHOWMINNOACTIVE después, pase lo que pase. Vale para el peldaño 5 de recuperar y
+#     para el archivo PERIODO de e1.9. Resultados nuevos de la clave «periodo»: elegida-rueda, rueda-no-cambia,
+#     rueda-tope, rueda-sin-indice, rueda-sin-envio, rueda-error.
+#   · Periodo en el ciclo normal (sin pedido): con el fusionado a la vista y el combo fuera de «Últimas 24 horas», la
+#     elige antes de «Actualizar» (Select y, si no la toma, la rueda) y re-ancla. Como mucho 1 cada 30 min y 6 en 24 h
+#     (periodo-rueda.json, anotado antes de actuar). Nunca en RECARGA (usa el rango que se puso a mano) ni con la
+#     sesión bloqueada. No espera que el PC quede sin uso. ESPEJO_PERIODO_AUTO=0 lo apaga.
+#   · Siempre el fusionado: el clásico «Pieza pieza Grader» se sigue leyendo igual (sin pérdida), pero la regla
+#     «Recuperar solo» lo cuenta como «otro-informe» para su umbral (nunca durante una RECARGA) y vuelve al fusionado
+#     con la escalera de e1.12. El pedido manual también lleva al fusionado aunque se vea el clásico.
+#   · Sin claves nuevas en el latido: el resultado va en «periodo» y «matrix». Plomería probada con arnés y contra una
+#     ventana Qt 5.15 de laboratorio; calidad sin verificar en planta (que el combo de Marelec acepte la rueda).
+$VERSION = 'e1.13'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -261,6 +281,8 @@ $topeP0 = 240
 if ($env:ESPEJO_TOPE_P0) { $topeP0 = [double]$env:ESPEJO_TOPE_P0 }
 # e1.12: ESPEJO_RECUPERAR=0 apaga el botón «Recuperar Matrix» y la regla «Recuperar solo».
 $recuperarOk = ($env:ESPEJO_RECUPERAR -ne '0')
+# e1.13: ESPEJO_PERIODO_AUTO=0 apaga la elección de «Últimas 24 horas» en el ciclo normal.
+$periodoAuto = ($env:ESPEJO_PERIODO_AUTO -ne '0')
 $equipo =([string]$env:COMPUTERNAME) -replace '[^A-Za-z0-9_-]', ''
 if ($env:ESPEJO_EQUIPO) { $equipo = ([string]$env:ESPEJO_EQUIPO) -replace '[^A-Za-z0-9_-]', '' }
 if ($equipo.Length -gt 40) { $equipo = $equipo.Substring(0, 40) }
@@ -314,6 +336,8 @@ $archivoFusion = Join-Path $dir 'fusion-al-dia.txt'
 $archivoRecuperar = Join-Path $dir 'recuperar.json'
 $archivoCierres = Join-Path $dir 'cierres.json'
 $archivoRecuperaciones = Join-Path $dir 'recuperaciones.json'
+# e1.13: intentos de elegir el periodo en el ciclo normal (últimas 24 h).
+$archivoPeriodoRueda = Join-Path $dir 'periodo-rueda.json'
 $TAREA ='Espejo del grader'
 if ($env:ESPEJO_TAREA) { $TAREA = $env:ESPEJO_TAREA }
 $UTF8 = New-Object System.Text.UTF8Encoding($false)
@@ -1178,6 +1202,8 @@ function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool
     # Con la sesión bloqueada no se mueve el rango ni la casilla. e1.5: un fallo de las fechas ya no apaga la casilla.
     # e1.9: mira el combo de periodo y, solo con el archivo PERIODO, elige una vez (nunca en recarga ni con bloqueo).
     try { $cambioPer = [bool](@(Paso-Periodo $foto.el $recarga ([bool]$script:bloqueada)) | Select-Object -Last 1) } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw }; Log ('periodo: error ' + $_.Exception.Message) }
+    # e1.13: con el fusionado y el combo fuera de «Últimas 24 horas», la elige (tope 1/30 min y 6/24 h; nunca en recarga ni con bloqueo).
+    if (-not $cambioPer) { try { $cambioPer = [bool](@(Periodo-Auto $foto.el ([bool]$foto.fusion) $recarga ([bool]$script:bloqueada)) | Select-Object -Last 1) } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw }; Log ('periodo (auto): error ' + $_.Exception.Message) } }
     if ($script:rangoAuto -and -not $script:bloqueada) { $aj = Ajusta-Rango $foto.el $estado $recarga }
     try { $boton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     catch { $res.error = 'invoke-fallo'; return $res }
@@ -1307,6 +1333,87 @@ function Combo-Periodo($ventana) {
   return $r
 }
 
+# e1.13: espera tras cada muesca de rueda y tras restaurar la ventana minimizada (s).
+$RUEDA_ESPERA_SEG = 1
+$RUEDA_REACOMODA_SEG = 1
+
+# e1.13: posición de un valor en las opciones del combo (sin tildes ni mayúsculas); -1 si no está.
+function Indice-Opcion([string[]]$nombres, [string]$valor) {
+  $v = Normaliza-Texto $valor
+  if (-not $v) { return -1 }
+  for ($i = 0; $i -lt $nombres.Count; $i++) { if ((Normaliza-Texto $nombres[$i]) -eq $v) { return $i } }
+  return -1
+}
+
+# e1.13: lleva el combo a la opción $destino con muescas de rueda por mensaje (Recup-Rueda sobre el combo: sin desplegarlo,
+# sin cursor ni teclado). Una muesca por vez y lee el valor tras cada una; la dirección sale del índice actual (delta -120 =
+# opción siguiente, +120 = anterior), así que si se pasa corrige en sentido contrario. Para al llegar, si el valor no cambia
+# en 2 muescas seguidas o al tope (= nº de opciones). @{ resultado = llego | no-cambia | tope | sin-indice | sin-envio; valor; muescas }.
+function Mueve-Rueda($combo, [string[]]$nombres, [int]$destino) {
+  $r = @{ resultado = ''; valor = [string](Valor-De $combo); muescas = 0 }
+  $tope = $nombres.Count
+  $quietas = 0
+  $delta = 0
+  while ($true) {
+    $i = Indice-Opcion $nombres $r.valor
+    # Valor ilegible (UIA falló): no gira a ciegas.
+    if ($i -lt 0 -and -not (Normaliza-Texto $r.valor)) { $r.resultado = 'sin-indice'; return $r }
+    if ($i -eq $destino) { $r.resultado = 'llego'; return $r }
+    if ($i -ge 0) { $delta = $(if ($destino -gt $i) { -120 } else { 120 }) }
+    if ($delta -eq 0) { $r.resultado = 'sin-indice'; return $r }
+    if ($r.muescas -ge $tope) { $r.resultado = 'tope'; return $r }
+    $e = [string](Recup-Rueda $combo $delta)
+    if ($e) { Log ('periodo: muesca de rueda no enviada: ' + $e); $r.resultado = 'sin-envio'; return $r }
+    $r.muescas++
+    Espera $RUEDA_ESPERA_SEG
+    $antes = $r.valor
+    $r.valor = [string](Valor-De $combo)
+    if ((Normaliza-Texto $r.valor) -eq (Normaliza-Texto $antes)) {
+      $quietas++
+      if ($quietas -ge 2) { $r.resultado = 'no-cambia'; return $r }
+    } else { $quietas = 0 }
+  }
+}
+
+# e1.13: Select no tomó la opción: la rueda. La ventana minimizada se muestra sin activarla y se vuelve a minimizar pase lo
+# que pase. Si no llega, vuelve con la misma rueda al valor de antes (para no dejar «Ayer» o «Esta semana» a la vista).
+# @{ resultado = elegida-rueda | rueda-<no-cambia|tope|sin-indice|sin-envio|error>; valor }.
+function Periodo-Rueda($el, $obs, [int]$destino) {
+  $out = @{ resultado = ''; valor = [string]$obs.valor }
+  $v = Ventana-Raiz $el
+  $oculta = $false
+  if ($v) { $oculta = [bool](Recup-Minimizada $v) }
+  try {
+    if ($oculta) { [void](Recup-Muestra $v); Espera $RUEDA_REACOMODA_SEG }
+    $ida = Mueve-Rueda $obs.el $obs.nombres $destino
+    $out.valor = [string]$ida.valor
+    if ($ida.resultado -eq 'llego') { $out.resultado = 'elegida-rueda' }
+    else {
+      $out.resultado = 'rueda-' + $ida.resultado
+      $orig = Indice-Opcion $obs.nombres $obs.valor
+      if ($orig -ge 0 -and $ida.muescas -gt 0 -and (Normaliza-Texto $ida.valor) -ne (Normaliza-Texto $obs.valor)) {
+        $vuelta = Mueve-Rueda $obs.el $obs.nombres $orig
+        $out.valor = [string]$vuelta.valor
+        Log ('periodo: rueda sin llegar; vuelta a «' + $obs.valor + '»: ' + $vuelta.resultado + ' (' + $vuelta.muescas + ' muescas)')
+      }
+    }
+    Log ('periodo: rueda hacia «' + $obs.nombres[$destino] + '»: ' + $out.resultado + ' tras ' + $ida.muescas + ' muescas, valor «' + $out.valor + '», minimizada=' + $oculta)
+  } catch {
+    if ([string]$_.Exception.Message -eq 'DETENER') { throw }
+    $out.resultado = 'rueda-error'
+    Log ('periodo: error con la rueda: ' + $_.Exception.Message)
+    # Lo posible por volver al valor de antes (sin reintentar si también falla).
+    try {
+      $orig = Indice-Opcion $obs.nombres $obs.valor
+      if ($orig -ge 0 -and (Normaliza-Texto (Valor-De $obs.el)) -ne (Normaliza-Texto $obs.valor)) { [void](Mueve-Rueda $obs.el $obs.nombres $orig) }
+    } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw } }
+    try { $out.valor = [string](Valor-De $obs.el) } catch { }
+  } finally {
+    if ($oculta) { [void](Recup-Oculta $v) }
+  }
+  return $out
+}
+
 # Índice de la opción a elegir: la que nombra el archivo PERIODO (texto exacto, sin importar tildes ni mayúsculas) o la
 # primera de la lista de sinónimos. -1 si ninguna sirve.
 function Elige-Periodo([string[]]$nombres, [string]$pedido) {
@@ -1392,6 +1499,15 @@ function Paso-Periodo($el, [bool]$recarga, [bool]$bloqueada) {
           if ([string]$_.Exception.Message -eq 'DETENER') { throw }
           $resultado = 'error'
           Log ('periodo: error al elegir «' + $opcion + '»: ' + $_.Exception.Message)
+        }
+        # e1.13: Select no la tomó (lo esperable con Qt): la rueda por mensaje.
+        if ($resultado -eq 'no-cambia' -or $resultado -eq 'error') {
+          $rr = Periodo-Rueda $el $obs $i
+          $resultado = [string]$rr.resultado
+          $obs.valor = [string]$rr.valor
+          $vr = Normaliza-Texto $obs.valor
+          $script:periodoRelativo = ([bool]$vr -and ($vr -notmatch $PERIODO_MANUAL))
+          if ($resultado -eq 'elegida-rueda') { $cambio = $true }
         }
       }
     }
@@ -2615,7 +2731,8 @@ function Recup-Rueda($area, [int]$delta) {
 
 # Elige «Últimas 24 horas» por UIA (SelectionItemPattern.Select, sin desplegar ni teclear) una vez por pedido. Hermana de
 # Paso-Periodo, que no se toca: esta no usa el archivo PERIODO ni periodo-hecho.txt. Devuelve el estado de e1.9:
-# elegida | ya-en | no-cambia | sin-combo | varios | sin-opciones | sin-coincidencia | error. Deja la clave «periodo» al día.
+# elegida | elegida-rueda | ya-en | rueda-<motivo> | sin-combo | varios | sin-opciones | sin-coincidencia. Deja la clave
+# «periodo» al día. e1.13: si Select no la toma, prueba la rueda (Periodo-Rueda).
 function Elige-Periodo-Forzado($el, [string]$pedida) {
   $obs = Combo-Periodo (Ventana-Raiz $el)
   $vNorm = Normaliza-Texto $obs.valor
@@ -2640,13 +2757,21 @@ function Elige-Periodo-Forzado($el, [string]$pedida) {
         } catch {
           if ([string]$_.Exception.Message -eq 'DETENER') { throw }
           $resultado = 'error'
-          Log ('recuperar: error al elegir el periodo «' + $opcion + '»: ' + $_.Exception.Message)
+          Log ('periodo (forzado): error al elegir «' + $opcion + '»: ' + $_.Exception.Message)
+        }
+        # e1.13: Select no la tomó (lo esperable con Qt): la rueda por mensaje.
+        if ($resultado -eq 'no-cambia' -or $resultado -eq 'error') {
+          $rr = Periodo-Rueda $el $obs $i
+          $resultado = [string]$rr.resultado
+          $obs.valor = [string]$rr.valor
+          $vr = Normaliza-Texto $obs.valor
+          $script:periodoRelativo = ([bool]$vr -and ($vr -notmatch $PERIODO_MANUAL))
         }
       }
     }
   }
   $script:periodoTexto = Texto-Periodo $resultado $opcion $obs.valor $obs.nombres
-  Log ('periodo (recuperar): ' + $script:periodoTexto)
+  Log ('periodo (forzado): ' + $script:periodoTexto)
   return $resultado
 }
 
@@ -2934,7 +3059,7 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
     }
     Espera 2
   }
-  $aMano = (@('elegida', 'ya-en') -notcontains $per)
+  $aMano = (@('elegida', 'elegida-rueda', 'ya-en') -notcontains $per)
 
   # Peldaño 6: el ciclo siguiente pulsa Actualizar, re-ancla por contenido y lee.
   $script:reanclar = $true
@@ -2945,11 +3070,14 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
 
 # Qué hacer en este ciclo: un pedido manual vigente no atendido, o la regla automática si el error persiste N min. Cada
 # ciclo, lo último. Devuelve @{ fin }. Nunca durante una recarga de historia.
-function Atiende-Recuperar([string]$errC) {
+function Atiende-Recuperar([string]$errC, [bool]$clasico = $false) {
   $out = @{ fin = $false }
   if (-not $script:recuperarOk) { return $out }
   $ahora = Get-Date
-  if (@($RECUP_ERRORES_AUTO) -contains $errC) { if (-not $script:errDesde) { $script:errDesde = $ahora } } else { $script:errDesde = $null }
+  # e1.13: el clásico «Pieza pieza Grader» se lee igual, pero para la regla automática cuenta como «otro-informe».
+  $errAuto = $errC
+  if (-not $errAuto -and $clasico) { $errAuto = 'otro-informe' }
+  if (@($RECUP_ERRORES_AUTO) -contains $errAuto) { if (-not $script:errDesde) { $script:errDesde = $ahora } } else { $script:errDesde = $null }
   if ($script:recarga) { return $out }
   $pedido = [string]$script:recuperarPedido
   if ($pedido) {
@@ -2977,6 +3105,34 @@ function Atiende-Recuperar([string]$errC) {
     $out.fin = [bool]$r.fin
   }
   return $out
+}
+
+# ---- e1.13: «Últimas 24 horas» en el ciclo normal ----
+$PERIODO_AUTO_ESPACIO_MIN = 30
+$PERIODO_AUTO_TOPE_DIARIO = 6
+# Antes de «Actualizar»: con el fusionado a la vista y el combo fuera de «Últimas 24 horas», la elige con Elige-Periodo-Forzado
+# (Select y, si Qt no la toma, la rueda). Como mucho 1 cada 30 min y 6 en 24 h (periodo-rueda.json, anotado antes de actuar
+# y solo si va a actuar). Nunca en RECARGA, con la sesión bloqueada ni con ESPEJO_PERIODO_AUTO=0. $true = el valor cambió
+# (el ciclo re-ancla por contenido).
+function Periodo-Auto($el, [bool]$fusion, [bool]$recarga, [bool]$bloqueada) {
+  if (-not $script:periodoAuto -or -not $fusion -or $recarga -or $bloqueada -or -not $el) { return $false }
+  $obs = Combo-Periodo (Ventana-Raiz $el)
+  if ($obs.error -or $obs.nombres.Count -eq 0) { return $false }
+  $i = Elige-Periodo $obs.nombres $RECUP_PERIODO
+  if ($i -lt 0) { return $false }
+  if ((Normaliza-Texto $obs.valor) -eq (Normaliza-Texto $obs.nombres[$i])) { return $false }
+  $ahora = Get-Date
+  $veces = Lee-VecesDe $archivoPeriodoRueda $ahora
+  if ($veces.Count -ge $PERIODO_AUTO_TOPE_DIARIO) { return $false }
+  $ult = Ultima-Vez $veces
+  if ($ult -and ($ahora - $ult).TotalMinutes -lt $PERIODO_AUTO_ESPACIO_MIN) { return $false }
+  # También en memoria: si periodo-rueda.json no se pudo guardar, el espacio de 30 min se respeta igual.
+  if ($script:periodoAutoUlt -and ($ahora - $script:periodoAutoUlt).TotalMinutes -lt $PERIODO_AUTO_ESPACIO_MIN) { return $false }
+  $script:periodoAutoUlt = $ahora
+  Anota-VecesDe $archivoPeriodoRueda $veces $ahora
+  $r = [string](Elige-Periodo-Forzado $el $RECUP_PERIODO)
+  Log ('periodo (auto): ' + $r + ' desde «' + $obs.valor + '»')
+  return (@('elegida', 'elegida-rueda') -contains $r)
 }
 # ---- fin e1.12 ----
 
@@ -3043,6 +3199,9 @@ $script:minimizar = $null
 # e1.12: pedido manual de la última respuesta, permiso de cerrar, minutos de la regla automática, desde cuándo persiste un
 # error, el pedido en curso, el fin del texto «recup», el latido del ciclo y si el ciclo siguiente va sin esperar.
 $script:recuperarOk = $recuperarOk
+# e1.13: elección de «Últimas 24 horas» en el ciclo normal.
+$script:periodoAuto = $periodoAuto
+$script:periodoAutoUlt = $null
 $script:recuperarPedido = ''
 $script:recuperarCerrar = $false
 $script:recuperarAuto = 0
@@ -3274,7 +3433,9 @@ while (-not $terminar) {
   } catch { Log ('p0: error ' + $_.Exception.Message) }
   # e1.12: pedido de recuperar Matrix (manual o regla automática), después de Puerta 0 y con el latido ya escrito.
   try {
-    $ra12 = @(Atiende-Recuperar $errC) | Where-Object { $_ -is [hashtable] } | Select-Object -Last 1
+    # e1.13: el clásico leído sin error (fuera de una recarga) cuenta como «otro-informe» para la regla automática.
+    $clasicoC = [bool]((-not $rec) -and (-not [string]$res.error) -and $res.el -and (-not $res.fusion))
+    $ra12 = @(Atiende-Recuperar $errC $clasicoC) | Where-Object { $_ -is [hashtable] } | Select-Object -Last 1
     if ($ra12 -and $ra12.fin) { $terminar = $true; break }
   } catch {
     if ([string]$_.Exception.Message -eq 'DETENER') {

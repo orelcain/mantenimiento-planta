@@ -25,6 +25,15 @@ describe('e1.9 · frasePeriodo (clave «periodo» del latido)', () => {
     expect(f.aviso).toContain('elígela a mano una vez')
   })
 
+  it('e1.13: elegida con la rueda no avisa; la rueda que no llega avisa como no-cambia', () => {
+    const ok = frasePeriodo('elegida-rueda:Últimas 24 horas valor=Últimas 24 horas ops=Usuario definido;Últimas 24 horas')!
+    expect(ok.texto).toBe('elegida por el lector (rueda): «Últimas 24 horas» · informe en «Últimas 24 horas»')
+    expect(ok.aviso).toBeNull()
+    expect(frasePeriodo('rueda-no-cambia:Últimas 24 horas valor=Usuario definido')!.aviso).toContain('elígela a mano una vez')
+    expect(frasePeriodo('rueda-tope:Últimas 24 horas valor=Usuario definido')!.aviso).toContain('elígela a mano una vez')
+    expect(frasePeriodo('rueda-error:Últimas 24 horas valor=Usuario definido')!.aviso).toContain('lector.log')
+  })
+
   it('sin combo, sin opciones y texto desconocido', () => {
     expect(frasePeriodo('sin-combo valor=')!.texto).toBe('apagado o sin dato: no se halló el combo de periodo · informe en «?»')
     expect(frasePeriodo('sin-opciones valor=Usuario definido')!.aviso).toContain('archivo PERIODO')

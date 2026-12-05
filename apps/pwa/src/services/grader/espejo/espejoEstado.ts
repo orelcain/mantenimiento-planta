@@ -449,6 +449,13 @@ const ESTADO_PERIODO: Record<string, string> = {
   'sin-coincidencia': 'sin elegir: ninguna opción conocida',
   'ya-en': 'ya estaba en',
   elegida: 'elegida por el lector:',
+  // e1.13: Select no la tomó y el lector la eligió con la rueda por mensaje (o no pudo).
+  'elegida-rueda': 'elegida por el lector (rueda):',
+  'rueda-no-cambia': 'Matrix no tomó la elección (ni con la rueda) de',
+  'rueda-tope': 'la rueda no llegó a',
+  'rueda-sin-indice': 'sin elegir: el valor actual no está en la lista; no giró hacia',
+  'rueda-sin-envio': 'la rueda no se pudo enviar para',
+  'rueda-error': 'error con la rueda al elegir',
   'no-cambia': 'Matrix no tomó la elección de',
   error: 'error al elegir',
   'pospuesto-recarga': 'esperando: hay una recarga en curso',
@@ -470,8 +477,8 @@ export function frasePeriodo(periodo: string | undefined): { texto: string; avis
   const base = ESTADO_PERIODO[estado] ?? estado
   const texto = `${base}${opcion ? ` «${opcion}»` : ''} · informe en «${valor || '?'}»`
   let aviso: string | null = null
-  if (estado === 'no-cambia') aviso = `Matrix no tomó la elección automática de «${opcion}» (Qt no acepta elegir sin teclado ni mouse). Si sirve, elígela a mano una vez en Matrix: el lector la respeta y no mueve las fechas.`
-  else if (estado === 'error') aviso = 'El lector no pudo elegir el periodo: el detalle está en lector.log del PC de planta.'
+  if (estado === 'no-cambia' || (estado.startsWith('rueda-') && estado !== 'rueda-error')) aviso = `Matrix no tomó la elección automática de «${opcion}» (Qt no acepta elegir sin teclado ni mouse). Si sirve, elígela a mano una vez en Matrix: el lector la respeta y no mueve las fechas.`
+  else if (estado === 'error' || estado === 'rueda-error') aviso = 'El lector no pudo elegir el periodo: el detalle está en lector.log del PC de planta.'
   else if (estado === 'sin-coincidencia' || estado === 'sin-opciones') aviso = 'El lector no eligió nada. Si hay una opción relativa en la lista de Matrix, escríbela tal cual en el archivo PERIODO o elígela a mano.'
   return { texto, aviso, opciones }
 }
