@@ -1,0 +1,613 @@
+/**
+ * Lector e1.12 · «Recuperar Matrix a distancia»: prueba en PowerShell la escalera de 6 peldaños, las barreras, el tope de
+ * cierres, «una vez por pedido» y la regla automática del `espejo/lector-espejo.ps1`, con Matrix, Windows y UI Automation
+ * SIMULADOS (cada efecto real vive detrás de una función fina que el arnés redefine: Procesos-Matrix, Cierra-Pid, Foto,
+ * Recup-Clic, Recup-Rueda, Recup-Muestra/Oculta, Segundos-Sin-Uso, Elige-Periodo-Forzado, Lanza-Minimizado y Envia).
+ * Plomería verificada, calidad sin verificar en planta: el clic por mensaje, la rueda, ShowWindow y GetLastInputInfo
+ * contra un Matrix real se verifican con los pasos del informe de entrega. Sin PowerShell, los casos de PS se saltan.
+ */
+const { test } = require('node:test')
+const assert = require('node:assert')
+const fs = require('node:fs')
+const path = require('node:path')
+const os = require('node:os')
+const { spawnSync } = require('node:child_process')
+
+const BOM = String.fromCharCode(0xfeff)
+const CR = String.fromCharCode(13)
+const LF = String.fromCharCode(10)
+const LECTOR = fs.readFileSync(path.join(__dirname, '..', 'espejo', 'lector-espejo.ps1'), 'utf8').replace(BOM, '').split(CR + LF).join(LF)
+
+function funcion(nombre) {
+  const a = LECTOR.indexOf(`\nfunction ${nombre}(`)
+  const i = a >= 0 ? a : LECTOR.indexOf(`\nfunction ${nombre} {`)
+  assert.ok(i >= 0, `no está la función ${nombre}`)
+  const f = LECTOR.indexOf('\n}\n', i)
+  return LECTOR.slice(i + 1, f + 2)
+}
+
+function bloque() {
+  const i = LECTOR.indexOf('# ---- e1.12: recuperar Matrix a distancia (puro) ----')
+  const f = LECTOR.indexOf('# ---- fin e1.12 ----')
+  assert.ok(i > 0 && f > i, 'no está el bloque de e1.12')
+  return LECTOR.slice(i, f)
+}
+
+function powershell() {
+  for (const exe of process.platform === 'win32' ? ['powershell.exe'] : []) {
+    const r = spawnSync(exe, ['-NoProfile', '-NonInteractive', '-Command', '$PSVersionTable.PSVersion.Major'], { encoding: 'utf8' })
+    if (r.status === 0) return exe
+  }
+  return null
+}
+const PS = powershell()
+const VERSION = /\n\$VERSION = '([^']+)'\n/.exec(LECTOR)[1]
+const RUTA = 'C:\\Marelec\\Matrix.exe'
+const OTRA = 'C:\\Marelec\\OtraHerramienta.exe'
+
+// Parte 1 del mundo simulado: archivos en una carpeta temporal, Log y Envia en memoria, variables de estado.
+const PRELUDIO = `
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$AE = [System.Windows.Automation.AutomationElement]
+$UTF8 = New-Object System.Text.UTF8Encoding($false)
+$VERSION = '${VERSION}'
+$dir = '@@DIR@@'
+$archivoRutaMatrix = Join-Path $dir 'matrix-ruta.txt'
+$archivoAbrir = Join-Path $dir 'abrir.json'
+$archivoRecuperar = Join-Path $dir 'recuperar.json'
+$archivoCierres = Join-Path $dir 'cierres.json'
+$archivoRecuperaciones = Join-Path $dir 'recuperaciones.json'
+$archivoRevocada = Join-Path $dir 'REVOCADA'
+[IO.File]::WriteAllText($archivoRutaMatrix, '${RUTA}', $UTF8)
+$script:filtroProc = 'matrix|marelec'
+$script:abrirMatrix = $true
+$script:carpetaMatrix = $dir
+$script:rutaMatrix = ''
+$script:minimizar = $null
+$script:logs = New-Object System.Collections.Generic.List[string]
+function Log([string]$m) { $script:logs.Add($m) }
+$script:bit = New-Object System.Collections.Generic.List[string]
+$script:textos = New-Object System.Collections.Generic.List[string]
+$script:respuesta = 'ok'
+function Envia($filas, $estC, [string]$informe = 'pieza') { $script:textos.Add([string]$estC.matrix); return $script:respuesta }
+$script:tiempo = 0.0
+function Espera([double]$s) { $script:tiempo += $s }
+function Revisa-Detener { }
+$script:recuperarOk = $true
+$script:recuperarPedido = ''
+$script:recuperarCerrar = $false
+$script:recuperarAuto = 0
+$script:errDesde = $null
+$script:recupPedido = ''
+$script:recupHasta = $null
+$script:recupFin = $false
+$script:estCActual = $null
+$script:refrescarYa = $false
+$script:reanclar = $false
+$script:bloqueada = $false
+$script:recarga = $null
+$script:matrixTexto = ''
+$script:periodoTexto = ''
+$script:procs = New-Object System.Collections.Generic.List[object]
+$script:informe = 'otro'
+$script:licencia = $false
+$script:minimizada = $false
+$script:desplegado = $true
+$script:catClicFunciona = $true
+$script:scroll = 0
+$script:scrollNecesario = 0
+$script:cargaFusion = $true
+$script:ultimoHabilitado = $true
+$script:periodoRes = 'elegida'
+$script:sinUso = 900
+`
+
+// Parte 2: las funciones finas simuladas. Se pegan DESPUÉS del bloque real para que lo pisen.
+const FINAS = `
+function Add-Proc([int]$id, [string]$ruta, [bool]$resp) { $script:procs.Add(@{ Id = $id; Ruta = $ruta; Responde = $resp }) }
+function Procesos-Matrix { return $script:procs.ToArray() }
+function Ruta-Matrix { return '${RUTA}' }
+function Lanza-Minimizado([string]$ruta) { $script:bit.Add('abre'); Add-Proc 300 $ruta $true; return $true }
+function Foto {
+  $f = @{ error = ''; el = $null; gp = $null; filas = 0; rango = [string[]]@(); limite = $false; p0 = $null; fusion = $false; licencia = $false }
+  if ($script:procs.Count -eq 0) { $f.error = 'sin-matrix'; return $f }
+  $f.licencia = [bool]$script:licencia
+  if ($script:licencia) { $f.error = 'licencia-en-pantalla'; return $f }
+  if ($script:informe -eq 'fusion') { $f.fusion = $true; $f.el = 'grilla'; return $f }
+  if ($script:informe -eq 'pieza') { $f.el = 'grilla'; return $f }
+  $f.error = 'otro-informe'
+  return $f
+}
+function Recup-Ventana { if ($script:procs.Count -gt 0) { return 'ventana' }; return $null }
+function Recup-Minimizada($v) { return [bool]$script:minimizada }
+function Recup-Muestra($v) { $script:bit.Add('muestra'); return $true }
+function Recup-Oculta($v) { $script:bit.Add('oculta'); return $true }
+function Recup-Informes($v) { return @{ cat = 'cat'; area = 'area'; items = @('i1', 'i2', 'i3') } }
+function Info-Item($el) {
+  if ($el -eq 'area') { return @{ habilitado = $true; rect = @{ x = 0.0; y = 0.0; w = 200.0; h = 300.0 } } }
+  if (-not $script:desplegado) { return @{ habilitado = $true; rect = $null } }
+  $hab = $true
+  if ($el -eq 'i3' -and -not $script:ultimoHabilitado) { $hab = $false }
+  $y = 0.0
+  if ($el -eq 'i2') { $y = 40.0 }
+  if ($el -eq 'i3') { $y = $(if ($script:scroll -ge $script:scrollNecesario) { 80.0 } else { 400.0 }) }
+  return @{ habilitado = $hab; rect = @{ x = 0.0; y = $y; w = 200.0; h = 35.0 } }
+}
+function Recup-Clic($el) {
+  $script:bit.Add('clic:' + $el)
+  if ($el -eq 'cat') { if ($script:catClicFunciona) { $script:desplegado = $true }; return '' }
+  $r = (Info-Item $el).rect
+  if ($r.y -ge 300) { $script:bit.Add('CLIC-FUERA-DE-VISTA') }
+  if ($el -eq 'i3' -and $script:cargaFusion) { $script:informe = 'fusion' }
+  return ''
+}
+function Recup-Rueda($area, [int]$d) { $script:scroll++; $script:bit.Add('rueda'); return '' }
+function Elige-Periodo-Forzado($el, [string]$pedida) { $script:bit.Add('periodo:' + $pedida); return [string]$script:periodoRes }
+function Segundos-Sin-Uso { return [int]$script:sinUso }
+function Cierra-Pid([int]$id, [double]$seg) {
+  $script:bit.Add('cierra:' + $id)
+  for ($i = $script:procs.Count - 1; $i -ge 0; $i--) { if ($script:procs[$i].Id -eq $id) { $script:procs.RemoveAt($i) } }
+  return 'cerro'
+}
+function Resumen($r) { return ('res=' + $r.resultado + ' paso=' + $r.paso + ' atendido=' + $r.atendido + ' bit=' + ($script:bit -join ',')) }
+`
+
+function correr(guion, { procs = true, finas = true } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'espejo-recup-'))
+  const archivo = path.join(dir, 'casos.ps1')
+  const codigo = [
+    PRELUDIO, funcion('Normaliza-Texto'), funcion('Lee-Aperturas'), funcion('Abre-Matrix'), funcion('Iso-Pedido'),
+    bloque(),
+    finas ? FINAS : '',
+    procs ? `Add-Proc 100 '${RUTA}' $true` : '',
+    guion,
+  ].join('\n')
+  fs.writeFileSync(archivo, BOM + codigo.split('@@DIR@@').join(dir).split(LF).join(CR + LF), 'utf8')
+  let r
+  try {
+    r = spawnSync(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', archivo], { encoding: 'utf8' })
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+  assert.strictEqual(r.status, 0, r.stderr + r.stdout)
+  return r.stdout.replace(/\r/g, '').trim().split('\n')
+}
+
+const FORMATO_MATRIX = /^recup (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z|auto) paso=[0-6]\/6 \S+ \d{2}:\d{2}$/
+const PEDIDO = '2026-12-05T12:00:00.000Z'
+// Un archivo { "veces": [...] } con N marcas de hace H horas, escrito desde PowerShell.
+const veces = (variable, ...horas) =>
+  `$v = @(${horas.map((h) => `(Get-Date).AddHours(${-h}).ToString('yyyy-MM-ddTHH:mm:ss')`).join(', ')}); ` +
+  `[IO.File]::WriteAllText(${variable}, ('{"veces":["' + ($v -join '","') + '"]}'), $UTF8)`
+
+test('la versión del lector es e1.12 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
+  assert.strictEqual(VERSION, 'e1.12')
+  assert.ok(LECTOR.includes('function Elige-Periodo-Forzado('))
+  const paso = funcion('Paso-Periodo')
+  assert.ok(!paso.includes('forzar') && !paso.includes('Forzado'))
+})
+
+test('guardarraíl: solo Cierra-Pid cierra o mata, solo se llama con los PID de Pids-Matrix y no hay otra vía de matar', () => {
+  assert.strictEqual((LECTOR.match(/\.Kill\(\)/g) || []).length, 1)
+  assert.strictEqual((LECTOR.match(/CloseMainWindow\(\)/g) || []).length, 1)
+  for (const prohibido of ['Stop-Process', 'taskkill', 'Win32_Process', 'SendKeys', 'SetCursorPos', 'mouse_event', 'keybd_event', 'SendInput']) {
+    assert.ok(!LECTOR.includes(prohibido), `no debe aparecer ${prohibido}`)
+  }
+  assert.strictEqual((LECTOR.match(/Cierra-Pid \(/g) || []).length, 1)
+  assert.ok(/\$pids = @\(Pids-Matrix @\(Procesos-Matrix\) \(Ruta-Guardada\)\)[\s\S]*foreach \(\$id in \$pids\)[\s\S]*Cierra-Pid \(\[int\]\$id\)/.test(LECTOR))
+  // La ruta con la que se compara es la guardada, nunca la que Ruta-Matrix adivina en la carpeta de Marelec.
+  assert.ok(!funcion('Ruta-Guardada').includes('Ruta-Matrix'))
+})
+
+test('guardarraíl: la pantalla de licencia sale de Foto aunque no haya tabla, y los clics son solo mensajes de Windows', () => {
+  assert.ok(LECTOR.includes('$f.licencia = [bool]$acc.licencia'))
+  assert.ok(LECTOR.includes('p0 = $null; fusion = $false; licencia = $false }'))
+  const ps = LECTOR.slice(LECTOR.indexOf('function Prepara-Nativos'), LECTOR.indexOf('function Segundos-Sin-Uso'))
+  assert.ok(ps.includes('PostMessage') && ps.includes('ShowWindow') && ps.includes('GetLastInputInfo') && !ps.includes('\t'))
+})
+
+test('el bloque cabe en el instalador: sin tabuladores, sin «@@» y sin línea que empiece con \'@', () => {
+  const b = bloque()
+  assert.ok(!b.includes('\t'))
+  assert.ok(!b.includes('@@'))
+  assert.ok(!b.split('\n').some((l) => l.startsWith("'@")))
+})
+
+test('Iso-Pedido toma `recuperar` tal cual y no confunde `recuperarCerrar` ni `recuperarAuto`; los enteros y booleanos también', { skip: !PS }, () => {
+  const iso = '2026-12-05T12:00:00.123Z'
+  const crudo = JSON.stringify({ ok: true, recuperar: iso, recuperarCerrar: true, recuperarAuto: 15, p0Pedido: '2026-12-05T11:00:00.000Z' })
+  const salida = correr([
+    `Iso-Pedido '${crudo}' 'recuperar'`,
+    `Iso-Pedido '${crudo}'`,
+    `Iso-Pedido '{"recuperarCerrar":true}' 'recuperar'`,
+    `Iso-Pedido '{"recuperar":"ayer"}' 'recuperar'`,
+    `'cerrar=' + (Campo-Verdadero '${crudo}' 'recuperarCerrar') + ' ' + (Campo-Verdadero '{"recuperarCerrar":false}' 'recuperarCerrar') + ' ' + (Campo-Verdadero '{}' 'recuperarCerrar')`,
+    `'auto=' + (Minutos-Auto '${crudo}') + ' ' + (Minutos-Auto '{"recuperarAuto":9}') + ' ' + (Minutos-Auto '{"recuperarAuto":121}') + ' ' + (Minutos-Auto '{"recuperarAuto":120}') + ' ' + (Minutos-Auto '{}')`,
+  ].join('\n'))
+  assert.deepStrictEqual(salida, [iso, '2026-12-05T11:00:00.000Z', '', '', 'cerrar=True False False', 'auto=15 0 0 120 0'])
+})
+
+test('Envia (real, con la red simulada) deja el pedido, el permiso de cerrar y los minutos; sin campos, todo en cero', { skip: !PS }, () => {
+  const iso = '2026-12-05T12:00:00.000Z'
+  const salida = correr([
+    funcion('Envia'), funcion('Fin-Vivo'), funcion('Marca-Revocada'),
+    "$ESPERA_VIVO = 60; $VIVO_TOPE_SEG = 1800; $equipo = 'PC'; $url = 'http://x'; $script:llave = 'k'; $script:vivoFin = $null; $script:actualizar = $null; $script:p0Pedido = ''; $cada = 300",
+    '$script:cuerpo = \'\'',
+    'function Invoke-WebRequest { param($Uri, $Method, $Headers, $ContentType, $Body, [switch]$UseBasicParsing, $TimeoutSec) $o = New-Object psobject; $o | Add-Member NoteProperty StatusCode 200; $o | Add-Member NoteProperty Content $script:cuerpo; return $o }',
+    `$script:cuerpo = '{"ok":true,"guardadas":0,"detener":false,"recuperar":"${iso}","recuperarCerrar":true,"recuperarAuto":20}'`,
+    '[void](Envia @() @{})',
+    "'1: ' + $script:recuperarPedido + ' ' + $script:recuperarCerrar + ' ' + $script:recuperarAuto",
+    '$script:cuerpo = \'{"ok":true,"guardadas":0,"detener":false}\'',
+    '[void](Envia @() @{})',
+    "'2: [' + $script:recuperarPedido + '] ' + $script:recuperarCerrar + ' ' + $script:recuperarAuto",
+  ].join('\n'), { finas: false, procs: false })
+  assert.deepStrictEqual(salida, [`1: ${iso} True 20`, '2: [] False 0'])
+})
+
+test('Texto-Recup: formato fijo y nunca pasa de 200 caracteres (la función rechaza el envío entero si se pasa)', { skip: !PS }, () => {
+  const salida = correr([
+    `Texto-Recup '${PEDIDO}' 4 'en-curso' ([datetime]'2026-12-05 06:31:00')`,
+    "Texto-Recup '' 0 'tope-diario' ([datetime]'2026-12-05 18:05:00')",
+    `(Texto-Recup '${PEDIDO}' 3 ('detenido:' + ('x' * 400)) ([datetime]'2026-12-05 06:31:00')).Length`,
+    `Texto-Recup '${PEDIDO}' 6 'recuperado periodo' ([datetime]'2026-12-05 06:31:00')`,
+  ].join('\n'))
+  assert.strictEqual(salida[0], `recup ${PEDIDO} paso=4/6 en-curso 06:31`)
+  assert.strictEqual(salida[1], 'recup auto paso=0/6 tope-diario 18:05')
+  assert.strictEqual(salida[2], '200')
+  assert.strictEqual(salida[3], `recup ${PEDIDO} paso=6/6 recuperado-periodo 06:31`)
+})
+
+test('Pids-Matrix: solo el .exe EXACTO de la ruta guardada (sin importar mayúsculas); sin ruta guardada, ninguno', { skip: !PS }, () => {
+  const lista = `@(@{ Id = 1; Ruta = '${RUTA}'; Responde = $true }, @{ Id = 2; Ruta = '${OTRA}'; Responde = $true }, @{ Id = 3; Ruta = '${RUTA.toLowerCase()}'; Responde = $false }, @{ Id = 4; Ruta = ''; Responde = $true }, @{ Id = 5; Ruta = '${RUTA}.bak'; Responde = $true })`
+  const salida = correr([
+    `$l = ${lista}`,
+    `(Pids-Matrix $l '${RUTA}') -join ','`,
+    "'[' + ((Pids-Matrix $l '') -join ',') + ']'",
+    `(Relevantes $l '${RUTA}' | ForEach-Object { $_.Id }) -join ','`,
+    "(Relevantes $l '' | ForEach-Object { $_.Id }) -join ','",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['1,3', '[]', '1,3', '1,2,3,4,5'])
+})
+
+test('Esta-Visible y Segundos-De-Reloj: bordes del área y vuelta del reloj de 32 bits', { skip: !PS }, () => {
+  const a = '@{ x = 0.0; y = 0.0; w = 200.0; h = 300.0 }'
+  const r = (y, h = 35) => `@{ x = 0.0; y = ${y}.0; w = 200.0; h = ${h}.0 }`
+  const salida = correr([
+    `$a = ${a}`,
+    `Esta-Visible ${r(0)} $a`, `Esta-Visible ${r(265)} $a`, `Esta-Visible ${r(269)} $a`, `Esta-Visible ${r(400)} $a`,
+    `Esta-Visible ${r(0, 2)} $a`, 'Esta-Visible $null $a', `Esta-Visible ${r(900)} $null`,
+    'Segundos-De-Reloj ([uint32]1000) 61000',
+    'Segundos-De-Reloj ([uint32]4294960000) 6000',
+    'Segundos-De-Reloj ([uint32]5000) 5000',
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['True', 'True', 'False', 'False', 'False', 'False', 'True', '60', '13', '0'])
+})
+
+test('Segundos-Sin-Uso (real, GetLastInputInfo): devuelve segundos enteros en este PC', { skip: !PS || process.platform !== 'win32' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'espejo-uso-'))
+  const archivo = path.join(dir, 'uso.ps1')
+  const codigo = ["$ErrorActionPreference = 'Stop'", 'function Log([string]$m) { }', funcion('Segundos-De-Reloj'), funcion('Prepara-Nativos'), funcion('Segundos-Sin-Uso'), 'Segundos-Sin-Uso'].join('\n')
+  fs.writeFileSync(archivo, BOM + codigo.split(LF).join(CR + LF), 'utf8')
+  let r
+  try { r = spawnSync(PS, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', archivo], { encoding: 'utf8' }) } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+  assert.strictEqual(r.status, 0, r.stderr)
+  const n = Number(r.stdout.trim())
+  assert.ok(Number.isInteger(n) && n >= -1 && n < 10 * 365 * 24 * 3600, 'segundos: ' + r.stdout)
+})
+
+test('éxito: Matrix en otro informe → recuperado en los 6 peldaños, con latidos «en-curso», un solo clic y re-anclaje pedido', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:informe = 'otro'",
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+    "'reanclar=' + $script:reanclar + ' ya=' + $script:refrescarYa + ' errDesde=[' + $script:errDesde + ']'",
+    "'textos=' + ($script:textos -join '|')",
+    "'final=' + $script:matrixTexto",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=clic:i3,periodo:Últimas 24 horas')
+  assert.strictEqual(salida[1], 'reanclar=True ya=True errDesde=[]')
+  const textos = salida[2].replace('textos=', '').split('|')
+  assert.deepStrictEqual(textos.map((t) => /paso=(\d)\/6 (\S+)/.exec(t).slice(1, 3).join(' ')), ['1 en-curso', '2 en-curso', '3 en-curso', '4 en-curso', '5 en-curso', '6 recuperado'])
+  for (const t of textos) assert.ok(FORMATO_MATRIX.test(t) && t.length <= 200, t)
+  assert.ok(salida[3].startsWith('final=recup ' + PEDIDO + ' paso=6/6 recuperado '))
+})
+
+test('ya en el fusionado: salta los peldaños 3 y 4 (cero clics) y sigue con el periodo', { skip: !PS }, () => {
+  const salida = correr(["$script:informe = 'fusion'", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=periodo:Últimas 24 horas')
+})
+
+test('Matrix cerrado: lo abre una vez (sin esperar los 30 min de e1.7), cuenta en abrir.json y sigue la escalera', { skip: !PS }, () => {
+  const salida = correr([
+    // El lector lo abrió hace 5 min: Abre-Matrix normal diría «esperando»; la recuperación no espera.
+    veces('$archivoAbrir', 0.08),
+    "$script:informe = 'otro'",
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+    "'abrir=' + ((Get-Content $archivoAbrir -Raw | ConvertFrom-Json).veces.Count)",
+  ].join('\n'), { procs: false })
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=abre,clic:i3,periodo:Últimas 24 horas')
+  assert.strictEqual(salida[1], 'abrir=2')
+})
+
+test('Matrix cerrado con el tope de 6 aperturas en 24 h: «tope-diario» y no abre', { skip: !PS }, () => {
+  const salida = correr([veces('$archivoAbrir', 1, 2, 3, 4, 5, 6), `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'), { procs: false })
+  assert.strictEqual(salida[0], 'res=tope-diario paso=1 atendido=True bit=')
+})
+
+test('detiene en el 3 si «Informes» no se despliega: sin clic al ítem, sin periodo y sin re-anclar; la ventana minimizada se devuelve', { skip: !PS }, () => {
+  const salida = correr([
+    '$script:minimizada = $true; $script:desplegado = $false; $script:catClicFunciona = $false',
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+    "'reanclar=' + $script:reanclar",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=detenido:informes-no-despliega paso=3 atendido=True bit=muestra,clic:cat,oculta')
+  assert.strictEqual(salida[1], 'reanclar=False')
+})
+
+test('peldaño 3: «Informes» plegado se despliega con UN clic a la categoría y recién entonces va al ítem', { skip: !PS }, () => {
+  const salida = correr(['$script:desplegado = $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=clic:cat,clic:i3,periodo:Últimas 24 horas')
+})
+
+test('peldaño 4: el último ítem fuera de la vista se alcanza con la rueda por mensaje y nunca se hace clic fuera del área', { skip: !PS }, () => {
+  const salida = correr(['$script:scrollNecesario = 3', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=rueda,rueda,rueda,clic:i3,periodo:Últimas 24 horas')
+})
+
+test('detiene en el 4: si tras el tope de ruedas sigue fuera de la vista, no hace clic y devuelve la ventana', { skip: !PS }, () => {
+  const salida = correr(['$script:minimizada = $true; $script:scrollNecesario = 999', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  const m = /^res=detenido:informe-fuera-de-vista paso=4 atendido=True bit=muestra,((?:rueda,)+)oculta$/.exec(salida[0])
+  assert.ok(m, salida[0])
+  assert.strictEqual(m[1].split(',').filter(Boolean).length, 13)
+})
+
+test('peldaño 4: elige el ÚLTIMO ítem HABILITADO (si el último está deshabilitado, el anterior)', { skip: !PS }, () => {
+  const salida = correr(['$script:ultimoHabilitado = $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.ok(salida[0].startsWith('res=detenido:no-cargo-fusionado paso=4 atendido=True bit=clic:i2'), salida[0])
+})
+
+test('detiene en el 4 si el clic no carga el fusionado en 30 s: no sigue al periodo ni re-ancla', { skip: !PS }, () => {
+  const salida = correr(['$script:cargaFusion = $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', "'espera=' + $script:tiempo + ' reanclar=' + $script:reanclar"].join('\n'))
+  assert.strictEqual(salida[0], 'res=detenido:no-cargo-fusionado paso=4 atendido=True bit=clic:i3')
+  assert.ok(/^espera=\d+ reanclar=False$/.test(salida[1]) && Number(/\d+/.exec(salida[1])[0]) >= 30, salida[1])
+})
+
+test('periodo-a-mano: si Matrix no toma «Últimas 24 horas» sigue y no es falla', { skip: !PS }, () => {
+  const salida = correr(["$script:periodoRes = 'no-cambia'", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', "'reanclar=' + $script:reanclar"].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado-periodo-a-mano paso=6 atendido=True bit=clic:i3,periodo:Últimas 24 horas')
+  assert.strictEqual(salida[1], 'reanclar=True')
+})
+
+test('barrera de uso: con el PC usado hace menos de 10 min no toca nada y reintenta (no queda atendido)', { skip: !PS }, () => {
+  const salida = correr([
+    '$script:sinUso = 120',
+    `$r = Recuperar-Matrix '${PEDIDO}' $true`, 'Resumen $r',
+    '$script:sinUso = 599',
+    `$r = Recuperar-Matrix '${PEDIDO}' $true`, 'Resumen $r',
+    '$script:sinUso = -1',
+    `$r = Recuperar-Matrix '${PEDIDO}' $true`, 'Resumen $r',
+    '$script:sinUso = 600',
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r',
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=espera-uso paso=0 atendido=False bit=')
+  assert.strictEqual(salida[1], 'res=espera-uso paso=0 atendido=False bit=')
+  assert.strictEqual(salida[2], 'res=espera-uso paso=0 atendido=False bit=')
+  assert.strictEqual(salida[3], 'res=recuperado paso=6 atendido=True bit=clic:i3,periodo:Últimas 24 horas')
+})
+
+test('barrera de licencia (con o sin tabla) y de sesión bloqueada: no hace ni un clic', { skip: !PS }, () => {
+  const salida = correr([
+    '$script:licencia = $true',
+    `$r = Recuperar-Matrix '${PEDIDO}' $true`, 'Resumen $r',
+    '$script:licencia = $false; $script:bloqueada = $true',
+    `$r = Recuperar-Matrix '${PEDIDO}' $true`, 'Resumen $r',
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=licencia paso=0 atendido=True bit=')
+  assert.strictEqual(salida[1], 'res=bloqueada paso=0 atendido=False bit=')
+})
+
+test('Matrix recién abierto con la licencia a la vista: se detiene sin clic', { skip: !PS }, () => {
+  const salida = correr(['$script:licencia = $true', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'), { procs: false })
+  assert.strictEqual(salida[0], 'res=licencia paso=1 atendido=True bit=abre')
+})
+
+test('NUNCA mata otro PID: con Matrix colgado y permiso de cerrar, solo cierra el .exe de matrix-ruta.txt y lo reabre', { skip: !PS }, () => {
+  const salida = correr([
+    '$script:procs.Clear()',
+    `Add-Proc 100 '${RUTA}' $false`,
+    `Add-Proc 200 '${OTRA}' $true`,
+    "Add-Proc 201 '' $true",
+    `Add-Proc 202 '${RUTA}.old' $true`,
+    `$r = Recuperar-Matrix '${PEDIDO}' $true`,
+    'Resumen $r',
+    "'cierres=' + ((Get-Content $archivoCierres -Raw | ConvertFrom-Json).veces.Count)",
+    "'quedan=' + (($script:procs | ForEach-Object { $_.Id }) -join ',')",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=cierra:100,abre,clic:i3,periodo:Últimas 24 horas')
+  assert.strictEqual(salida[1], 'cierres=1')
+  assert.strictEqual(salida[2], 'quedan=200,201,202,300')
+})
+
+test('sin matrix-ruta.txt no cierra nada («detenido:sin-pid»), aunque haya permiso', { skip: !PS }, () => {
+  const salida = correr([
+    'Remove-Item $archivoRutaMatrix',
+    '$script:procs.Clear()',
+    `Add-Proc 100 '${RUTA}' $false`,
+    `$r = Recuperar-Matrix '${PEDIDO}' $true`,
+    'Resumen $r',
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=detenido:sin-pid paso=2 atendido=True bit=')
+})
+
+test('sin permiso de cerrar, Matrix colgado → «detenido:no-responde» sin cerrar nada; con permiso, UN cierre y no un bucle', { skip: !PS }, () => {
+  const salida = correr([
+    '$script:procs.Clear()',
+    `Add-Proc 100 '${RUTA}' $false`,
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+    // Con permiso, pero el Matrix reabierto sigue colgado: un solo cierre.
+    '$script:procs.Clear()',
+    `Add-Proc 100 '${RUTA}' $false`,
+    "function Lanza-Minimizado([string]$ruta) { $script:bit.Add('abre'); Add-Proc 300 $ruta $false; return $true }",
+    '$script:bit.Clear()',
+    `$r = Recuperar-Matrix '${PEDIDO}' $true`,
+    'Resumen $r',
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=detenido:no-responde paso=2 atendido=True bit=')
+  assert.strictEqual(salida[1], 'res=detenido:no-responde paso=2 atendido=True bit=cierra:100,abre')
+})
+
+test('tope de 3 cierres en 24 h (cierres.json): no cierra; los de hace más de 24 h no cuentan', { skip: !PS }, () => {
+  const salida = correr([
+    '$script:procs.Clear()',
+    `Add-Proc 100 '${RUTA}' $false`,
+    veces('$archivoCierres', 1, 2, 3),
+    `$r = Recuperar-Matrix '${PEDIDO}' $true`,
+    'Resumen $r',
+    veces('$archivoCierres', 30, 26, 1),
+    '$script:bit.Clear()',
+    `$r = Recuperar-Matrix '${PEDIDO}' $true`,
+    'Resumen $r',
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=tope-cierres paso=2 atendido=True bit=')
+  assert.ok(salida[1].startsWith('res=recuperado paso=6') && salida[1].includes('cierra:100'), salida[1])
+})
+
+test('un pedido manual se atiende UNA vez: el mismo no repite, uno nuevo sí, y «espera-uso» no lo da por atendido', { skip: !PS }, () => {
+  const otro = '2026-12-05T13:00:00.000Z'
+  const salida = correr([
+    '$script:sinUso = 30',
+    `$script:recuperarPedido = '${PEDIDO}'`,
+    "[void](Atiende-Recuperar 'otro-informe'); 'a: ' + ($script:bit -join ',') + ' texto=' + $script:matrixTexto.Split(' ')[3]",
+    '$script:sinUso = 900',
+    "[void](Atiende-Recuperar 'otro-informe'); 'b: ' + ($script:bit -join ',')",
+    "$script:informe = 'otro'",
+    "[void](Atiende-Recuperar 'otro-informe'); 'c: ' + ($script:bit -join ',')",
+    `$script:recuperarPedido = '${otro}'`,
+    "[void](Atiende-Recuperar 'otro-informe'); 'd: ' + ($script:bit -join ',')",
+    "'ultimo=' + (Lee-EstadoRecuperar).ultimo",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'a:  texto=espera-uso')
+  assert.strictEqual(salida[1], 'b: clic:i3,periodo:Últimas 24 horas')
+  assert.strictEqual(salida[2], 'c: clic:i3,periodo:Últimas 24 horas')
+  assert.strictEqual(salida[3], 'd: clic:i3,periodo:Últimas 24 horas,clic:i3,periodo:Últimas 24 horas')
+  assert.strictEqual(salida[4], `ultimo=${otro}`)
+})
+
+test('un pedido que revienta a mitad queda atendido (no se repite solo) y el error va al log y a la clave matrix', { skip: !PS }, () => {
+  const salida = correr([
+    "function Recup-Informes($v) { throw 'UIA se cayó' }",
+    `$script:recuperarPedido = '${PEDIDO}'`,
+    "[void](Atiende-Recuperar 'otro-informe')",
+    "'ultimo=' + (Lee-EstadoRecuperar).ultimo + ' matrix=' + $script:matrixTexto.Split(' ')[3]",
+    "$script:bit.Clear(); [void](Atiende-Recuperar 'otro-informe'); 'bit=[' + ($script:bit -join ',') + ']'",
+    "'log=' + (@($script:logs | Where-Object { $_ -like '*UIA se cayó*' }).Count -gt 0)",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, [`ultimo=${PEDIDO} matrix=detenido:error`, 'bit=[]', 'log=True'])
+})
+
+test('Atiende-Recuperar: un pedido vigente no corre durante una recarga de historia ni con ESPEJO_RECUPERAR=0', { skip: !PS }, () => {
+  const salida = correr([
+    `$script:recuperarPedido = '${PEDIDO}'`,
+    '$script:recarga = @{ x = 1 }',
+    "[void](Atiende-Recuperar 'otro-informe'); 'recarga: [' + ($script:bit -join ',') + ']'",
+    '$script:recarga = $null; $script:recuperarOk = $false',
+    "[void](Atiende-Recuperar 'otro-informe'); 'apagado: [' + ($script:bit -join ',') + ']'",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['recarga: []', 'apagado: []'])
+})
+
+test('regla automática: apagada, bajo el umbral y con «sin filas nuevas» (error vacío) no hace NADA', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:informe = 'otro'",
+    '$script:recuperarAuto = 0; $script:errDesde = (Get-Date).AddMinutes(-90)',
+    "[void](Atiende-Recuperar 'sin-matrix'); 'apagada: [' + ($script:bit -join ',') + ']'",
+    '$script:recuperarAuto = 15; $script:errDesde = (Get-Date).AddMinutes(-14)',
+    "[void](Atiende-Recuperar 'otro-informe'); 'bajo: [' + ($script:bit -join ',') + ']'",
+    // Matrix lee bien y no hay filas nuevas (colación): no hay error → ni siquiera cuenta el tiempo.
+    '$script:errDesde = (Get-Date).AddMinutes(-90)',
+    "[void](Atiende-Recuperar ''); 'sin-filas: [' + ($script:bit -join ',') + '] errDesde=[' + $script:errDesde + ']'",
+    '$script:errDesde = (Get-Date).AddMinutes(-90)',
+    "[void](Atiende-Recuperar 'sin-boton'); 'otro-error: [' + ($script:bit -join ',') + ']'",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['apagada: []', 'bajo: []', 'sin-filas: [] errDesde=[]', 'otro-error: []'])
+})
+
+test('regla automática: con el error sostenido ≥ N min y el PC sin uso actúa, SIN cerrar Matrix, y deja «recup auto …»', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:informe = 'otro'; $script:recuperarAuto = 15",
+    '$script:errDesde = (Get-Date).AddMinutes(-16)',
+    "[void](Atiende-Recuperar 'otro-informe'); 'a: ' + ($script:bit -join ',')",
+    "'texto=' + $script:matrixTexto.Split(' ')[1] + ' ' + $script:matrixTexto.Split(' ')[3]",
+    "'rec=' + ((Get-Content $archivoRecuperaciones -Raw | ConvertFrom-Json).veces.Count) + ' errDesde=[' + $script:errDesde + ']'",
+    // Matrix colgado y sin permiso de cerrar: no cierra.
+    '$script:procs.Clear()',
+    `Add-Proc 100 '${RUTA}' $false`,
+    'Remove-Item $archivoRecuperaciones',
+    '$script:bit.Clear(); $script:errDesde = (Get-Date).AddMinutes(-20); $script:recuperarCerrar = $false',
+    "[void](Atiende-Recuperar 'excepcion'); 'b: ' + ($script:bit -join ',') + ' texto=' + $script:matrixTexto.Split(' ')[3]",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'a: clic:i3,periodo:Últimas 24 horas')
+  assert.strictEqual(salida[1], 'texto=auto recuperado')
+  assert.strictEqual(salida[2], 'rec=1 errDesde=[]')
+  assert.strictEqual(salida[3], 'b:  texto=detenido:no-responde')
+})
+
+test('regla automática: solo cierra Matrix si hay un pedido vigente CON permiso de cerrar', { skip: !PS }, () => {
+  const salida = correr([
+    '$script:procs.Clear()',
+    `Add-Proc 100 '${RUTA}' $false`,
+    '$script:recuperarAuto = 15; $script:errDesde = (Get-Date).AddMinutes(-20); $script:recuperarCerrar = $true',
+    "[void](Atiende-Recuperar 'excepcion'); 'bit=' + ($script:bit -join ',')",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'bit=cierra:100,abre,clic:i3,periodo:Últimas 24 horas')
+})
+
+test('regla automática: como mucho 1 cada 30 min y 6 en 24 h («tope-diario» queda escrito)', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:informe = 'otro'; $script:recuperarAuto = 15",
+    veces('$archivoRecuperaciones', 0.17),
+    '$script:errDesde = (Get-Date).AddMinutes(-60)',
+    "[void](Atiende-Recuperar 'otro-informe'); 'espacio: [' + ($script:bit -join ',') + '] texto=[' + $script:matrixTexto + ']'",
+    veces('$archivoRecuperaciones', 3, 6, 9, 12, 15, 18),
+    '$script:errDesde = (Get-Date).AddMinutes(-60)',
+    "[void](Atiende-Recuperar 'otro-informe'); 'diario: [' + ($script:bit -join ',') + '] ' + $script:matrixTexto.Split(' ')[1] + ' ' + $script:matrixTexto.Split(' ')[3]",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'espacio: [] texto=[]')
+  assert.strictEqual(salida[1], 'diario: [] auto tope-diario')
+})
+
+test('regla automática: con el PC en uso espera (no gasta el cupo) y con licencia en pantalla avisa y no toca', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:informe = 'otro'; $script:recuperarAuto = 15; $script:errDesde = (Get-Date).AddMinutes(-30); $script:sinUso = 100",
+    "[void](Atiende-Recuperar 'otro-informe'); 'uso: [' + ($script:bit -join ',') + '] ' + $script:matrixTexto.Split(' ')[3] + ' archivo=' + (Test-Path $archivoRecuperaciones)",
+    '$script:sinUso = 900; $script:licencia = $true',
+    "[void](Atiende-Recuperar 'sin-tabla'); 'licencia: [' + ($script:bit -join ',') + '] ' + $script:matrixTexto.Split(' ')[3]",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['uso: [] espera-uso archivo=False', 'licencia: [] licencia'])
+})
+
+test('el texto «recup» de cada paso cabe en la clave matrix (≤200) y respeta el formato que lee la PWA', { skip: !PS }, () => {
+  const salida = correr(['$script:scrollNecesario = 2', `$r = Recuperar-Matrix '${PEDIDO}' $true`, '$script:textos | ForEach-Object { $_ }'].join('\n'))
+  assert.ok(salida.length >= 6)
+  for (const t of salida) assert.ok(FORMATO_MATRIX.test(t) && t.length <= 200, t)
+})
+
+test('«fin» de la función (llave revocada) en medio de la escalera: se detiene sin más clics', { skip: !PS }, () => {
+  const salida = correr(["$script:respuesta = 'fin'", `$r = Recuperar-Matrix '${PEDIDO}' $false`, "'fin=' + $r.fin + ' bit=[' + ($script:bit -join ',') + ']'"].join('\n'))
+  assert.strictEqual(salida[0], 'fin=True bit=[]')
+})
+
+test('el bucle principal: la escalera corre después de Puerta 0, el texto «recup» manda sobre las frases de e1.7 y el ciclo siguiente va ya', () => {
+  const iP0 = LECTOR.indexOf('$pp = @(Paso-P0 $res')
+  const iRec = LECTOR.indexOf('$ra12 = @(Atiende-Recuperar $errC)')
+  const iMin = LECTOR.indexOf('try { Minimiza-Matrix } catch { }')
+  assert.ok(iP0 > 0 && iRec > iP0 && iMin > iRec)
+  assert.ok(LECTOR.includes("$hayRecup = ([string]$script:matrixTexto -like 'recup *')"))
+  assert.ok(LECTOR.includes('if ($script:refrescarYa) { $script:refrescarYa = $false; $espera = 5; $refrescar = $true }'))
+  assert.ok(LECTOR.includes('$script:estCActual = $estC'))
+  // Con el periodo relativo, cada «Actualizar» re-ancla por contenido.
+  assert.strictEqual((LECTOR.match(/\(\$refrescar -and \$script:periodoRelativo\)/g) || []).length, 2)
+})
