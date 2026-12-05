@@ -117,7 +117,7 @@ $ErrorActionPreference = 'Continue'
 #     y abrir Matrix) y `recuperarAuto` (minutos de la regla automática; sin campo = apagada). El pedido se atiende UNA vez
 #     (<dir>\recuperar.json), salvo «espera-uso» y «bloqueada», que reintentan en el ciclo siguiente mientras siga vigente.
 #   · Escalera de 6 peldaños que se detiene en el primero que falla, sin deshacer nada: 0 barreras (licencia en pantalla,
-#     sesión bloqueada y PC usado hace menos de 10 min con GetLastInputInfo), 1 Matrix abierto (misma vía y tope de 6/24 h
+#     sesión bloqueada y PC usado hace menos de 10 min con GetLastInputInfo, solo en la regla automática desde e1.12.2), 1 Matrix abierto (misma vía y tope de 6/24 h
 #     que e1.7, sin esperar los 30 min), 2 responde (Process.Responding y que el escaneo conteste; si no y el pedido lo
 #     permite: CloseMainWindow, 20 s, Kill solo si sigue vivo; solo el PID del .exe de matrix-ruta.txt; 3 cierres/24 h en
 #     cierres.json), 3 «Informes» desplegado, 4 clic por mensaje al último ítem habilitado de «Informes» (con rueda por
@@ -130,7 +130,7 @@ $ErrorActionPreference = 'Continue'
 #   · Con el periodo fuera de «Usuario definido», cada «Actualizar» re-ancla por contenido (el inicio de la tabla se corre).
 #   · Clave «matrix» (tope 200): «recup <pedidoISO|auto> paso=N/6 <resultado> HH:mm»; sin claves nuevas en el latido.
 #   · ESPEJO_RECUPERAR=0 apaga todo esto. Plomería probada con arnés; calidad sin verificar en planta.
-$VERSION = 'e1.12.1'
+$VERSION = 'e1.12.2'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -2734,7 +2734,10 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
   }
   if ($script:bloqueada) { return (Fin-Recup 0 'bloqueada' $false) }
   $sin = [int](Segundos-Sin-Uso)
-  if ($sin -lt $RECUP_USO_MIN_SEG) { return (Fin-Recup 0 'espera-uso' $false) }
+  # e1.12.2: el pedido manual (botón de la PWA) no espera a que el PC quede libre: en planta GetLastInputInfo marcó «en uso»
+  # 20 min seguidos sin nadie en el PC. La espera queda solo para la regla automática.
+  if ($auto -and $sin -lt $RECUP_USO_MIN_SEG) { return (Fin-Recup 0 'espera-uso' $false) }
+  if (-not $auto -and $sin -lt $RECUP_USO_MIN_SEG) { Log ('recuperar: pedido manual con el PC usado hace ' + $sin + ' s: sigue igual (e1.12.2).') }
   if ($auto) { Anota-VecesDe $archivoRecuperaciones $recs $ahora }
 
   # Peldaños 1 y 2 (con un solo cierre y reapertura si no responde y se permitió cerrar).
