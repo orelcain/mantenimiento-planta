@@ -27,7 +27,9 @@ describe('INSTALAR_LECTOR_ESPEJO_PS1', () => {
   }
 
   it('Invoke solo sobre «Actualizar» y (e1.10) sobre el control de nombre exacto «Puerta 0» / «Pieza pieza Grader»', () => {
-    expect(S.match(/\.Invoke\(\)/g)?.length).toBe(3)
+    // e1.12.1: +1 en Invoca-Boton (peldaño 4 de recuperar pulsa «Actualizar» una vez por ítem).
+    expect(S.match(/\.Invoke\(\)/g)?.length).toBe(4)
+    expect(fn('Invoca-Boton')).toContain('InvokePattern')
     expect(fn('Ciclo')).toContain('$boton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()')
     expect(fn('Alterna-P0')).toContain('$bot = Boton-Actualizar (Ventana-De $fp.p0.el)')
     expect(fn('Alterna-P0')).toContain('$bot.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()')
@@ -146,7 +148,7 @@ describe('INSTALAR_LECTOR_ESPEJO_PS1', () => {
   })
 
   it('es la versión e1.12 (una sola línea $VERSION) y avisa arranque, actualización y rango en el latido', () => {
-    expect(S.match(/^\$VERSION = 'e[0-9.]+'\r?$/gm)).toEqual(["$VERSION = 'e1.12'"])
+    expect(S.match(/^\$VERSION = 'e[0-9.]+'\r?$/gm)).toEqual(["$VERSION = 'e1.12.1'"])
     expect(S).toContain('version = $VERSION; arranque = $script:arranque; actualiz = [string]$script:actualiz; ajuste = [string]$script:ajuste;')
     expect(S).not.toMatch(/version = 'e1\.[0-2]'/)
   })

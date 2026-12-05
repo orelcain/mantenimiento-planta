@@ -184,10 +184,14 @@ function desdeLectura(r: RecuperacionLeida, pedidoPor: string | null): EstadoRec
     case 'tope-diario':
       return { ...base, modo: 'no-se-puede', tono: 'warning', etiqueta: 'No se puede', titulo: 'Ya llegó al tope de intentos de las últimas 24 h', detalle: 'Como mucho abre Matrix 6 veces al día y recupera 6 veces al día: hay que revisarlo en el PC de planta.', paso: null }
     default: {
-      const motivo = r.resultado.startsWith('detenido:') ? r.resultado.slice('detenido:'.length) : r.resultado
+      const crudo = r.resultado.startsWith('detenido:') ? r.resultado.slice('detenido:'.length) : r.resultado
+      // Desde e1.12.1 el lector agrega «|<diagnóstico>» (ítem pulsado, encabezados que vio…) tras el motivo.
+      const corte = crudo.indexOf('|')
+      const motivo = corte < 0 ? crudo : crudo.slice(0, corte)
+      const diagnostico = corte < 0 ? '' : crudo.slice(corte + 1)
       const { causa, consejo } = motivoDetenido(motivo)
       const dondeParo = r.paso > 0 ? `Se detuvo en el paso ${r.paso}: ${causa}` : `Se detuvo: ${causa}`
-      return { ...base, modo: 'detenido', tono: 'critical', etiqueta: 'Se detuvo', titulo: dondeParo, detalle: `Matrix quedó como estaba. ${consejo}`, paso: r.paso > 0 ? r.paso : null }
+      return { ...base, modo: 'detenido', tono: 'critical', etiqueta: 'Se detuvo', titulo: dondeParo, detalle: `Matrix quedó como estaba. ${consejo}${diagnostico ? ` Diagnóstico: ${diagnostico}.` : ''}`, paso: r.paso > 0 ? r.paso : null }
     }
   }
 }
