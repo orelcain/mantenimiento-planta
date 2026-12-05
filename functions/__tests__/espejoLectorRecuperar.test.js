@@ -189,8 +189,8 @@ const veces = (variable, ...horas) =>
   `$v = @(${horas.map((h) => `(Get-Date).AddHours(${-h}).ToString('yyyy-MM-ddTHH:mm:ss')`).join(', ')}); ` +
   `[IO.File]::WriteAllText(${variable}, ('{"veces":["' + ($v -join '","') + '"]}'), $UTF8)`
 
-test('la versión del lector es e1.12.2 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
-  assert.strictEqual(VERSION, 'e1.12.2')
+test('la versión del lector es e1.13 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
+  assert.strictEqual(VERSION, 'e1.13')
   assert.ok(LECTOR.includes('function Elige-Periodo-Forzado('))
   const paso = funcion('Paso-Periodo')
   assert.ok(!paso.includes('forzar') && !paso.includes('Forzado'))
@@ -683,7 +683,7 @@ test('«fin» de la función (llave revocada) en medio de la escalera: se detien
 
 test('el bucle principal: la escalera corre después de Puerta 0, el texto «recup» manda sobre las frases de e1.7 y el ciclo siguiente va ya', () => {
   const iP0 = LECTOR.indexOf('$pp = @(Paso-P0 $res')
-  const iRec = LECTOR.indexOf('$ra12 = @(Atiende-Recuperar $errC)')
+  const iRec = LECTOR.indexOf('$ra12 = @(Atiende-Recuperar $errC $clasicoC)')
   const iMin = LECTOR.indexOf('try { Minimiza-Matrix } catch { }')
   assert.ok(iP0 > 0 && iRec > iP0 && iMin > iRec)
   assert.ok(LECTOR.includes("$hayRecup = ([string]$script:matrixTexto -like 'recup *')"))
@@ -692,3 +692,86 @@ test('el bucle principal: la escalera corre después de Puerta 0, el texto «rec
   // Con el periodo relativo, cada «Actualizar» re-ancla por contenido.
   assert.strictEqual((LECTOR.match(/\(\$refrescar -and \$script:periodoRelativo\)/g) || []).length, 2)
 })
+
+// ---- e1.13: periodo en el ciclo normal y el clásico como «otro-informe» ----
+const AUTO = [
+  "$archivoPeriodoRueda = Join-Path $dir 'periodo-rueda.json'; $script:periodoAuto = $true",
+  "$script:comboValor = 'Usuario definido'",
+  "function Ventana-Raiz($el) { return 'ventana' }",
+  "function Combo-Periodo($v) { return @{ error = ''; el = 'combo'; valor = $script:comboValor; items = @(); nombres = [string[]]@('Usuario definido', 'Hoy', 'Últimas 24 horas') } }",
+  funcion('Elige-Periodo'),
+  "function PA([bool]$fus = $true, [bool]$rec = $false, [bool]$blo = $false) { $c = Periodo-Auto 'grilla' $fus $rec $blo; $n = 0; if (Test-Path $archivoPeriodoRueda) { $n = (Get-Content $archivoPeriodoRueda -Raw | ConvertFrom-Json).veces.Count }; return ('c=' + $c + ' n=' + $n + ' bit=' + ($script:bit -join ',')) }",
+].join('\n')
+
+test('e1.13 · ciclo normal: con el fusionado fuera de «Últimas 24 horas» la elige (Select o rueda) y re-ancla; 1 cada 30 min', { skip: !PS }, () => {
+  const salida = correr([
+    AUTO,
+    "$script:periodoRes = 'elegida-rueda'; PA",
+    "$script:bit.Clear(); PA",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'c=True n=1 bit=periodo:Últimas 24 horas')
+  assert.strictEqual(salida[1], 'c=False n=1 bit=')
+})
+
+test('e1.13 · ciclo normal: nunca en RECARGA, con sesión bloqueada, sin fusionado (clásico) ni apagado; ya en la opción no gasta cupo', { skip: !PS }, () => {
+  const salida = correr([
+    AUTO,
+    'PA $true $true $false', 'PA $true $false $true', 'PA $false $false $false',
+    '$script:periodoAuto = $false; PA', '$script:periodoAuto = $true',
+    "$script:comboValor = 'Últimas 24 horas'; PA",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['c=False n=0 bit=', 'c=False n=0 bit=', 'c=False n=0 bit=', 'c=False n=0 bit=', 'c=False n=0 bit='])
+})
+
+test('e1.13 · ciclo normal: tope de 6 en 24 h; los de hace más de 24 h no cuentan; un intento fallido cuenta igual', { skip: !PS }, () => {
+  const salida = correr([
+    AUTO,
+    veces('$archivoPeriodoRueda', 1, 2, 3, 4, 5, 6), 'PA',
+    veces('$archivoPeriodoRueda', 30, 26, 1), "$script:periodoRes = 'rueda-no-cambia'; PA",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'c=False n=6 bit=')
+  assert.strictEqual(salida[1], 'c=False n=2 bit=periodo:Últimas 24 horas')
+})
+
+test('e1.13 · el ciclo pide el periodo automático tras Paso-Periodo, con recarga y bloqueo, y solo si Paso-Periodo no cambió nada', () => {
+  assert.ok(LECTOR.includes('if (-not $cambioPer) { try { $cambioPer = [bool](@(Periodo-Auto $foto.el ([bool]$foto.fusion) $recarga ([bool]$script:bloqueada)) | Select-Object -Last 1) }'))
+  assert.ok(LECTOR.indexOf('Periodo-Auto $foto.el') > LECTOR.indexOf('@(Paso-Periodo $foto.el'))
+  assert.ok(LECTOR.includes("$periodoAuto = ($env:ESPEJO_PERIODO_AUTO -ne '0')"))
+  // El clásico cuenta para la regla automática solo fuera de una recarga, y el error del latido no cambia.
+  assert.ok(LECTOR.includes('$clasicoC = [bool]((-not $rec) -and (-not [string]$res.error) -and $res.el -and (-not $res.fusion))'))
+})
+
+test('e1.13 · periodo por rueda en la recuperación: «recuperado» (no «a mano»)', { skip: !PS }, () => {
+  const salida = correr(["$script:periodoRes = 'elegida-rueda'", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=clic:i3,periodo:Últimas 24 horas')
+})
+
+test('e1.13 · regla automática: el clásico leído sin error cuenta como «otro-informe» y vuelve al fusionado; sin la señal, nada', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:informe = 'pieza'; $script:recuperarAuto = 15",
+    // Primera vez: empieza a contar, aún no actúa.
+    "[void](Atiende-Recuperar '' $true); 'a: [' + ($script:bit -join ',') + '] cuenta=' + [bool]$script:errDesde",
+    '$script:errDesde = (Get-Date).AddMinutes(-16)',
+    "[void](Atiende-Recuperar '' $true); 'b: ' + ($script:bit -join ',') + ' ' + $script:matrixTexto.Split(' ')[3]",
+    "$script:informe = 'pieza'; $script:bit.Clear(); Remove-Item $archivoRecuperaciones; $script:errDesde = (Get-Date).AddMinutes(-16)",
+    "[void](Atiende-Recuperar ''); 'c: [' + ($script:bit -join ',') + '] errDesde=[' + $script:errDesde + ']'",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'a: [] cuenta=True')
+  assert.strictEqual(salida[1], 'b: clic:i3,periodo:Últimas 24 horas recuperado')
+  assert.strictEqual(salida[2], 'c: [] errDesde=[]')
+})
+
+test('e1.13 · pedido manual con el clásico a la vista: lleva al fusionado', { skip: !PS }, () => {
+  const salida = correr(["$script:informe = 'pieza'", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=clic:i3,periodo:Últimas 24 horas')
+})
+test('Codex · ciclo normal: si periodo-rueda.json no se puede guardar, el espacio de 30 min se respeta en memoria', { skip: !PS }, () => {
+  const salida = correr([
+    AUTO,
+    "$archivoPeriodoRueda = Join-Path $dir 'no-existe\periodo-rueda.json'",
+    "$script:periodoRes = 'rueda-no-cambia'; [void](Periodo-Auto 'grilla' $true $false $false); $script:bit -join ','",
+    "$script:bit.Clear(); [void](Periodo-Auto 'grilla' $true $false $false); '[' + ($script:bit -join ',') + ']'",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['periodo:Últimas 24 horas', '[]'])
+})
+// ---- fin e1.13 ----

@@ -49,6 +49,7 @@ function Espera([double]$s) { }
 function Ventana-Raiz($el) { return $null }
 $script:valorFalso = 'Usuario definido'
 $script:selects = 0
+$script:muescas = 0
 $script:selectCambia = $false
 $script:hayCombo = $true
 $script:opcionesFalsas = [string[]]@('Usuario definido', 'Hoy', 'Ayer', 'Ultimas 24 horas', 'Esta semana')
@@ -69,6 +70,9 @@ function Combo-Periodo($ventana) {
   if (-not $script:hayCombo) { return @{ error = 'sin-combo'; el = $null; valor = ''; items = @(); nombres = [string[]]@() } }
   return @{ error = ''; el = 'combo'; valor = $script:valorFalso; items = @($script:opcionesFalsas | ForEach-Object { Item-Falso $_ }); nombres = $script:opcionesFalsas }
 }
+# e1.13: la rueda por mensaje no mueve este combo falso (como un Qt que no la acepta).
+function Recup-Rueda($area, [int]$d) { $script:muescas++; return '' }
+function Recup-Minimizada($v) { return $false }
 function Paso([bool]$rec = $false, [bool]$blo = $false) { $c = Paso-Periodo 'el' $rec $blo; return ('cambio=' + $c + ' sel=' + $script:selects + ' rel=' + $script:periodoRelativo + ' | ' + $script:periodoTexto) }
 `
 
@@ -126,17 +130,19 @@ test('encendido: elige una sola vez por archivo, aunque el lector se reinicie; u
   ])
 })
 
-test('encendido: Qt no toma el Select → «no-cambia» y no reintenta; ya en la opción → no elige', { skip: !PS }, () => {
+test('encendido: Qt no toma el Select ni la rueda (e1.13) → «rueda-no-cambia» tras 2 muescas y no reintenta; ya en la opción → no elige', { skip: !PS }, () => {
   const salida = correr([
     "[IO.File]::WriteAllText($archivoPeriodo, '')",
     'Paso',
     'Paso',
     "Remove-Item $archivoPeriodoHecho; $script:valorFalso = 'Ultimas 24 horas'; Paso",
+    "'muescas=' + $script:muescas",
   ].join('\n'))
   assert.deepStrictEqual(salida, [
-    'cambio=False sel=1 rel=False | no-cambia:Ultimas 24 horas valor=Usuario definido ops=Usuario definido;Hoy;Ayer;Ultimas 24 horas;Esta semana',
-    'cambio=False sel=1 rel=False | no-cambia:Ultimas 24 horas valor=Usuario definido ops=Usuario definido;Hoy;Ayer;Ultimas 24 horas;Esta semana',
+    'cambio=False sel=1 rel=False | rueda-no-cambia:Ultimas 24 horas valor=Usuario definido ops=Usuario definido;Hoy;Ayer;Ultimas 24 horas;Esta semana',
+    'cambio=False sel=1 rel=False | rueda-no-cambia:Ultimas 24 horas valor=Usuario definido ops=Usuario definido;Hoy;Ayer;Ultimas 24 horas;Esta semana',
     'cambio=False sel=1 rel=True | ya-en:Ultimas 24 horas valor=Ultimas 24 horas ops=Usuario definido;Hoy;Ayer;Ultimas 24 horas;Esta semana',
+    'muescas=2',
   ])
 })
 
