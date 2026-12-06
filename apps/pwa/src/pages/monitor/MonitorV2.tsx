@@ -1245,6 +1245,8 @@ export interface MonitorV2Props {
   /** Bajo el gráfico: el control del pulso («se refresca en ~N s · actualizar ahora») que deja `ReglaDeRitmo` con
       `parte="maquinas"`. La tabla «Cada máquina» ya no va: vive en la tarjeta Ritmo de la franja. Si falta, la tarjeta Máquinas de siempre. */
   ritmoLinea?: ReactNode
+  /** Tarjeta «Grader» (resumen público del espejo, `live.grader`), bajo Ritmo. Sin ella, nada. */
+  graderTurno?: ReactNode
   /** Lo que cada Baader aporta al promedio y cómo se compara consigo misma (`armarAporte`): la tarjeta Ritmo y su detalle. */
   aporte?: DatosAporte | null
   /** El control del pulso (`PulsoVivo`) para el detalle de Ritmo: el mismo que `ritmoLinea` deja bajo el gráfico. */
@@ -1604,6 +1606,7 @@ function MonitorV2Cuerpo(p: MonitorV2Props & { rep: Reproduccion }) {
             </ul>
           </Tarjeta>
         )}
+      {p.graderTurno ? <div className="min-w-0">{p.graderTurno}</div> : null}
 
       {/* «Ver más del turno»: lo que ya no vive en la vista principal (el Duelo exprés, las fallas y a dónde se fue el tiempo)
           y, debajo, lo de siempre. */}

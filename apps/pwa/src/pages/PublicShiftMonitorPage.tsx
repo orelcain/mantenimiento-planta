@@ -7285,6 +7285,7 @@ function MonitorDelToken() {
               }}
               /* Bajo el gráfico solo queda el control del pulso: la tabla «Cada máquina · aporte» es ahora la tarjeta Ritmo de la franja. */
               ritmoLinea={<ReglaDeRitmo {...reglaPropsBase} parte="maquinas" />}
+              graderTurno={conGrader && live.grader ? <TarjetaGraderTurno g={live.grader} /> : null}
               /* La tarjeta Ritmo y su detalle: aporte de cada Baader al promedio y cómo se compara consigo misma. Con las referencias que
                  EXCLUYEN el turno que se está mirando (mirando un turno pasado «vs último» se comparaba consigo mismo). */
               aporte={armarAporte({
