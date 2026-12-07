@@ -409,7 +409,7 @@ export function frasePantalla(pantalla: string | undefined): { texto: string; av
     const minTi = protectorTi ? Math.round(Number(/\d+/.exec(protectorTi)![0]) / 60) : null
     aviso = `La sesión la bloqueó el protector de pantalla con contraseña${minTi ? ` (política de TI: ${minTi} min sin uso)` : ''}${causa.scr ? '; el lector lo vio correr' : sinUso >= 0 ? `; el PC llevaba ${duracionCorta(sinUso)} sin uso` : ''}. El pedido de pantalla despierta no lo frena: Windows no lo impide por diseño.`
   } else if ((desde || ultimo) && causa?.clase === 'manual') {
-    aviso = `Alguien bloqueó la sesión a mano (Windows + L)${causa.inact != null ? `: el PC se había usado ${duracionCorta(causa.inact)} antes` : ''}. No fue el protector de pantalla.`
+    aviso = `Parece un bloqueo a mano (Windows + L)${causa.inact != null ? `: Windows marcaba uso del PC ${duracionCorta(causa.inact)} antes` : ''} y el protector no se vio. Es un indicio: en este PC Windows ya marcó uso sin nadie delante.`
   } else if (desde || ultimo) {
     if (ti.length) aviso = `La sesión se bloqueó${pedida ? ' aunque el lector pedía la pantalla despierta' : ''}. Hay una política de TI (${ti.join('; ')}) o alguien la bloqueó a mano (Windows + L).`
     else if (usuario) aviso = 'La sesión se bloquea por el protector de pantalla con contraseña de este usuario de Windows: se puede quitar en Configuración › Personalización › Pantalla de bloqueo.'

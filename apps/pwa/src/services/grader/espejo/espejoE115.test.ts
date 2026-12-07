@@ -22,10 +22,10 @@ describe('frasePantalla (e1.15: por qué se bloqueó)', () => {
     expect(frasePantalla('pedida bloqueada-desde 2026-12-05 16:10 motivo=protector(scr,inact=2s,previa=600s) protector=300s(ti)')!.aviso).toMatch(/el lector lo vio correr/)
   })
 
-  it('a mano: Windows + L con el uso reciente', () => {
+  it('a mano: Windows + L con el uso reciente (como indicio)', () => {
     const f = frasePantalla('pedida bloqueada-desde 2026-12-05 16:10 motivo=manual(inact=12s,previa=40s) protector=300s(ti)')!
     expect(f.texto).toBe('despierta (pedida a Windows) · bloqueada desde 2026-12-05 16:10 (a mano)')
-    expect(f.aviso).toBe('Alguien bloqueó la sesión a mano (Windows + L): el PC se había usado 12 s antes. No fue el protector de pantalla.')
+    expect(f.aviso).toBe('Parece un bloqueo a mano (Windows + L): Windows marcaba uso del PC 12 s antes y el protector no se vio. Es un indicio: en este PC Windows ya marcó uso sin nadie delante.')
   })
 
   it('incierto: deja el aviso de e1.7 con la política de TI', () => {

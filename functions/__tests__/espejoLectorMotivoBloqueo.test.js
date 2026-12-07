@@ -103,7 +103,7 @@ const FALSOS = [
   'function Protector-Activo { return $script:scr }',
   'function Eventos-Bloqueo([datetime]$desde) { return $script:ev }',
   "$script:politicas = 'protector=300s(ti)'; $script:pantallaMotivo = ''; $script:pantallaPedida = $true",
-  '$script:bloqueoDesde = $null; $script:ultimoBloqueo = $null; $script:motivoBloqueo = $null; $script:muestraUso = $null; $script:protectorVisto = \'\'',
+  '$script:bloqueoDesde = $null; $script:ultimoBloqueo = $null; $script:motivoBloqueo = $null; $script:muestraUso = $null; $script:motivoListo = $false; $script:protectorVisto = \'\'',
 ].join('\n') + '\n'
 
 function cicloPs(bloq, hora) {
@@ -176,4 +176,25 @@ test('Eventos-Bloqueo y Protector-Activo reales: sin administrador no fallan ni 
   ].join('\n') + '\n')
   assert.match(out[0], /^ev=\[(|4800|4802)\]$/)
   assert.strictEqual(out[1], 'tipo=String')
+})
+
+test('Anota-Uso: si un ciclo no llega al latido, el bloqueo no se reclasifica (manual no pasa a protector)', { skip: !PS && 'sin PowerShell' }, () => {
+  const fns = ['Umbral-Bloqueo', 'Motivo-Bloqueo', 'Anota-Uso'].map(funcion).join('')
+  const out = correr(fns + FALSOS + [
+    '$script:sinUso = 20',
+    "Anota-Uso $false ([datetime]'2026-12-05 16:09:30')",
+    '$script:sinUso = 4',
+    "Anota-Uso $true ([datetime]'2026-12-05 16:10:00')",
+    '$script:motivoBloqueo',
+    '$script:sinUso = 900',
+    "Anota-Uso $true ([datetime]'2026-12-05 16:25:00')",
+    '$script:motivoBloqueo',
+    // Al desbloquear se rearma y el próximo bloqueo se clasifica de nuevo.
+    '$script:sinUso = 1',
+    "Anota-Uso $false ([datetime]'2026-12-07 07:30:00')",
+    '$script:sinUso = 400',
+    "Anota-Uso $true ([datetime]'2026-12-07 07:37:00')",
+    '$script:motivoBloqueo',
+  ].join('\n') + '\n')
+  assert.deepStrictEqual(out, ['motivo=manual(inact=4s,previa=50s)', 'motivo=manual(inact=4s,previa=50s)', 'motivo=protector(inact=400s,previa=421s)'])
 })

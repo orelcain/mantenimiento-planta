@@ -1576,7 +1576,7 @@ function Umbral-Bloqueo([string]$politicas) {
 # protector), inact (segundos sin uso al ver el bloqueo), previa (sin uso al ciclo anterior + lo que pasó desde él),
 # ev (evento 4802 «protector invocado» o 4800 «equipo bloqueado» del registro Security, si se pudo leer).
 # protector: se vio el .scr, el evento 4802, o la inactividad (ahora o previa) llegó al umbral. manual: las dos medidas
-# existen y ninguna llegó. incierto: sin umbral leído o sin muestra anterior (el lector arrancó con la sesión bloqueada).
+# existen y ninguna llegó (indicio, no prueba: en planta GetLastInputInfo ya marcó uso sin nadie, e1.12.2). incierto: sin umbral leído o sin muestra anterior (el lector arrancó con la sesión bloqueada).
 function Motivo-Bloqueo([int]$inact, [int]$previa, [bool]$scr, [int]$umbral, [string]$evento) {
   $d = New-Object System.Collections.Generic.List[string]
   if ($scr) { $d.Add('scr') }
@@ -1616,26 +1616,31 @@ function Anota-Uso([bool]$bloqueada, [datetime]$ahora) {
     if ($scr -and -not $script:protectorVisto) { Log ('pantalla: corre el protector de pantalla (' + $scr + ').') }
     $script:protectorVisto = $scr
     $script:muestraUso = @{ inact = [int](Segundos-Sin-Uso); t = $ahora; scr = [bool]$scr }
+    $script:motivoListo = $false
     return
   }
-  if ($script:bloqueoDesde) { return }
+  # Marca propia: si un ciclo no llega al latido (Texto-Pantalla), el bloqueo no se vuelve a clasificar sin muestra.
+  if ($script:motivoListo -or $script:bloqueoDesde) { return }
   $m = $script:muestraUso
   $previa = -1
   $scrPrev = $false
+  $desdeEv = $ahora.AddMinutes(-15)
   if ($m) {
     $seg = ($ahora - [datetime]$m.t).TotalSeconds
     if ($seg -ge 0 -and $seg -le 900) {
       $scrPrev = [bool]$m.scr
+      $desdeEv = ([datetime]$m.t).AddSeconds(-60)
       if ([int]$m.inact -ge 0) { $previa = [int]$m.inact + [int][math]::Floor($seg) }
     }
   }
   $inact = [int](Segundos-Sin-Uso)
   $scrAhora = Protector-Activo
   $umbral = Umbral-Bloqueo $script:politicas
-  $ev = Eventos-Bloqueo ($ahora.AddMinutes(-15))
+  $ev = Eventos-Bloqueo $desdeEv
   $script:motivoBloqueo = Motivo-Bloqueo $inact $previa ($scrPrev -or [bool]$scrAhora) $umbral $ev
   Log ('pantalla: ' + $script:motivoBloqueo + ' (sin uso ahora ' + $inact + ' s, previa ' + $previa + ' s, protector antes=' + $scrPrev + ' ahora=[' + $scrAhora + '], umbral ' + $umbral + ' s, pedido de pantalla=' + [bool]$script:pantallaPedida + ', evento=[' + $ev + ']).')
   $script:muestraUso = $null
+  $script:motivoListo = $true
 }
 
 # Clave «pantalla» del latido: '<pedida|no-pedida> <sin-bloqueo|bloqueada-desde F H|ultimo-bloqueo F H>[ motivo][ políticas]'.
@@ -3327,6 +3332,7 @@ $script:ultimoBloqueo = $null
 # e1.15: motivo del último bloqueo, muestra de uso del ciclo anterior y protector visto (solo en memoria; el log guarda la evidencia).
 $script:motivoBloqueo = $null
 $script:muestraUso = $null
+$script:motivoListo = $false
 $script:protectorVisto = ''
 # e1.7: Matrix (ruta vista, abrir si no corre) y huecos (conteos del espejo, hora a medias, ronda en curso).
 $script:abrirMatrix = $abrirMatrix
