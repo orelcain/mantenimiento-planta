@@ -1,5 +1,5 @@
 /**
- * Instalador del lector del espejo del grader (e1.17) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
+ * Instalador del lector del espejo del grader (e1.18) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
  * Fuente: _HERRAMIENTAS/matrix-diagnostico/instalar-lector-espejo.ps1 (copiado TAL CUAL).
  * Si el .ps1 cambia, regenerar este archivo con generar-ts.mjs; no editarlo a mano.
  */
@@ -302,7 +302,20 @@ $ErrorActionPreference = 'Continue'
 # e1.17 — en vivo, 10 s entre lecturas en vez de 60 (07-12, Orel: gates y Puerta 0 lo más al día posible).
 #   · La lectura sigue tomando ~43 s (no se toca la espera de 30 s del fusionado): el ciclo baja de ~101 a ~53 s.
 #   · Tras un ciclo con error, un envío fallido o la sesión bloqueada, vuelve a 60 s. Recarga y Matrix recién abierto, igual que antes.
-$VERSION = 'e1.17'
+# e1.18 — «Recuperar» tras el 07-12 (Matrix quedó en otro informe y con otra lista en «Informes»).
+#   · Sin nombre que calce y con otra cantidad de informes que la última buena (lista-informes.txt; sin archivo, los 23 de
+#     planta), no pulsa nada: «detenido:lista-distinta». La lista buena se aprende al recuperar y, si falta o está en duda,
+#     mirando «Informes» (sin clics) cuando el fusionado se lee bien.
+#   · Con las Baader paradas los intentos automáticos no gastan los 6 del día: llevan cuenta propia (3 en 24 h, en
+#     recuperaciones-paradas.json) y el mismo espacio de 30 min. Agotada: «espera-baader».
+#   · Si «Informes» no abre: un segundo clic (tras 5 s y mirando antes, para no plegarlo), las ventanas de Matrix al log, y
+#     cuenta como falla para el reinicio automático. «lista-distinta» también cuenta.
+#   · El selector de equipo de Matrix (arriba a la derecha: STATICGRADER1 [3943] | YAL [3942] | CARGACAMIONES [2090]) cambia la
+#     lista de «Informes». Antes del paso 3, si no está en [3943], la recuperación lo lleva con la rueda por mensaje y
+#     comprueba el valor; si no llega, «detenido:otro-equipo» y no pulsa informes. Los combos quedan en lector.log.
+#   · Toda rueda mira ese selector tras cada muesca y se corta si cambió o dejó de leerse (07-12, 07:05: 2 muescas y valor vacío).
+#   · Sin claves nuevas en el latido. Plomería probada con arnés; sin verificar en el Matrix de planta.
+$VERSION = 'e1.18'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -401,6 +414,9 @@ $archivoCierres = Join-Path $dir 'cierres.json'
 $archivoRecuperaciones = Join-Path $dir 'recuperaciones.json'
 # e1.16: fallas seguidas de la recuperación automática.
 $archivoFallas = Join-Path $dir 'recuperar-fallas.txt'
+# e1.18: cantidad de informes de la última lista buena, e intentos automáticos con las Baader paradas.
+$archivoLista = Join-Path $dir 'lista-informes.txt'
+$archivoRecupParadas = Join-Path $dir 'recuperaciones-paradas.json'
 # e1.13: intentos de elegir el periodo en el ciclo normal (últimas 24 h).
 $archivoPeriodoRueda = Join-Path $dir 'periodo-rueda.json'
 # e1.16.1: último pedido de log atendido.
@@ -1462,9 +1478,12 @@ function Indice-Opcion([string[]]$nombres, [string]$valor) {
 # e1.13: lleva el combo a la opción $destino con muescas de rueda por mensaje (Recup-Rueda sobre el combo: sin desplegarlo,
 # sin cursor ni teclado). Una muesca por vez y lee el valor tras cada una; la dirección sale del índice actual (delta -120 =
 # opción siguiente, +120 = anterior), así que si se pasa corrige en sentido contrario. Para al llegar, si el valor no cambia
-# en 2 muescas seguidas o al tope (= nº de opciones). @{ resultado = llego | no-cambia | tope | sin-indice | sin-envio; valor; muescas }.
-function Mueve-Rueda($combo, [string[]]$nombres, [int]$destino) {
+# en 2 muescas seguidas o al tope (= nº de opciones). @{ resultado = llego | no-cambia | tope | sin-indice | sin-envio |
+# cambio-equipo; valor; muescas }. e1.18: $guardia = selector de equipo: si su valor cambia tras una muesca, se corta.
+function Mueve-Rueda($combo, [string[]]$nombres, [int]$destino, $guardia = $null) {
   $r = @{ resultado = ''; valor = [string](Valor-De $combo); muescas = 0 }
+  $equipoAntes = ''
+  if ($guardia) { $equipoAntes = [string](Valor-De $guardia) }
   $tope = $nombres.Count
   $quietas = 0
   $delta = 0
@@ -1482,11 +1501,43 @@ function Mueve-Rueda($combo, [string[]]$nombres, [int]$destino) {
     Espera $RUEDA_ESPERA_SEG
     $antes = $r.valor
     $r.valor = [string](Valor-De $combo)
+    if ($equipoAntes) {
+      $equipoAhora = [string](Valor-De $guardia)
+      if ($equipoAhora -ne $equipoAntes) {
+        Log ('periodo: la rueda se corta: el equipo de Matrix pasó de «' + $equipoAntes + '» a «' + $equipoAhora + '» tras ' + $r.muescas + ' muescas.')
+        $r.resultado = 'cambio-equipo'
+        return $r
+      }
+    }
     if ((Normaliza-Texto $r.valor) -eq (Normaliza-Texto $antes)) {
       $quietas++
       if ($quietas -ge 2) { $r.resultado = 'no-cambia'; return $r }
     } else { $quietas = 0 }
   }
+}
+
+# e1.18: selector de equipo de Matrix: el único ComboBox con una opción (o el valor) que termina en «[3943]», la serie del
+# grader. Solo lee. @{ error = '' | sin-combo | varios; el; valor; nombres }.
+$EQUIPO_GRADER = '\\[3943\\]\\s*$'
+$EQUIPOS_PLANTA = [string[]]@('STATICGRADER1 [3943]', 'YAL [3942]', 'CARGACAMIONES [2090]')
+function Combo-Equipo($ventana) {
+  $r = @{ error = 'sin-combo'; el = $null; valor = ''; nombres = [string[]]@() }
+  try {
+    $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ComboBox)
+    $condItem = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+    $n = 0
+    foreach ($cb in @($ventana.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond))) {
+      $valor = [string](Valor-De $cb)
+      $nombres = [string[]]@(@($cb.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condItem)) | ForEach-Object { [string]$_.Current.Name })
+      # Sin opciones a la vista (depende de la versión de Qt): vale el valor, y las opciones son las de planta.
+      if ($nombres.Count -eq 0 -and $EQUIPOS_PLANTA -contains $valor) { $nombres = $EQUIPOS_PLANTA }
+      if (@(@($valor) + $nombres | Where-Object { $_ -match $EQUIPO_GRADER }).Count -eq 0) { continue }
+      $n++
+      if ($n -gt 1) { return @{ error = 'varios'; el = $null; valor = ''; nombres = [string[]]@() } }
+      $r = @{ error = ''; el = $cb; valor = $valor; nombres = $nombres }
+    }
+  } catch { return @{ error = 'sin-combo'; el = $null; valor = ''; nombres = [string[]]@() } }
+  return $r
 }
 
 # e1.13: Select no tomó la opción: la rueda. La ventana minimizada se muestra sin activarla y se vuelve a minimizar pase lo
@@ -1499,14 +1550,16 @@ function Periodo-Rueda($el, $obs, [int]$destino) {
   if ($v) { $oculta = [bool](Recup-Minimizada $v) }
   try {
     if ($oculta) { [void](Recup-Muestra $v); Espera $RUEDA_REACOMODA_SEG }
-    $ida = Mueve-Rueda $obs.el $obs.nombres $destino
+    $guardia = $null
+    if ($v) { $guardia = (Combo-Equipo $v).el }
+    $ida = Mueve-Rueda $obs.el $obs.nombres $destino $guardia
     $out.valor = [string]$ida.valor
     if ($ida.resultado -eq 'llego') { $out.resultado = 'elegida-rueda' }
     else {
       $out.resultado = 'rueda-' + $ida.resultado
       $orig = Indice-Opcion $obs.nombres $obs.valor
-      if ($orig -ge 0 -and $ida.muescas -gt 0 -and (Normaliza-Texto $ida.valor) -ne (Normaliza-Texto $obs.valor)) {
-        $vuelta = Mueve-Rueda $obs.el $obs.nombres $orig
+      if ($ida.resultado -ne 'cambio-equipo' -and $orig -ge 0 -and $ida.muescas -gt 0 -and (Normaliza-Texto $ida.valor) -ne (Normaliza-Texto $obs.valor)) {
+        $vuelta = Mueve-Rueda $obs.el $obs.nombres $orig $guardia
         $out.valor = [string]$vuelta.valor
         Log ('periodo: rueda sin llegar; vuelta a «' + $obs.valor + '»: ' + $vuelta.resultado + ' (' + $vuelta.muescas + ' muescas)')
       }
@@ -1519,7 +1572,7 @@ function Periodo-Rueda($el, $obs, [int]$destino) {
     # Lo posible por volver al valor de antes (sin reintentar si también falla).
     try {
       $orig = Indice-Opcion $obs.nombres $obs.valor
-      if ($orig -ge 0 -and (Normaliza-Texto (Valor-De $obs.el)) -ne (Normaliza-Texto $obs.valor)) { [void](Mueve-Rueda $obs.el $obs.nombres $orig) }
+      if ($orig -ge 0 -and (Normaliza-Texto (Valor-De $obs.el)) -ne (Normaliza-Texto $obs.valor)) { [void](Mueve-Rueda $obs.el $obs.nombres $orig $guardia) }
     } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw } }
     try { $out.valor = [string](Valor-De $obs.el) } catch { }
   } finally {
@@ -2643,6 +2696,17 @@ $RECUP_ERRORES_AUTO = @('sin-matrix', 'sin-tabla', 'tabla-vacia', 'otro-informe'
 $RECUP_FALLAS_REINICIO = 2
 $RECUP_SIN_FILAS_MIN = 30
 $RECUP_ABIERTO_MIN = 30
+# e1.18: informes de la lista buena mientras no haya una guardada (planta: 23 el 05-12 y el 07-12), cada cuánto se vuelve a
+# mirar para aprenderla, intentos con las Baader paradas en 24 h, clics a «Informes» y pausa antes de repetir el clic.
+$RECUP_LISTA_PLANTA = 23
+$RECUP_LISTA_CADA_MIN = 30
+$RECUP_TOPE_PARADAS = 3
+$RECUP_CLICS_INFORMES = 2
+$RECUP_CLIC_PAUSA_SEG = 5
+$RECUP_ENCABEZADO_PX = 32
+# e1.18: tras mover el selector de equipo: espera a que Matrix cargue, y hasta cuánto a que aparezca su lista de informes.
+$RECUP_EQUIPO_SEG = 5
+$RECUP_LISTA_SEG = 15
 
 # Enteros y booleanos de la respuesta CRUDA de la función (como Iso-Pedido: sin convertir tipos).
 function Campo-Entero([string]$crudo, [string]$campo) {
@@ -2664,7 +2728,7 @@ function Minutos-Auto([string]$crudo) {
 
 # Clave «matrix» (tope 200: la función rechaza el envío ENTERO si se pasa): «recup <pedidoISO|auto> paso=N/6 <resultado> HH:mm».
 # Resultados: en-curso, recuperado, recuperado-periodo-a-mano, detenido:<motivo>, espera-uso, licencia, bloqueada,
-# tope-cierres, tope-diario.
+# tope-cierres, tope-diario, espera-baader.
 function Texto-Recup([string]$pedido, [int]$paso, [string]$resultado, [datetime]$ahora) {
   $p = $(if ($pedido) { $pedido } else { 'auto' })
   $r = (([string]$resultado) -replace '\\s+', '-')
@@ -2769,9 +2833,9 @@ function Guarda-Fallas([int]$n) {
   } catch { Log ('recuperar: contador de fallas no guardado: ' + $_.Exception.Message) }
   return ((Lee-Fallas) -eq $n)
 }
-# ¿El resultado es «no cargó el fusionado» o «Matrix no responde»? (lo que un reinicio de Matrix puede arreglar)
+# ¿El resultado es «no cargó el fusionado», «Matrix no responde» o (e1.18) «Informes» sin abrir o con otra lista? (lo que un reinicio de Matrix puede arreglar)
 function Es-Falla-Recup([string]$resultado) {
-  return ($resultado -match '^detenido:(no-cargo-fusionado|fusionado-sin-columnas|tabla-vacia|sin-filas|no-responde)(\\||$)')
+  return ($resultado -match '^detenido:(no-cargo-fusionado|fusionado-sin-columnas|tabla-vacia|sin-filas|no-responde|informes-no-despliega|lista-distinta|otro-equipo)(\\||$)')
 }
 # Suma, deja o borra el contador según cómo terminó una recuperación automática. Barreras y topes no lo tocan.
 function Anota-Fallas([string]$resultado) {
@@ -2970,7 +3034,7 @@ function Recup-Hwnd($el) {
   return [IntPtr]::Zero
 }
 # Clic por mensaje en el centro del elemento (coordenadas de cliente), sin mover el cursor ni quitar el foco. '' = enviado.
-function Recup-Clic($el) {
+function Recup-Clic($el, [int]$altoMax = 0) {
   if (-not (Prepara-Nativos)) { return 'sin-windows' }
   try {
     $r = $el.Current.BoundingRectangle
@@ -2979,7 +3043,10 @@ function Recup-Clic($el) {
     if ($h -eq [IntPtr]::Zero) { return 'sin-ventana' }
     $pt = New-Object 'EspejoGrader.Recuperar+POINT'
     $pt.X = [int]($r.X + $r.Width / 2)
-    $pt.Y = [int]($r.Y + $r.Height / 2)
+    # e1.18: $altoMax = alto del encabezado: el rectángulo de una categoría puede incluir su lista.
+    $alto = $r.Height
+    if ($altoMax -gt 0 -and $alto -gt $altoMax) { $alto = $altoMax }
+    $pt.Y = [int]($r.Y + $alto / 2)
     [void][EspejoGrader.Recuperar]::ScreenToClient($h, [ref]$pt)
     $lp = [IntPtr](($pt.Y -shl 16) -bor ($pt.X -band 0xFFFF))
     [void][EspejoGrader.Recuperar]::PostMessage($h, 0x0200, [IntPtr]0, $lp)
@@ -3294,21 +3361,158 @@ function Recup-Cuenta-Ventanas {
 function Recup-Valor-Periodo($v) {
   try { return [string](Combo-Periodo $v).valor } catch { return '' }
 }
-# «Informes» a la vista (lo despliega con UN clic a la categoría si hace falta). '' = listo | detenido:<motivo>.
+# e1.18: «Informes» no abrió: al log, lo que se ve de él y las ventanas de Matrix (también las que cuelgan de otra: un cuadro
+# de diálogo no sale entre las de nivel superior).
+function Recup-Log-Informes($v, $inf, [int]$clics) {
+  try {
+    $pos = 'sin-posicion'
+    $rc = $null
+    if ($inf.cat) { $rc = (Info-Item $inf.cat).rect }
+    if ($rc) { $pos = [string][int]$rc.x + ',' + [int]$rc.y + ' ' + [int]$rc.w + 'x' + [int]$rc.h }
+    $dentro = @()
+    foreach ($p in @(Relevantes @(Procesos-Matrix) (Ruta-Guardada))) {
+      if (-not $p.Responde) { $dentro += 'no-responde'; continue }
+      try {
+        $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, [int]$p.Id)
+        $condV = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window)
+        foreach ($w in @($AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond))) {
+          foreach ($d in @($w.FindAll([System.Windows.Automation.TreeScope]::Children, $condV))) { $dentro += [string]$d.Current.Name }
+        }
+      } catch { }
+    }
+    Log ('recuperar: «Informes» no abrió: clics=' + $clics + ', ítems=' + @($inf.items).Count + ', categoría en ' + $pos + ', minimizada=' + [bool](Recup-Minimizada $v) + ', cuadros=[' + ($dentro -join ' | ') + ']')
+    [void](Recup-Cuenta-Ventanas)
+  } catch {
+    if ([string]$_.Exception.Message -eq 'DETENER') { throw }
+    Log ('recuperar: «Informes» no abrió; sin detalle: ' + $_.Exception.Message)
+  }
+}
+# «Informes» a la vista. Si está plegado, clic a la categoría y hasta 5 s de espera; e1.18: si no abre, un segundo clic, pero
+# solo tras otra pausa, con Matrix respondiendo y comprobando que sigue plegado (el clic alterna: de más, lo cerraría).
+# '' = listo | detenido:<motivo>.
 function Recup-Asegura-Informes($v) {
   $inf = Recup-Informes $v
   if (-not $inf.cat) { return 'detenido:sin-categoria-informes' }
   if (Recup-Desplegado $inf) { return '' }
-  $e = [string](Recup-Clic $inf.cat)
-  if ($e) { Log ('recuperar: clic en «Informes» no enviado: ' + $e); return 'detenido:informes-no-despliega' }
-  $listo = $false
-  for ($k = 0; $k -lt 5 -and -not $listo; $k++) { Espera 1; $inf = Recup-Informes $v; $listo = [bool](Recup-Desplegado $inf) }
-  if (-not $listo) { return 'detenido:informes-no-despliega' }
-  return ''
+  $clics = 0
+  for ($n = 1; $n -le $RECUP_CLICS_INFORMES; $n++) {
+    if ($n -gt 1) {
+      Espera $RECUP_CLIC_PAUSA_SEG
+      $colgado = $false
+      foreach ($p in @(Relevantes @(Procesos-Matrix) (Ruta-Guardada))) { if (-not $p.Responde) { $colgado = $true } }
+      if ($colgado) { Log 'recuperar: Matrix no responde: no se repite el clic en «Informes».'; break }
+      $inf = Recup-Informes $v
+      if (Recup-Desplegado $inf) { return '' }
+      if (-not $inf.cat) { break }
+      Log 'recuperar: «Informes» sigue plegado: segundo clic.'
+    }
+    $e = [string](Recup-Clic $inf.cat $RECUP_ENCABEZADO_PX)
+    if ($e) { Log ('recuperar: clic en «Informes» no enviado: ' + $e); continue }
+    $clics++
+    for ($k = 0; $k -lt 5; $k++) { Espera 1; $inf = Recup-Informes $v; if (Recup-Desplegado $inf) { return '' } }
+  }
+  Recup-Log-Informes $v $inf $clics
+  return 'detenido:informes-no-despliega'
+}
+
+# e1.18: la lista buena de «Informes»: cuántos ítems tiene. lista-informes.txt = «23», o «23 ?» si después se vio otra. Sin
+# archivo, la de planta y en duda. Solo la cantidad: los nombres llegan vacíos y los habilitados pueden variar.
+function Lee-Lista {
+  try {
+    if (Test-Path -LiteralPath $archivoLista) {
+      $m = [regex]::Match(([IO.File]::ReadAllText($archivoLista)).Trim(), '^(\\d{1,3})( \\?)?$')
+      if ($m.Success -and [int]$m.Groups[1].Value -gt 0) { return @{ n = [int]$m.Groups[1].Value; duda = [bool]$m.Groups[2].Success } }
+    }
+  } catch { }
+  return @{ n = [int]$RECUP_LISTA_PLANTA; duda = $true }
+}
+function Guarda-Lista([int]$n, [bool]$duda) {
+  if ($n -le 0) { return }
+  $txt = [string]$n + $(if ($duda) { ' ?' } else { '' })
+  try { [IO.File]::WriteAllText($archivoLista, $txt, $UTF8) } catch { Log ('recuperar: lista de informes no guardada: ' + $_.Exception.Message) }
+}
+# Con el fusionado leído bien y la lista sin guardar o en duda, la aprende de lo que se ve, sin clics (cada 30 min como mucho).
+# Con «Informes» plegado no aprende: puede que no estén todos los ítems.
+function Aprende-Lista([datetime]$ahora) {
+  if ($script:bloqueada -or -not (Lee-Lista).duda) { return }
+  if ($script:listaMirada -and ($ahora - $script:listaMirada).TotalMinutes -lt $RECUP_LISTA_CADA_MIN) { return }
+  $script:listaMirada = $ahora
+  try {
+    if (-not (Foto).fusion) { return }
+    $inf = Recup-Informes (Recup-Ventana)
+    if (-not (Recup-Desplegado $inf)) { return }
+    $n = @($inf.items).Count
+    Guarda-Lista $n $false
+    Log ('recuperar: lista de informes buena: ' + $n + ' (fusionado a la vista).')
+  } catch {
+    if ([string]$_.Exception.Message -eq 'DETENER') { throw }
+    Log ('recuperar: lista de informes no leída: ' + $_.Exception.Message)
+  }
+}
+# e1.18: ¿el selector de equipo sigue en el grader? Sin selector a la vista no se sabe ($true: queda la lista como resguardo).
+function Equipo-Ok {
+  if (-not $script:equipoEl) { return $true }
+  return [bool]([string](Valor-De $script:equipoEl) -match $EQUIPO_GRADER)
+}
+function Corto-Equipo([string]$s) {
+  $t = ($s -replace '[\\s|,]+', '_')
+  if ($t.Length -gt 30) { $t = $t.Substring(0, 30) }
+  return $t
+}
+# e1.18: los combos de la ventana al log (solo lectura).
+function Recup-Log-Combos($v) {
+  try {
+    $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ComboBox)
+    $condItem = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::ListItem)
+    $l = @()
+    foreach ($cb in @($v.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond))) {
+      $ops = @(@($cb.FindAll([System.Windows.Automation.TreeScope]::Descendants, $condItem)) | Select-Object -First 5 | ForEach-Object { [string]$_.Current.Name })
+      $b = (Info-Item $cb).rect
+      $pos = $(if ($b) { '' + [int]$b.x + ',' + [int]$b.y + ' ' + [int]$b.w + 'x' + [int]$b.h } else { 'sin-posicion' })
+      $l += ([string]$cb.Current.ClassName + ' «' + [string](Valor-De $cb) + '» [' + ($ops -join ';') + '] ' + $pos)
+    }
+    Log ('recuperar: combos: ' + $l.Count + ' · ' + ($l -join ' · '))
+  } catch { Log ('recuperar: combos no leídos: ' + $_.Exception.Message) }
+}
+# e1.18: lleva el selector de equipo al grader con la rueda por mensaje (dos intentos) y comprueba que quede ahí.
+# @{ error = '' | detenido:otro-equipo…; cambio = si lo movió }. Sin selector a la vista, sigue: no se puede saber.
+function Recup-Asegura-Equipo($v) {
+  $out = @{ error = ''; cambio = $false }
+  $script:equipoEl = $null
+  Recup-Log-Combos $v
+  $res = ''
+  for ($n = 1; $n -le 2; $n++) {
+    if ($n -gt 1) { Espera $RECUP_EQUIPO_SEG }
+    $c = Combo-Equipo $v
+    if ($c.error) {
+      Log ('recuperar: selector de equipo: ' + $c.error)
+      # Lo movió y dejó de verse: no se sabe dónde quedó.
+      if ($n -gt 1) { $out.error = 'detenido:otro-equipo|eq=,r=' + $c.error }
+      return $out
+    }
+    $script:equipoEl = $c.el
+    if ([string]$c.valor -match $EQUIPO_GRADER) { $out.cambio = ($n -gt 1); return $out }
+    $dest = -1
+    for ($i = 0; $i -lt $c.nombres.Count; $i++) { if ($c.nombres[$i] -match $EQUIPO_GRADER) { $dest = $i; break } }
+    $m = Mueve-Rueda $c.el $c.nombres $dest
+    $res = [string]$m.resultado
+    Log ('recuperar: equipo de Matrix «' + $c.valor + '» → «' + $m.valor + '»: ' + $res + ' (' + $m.muescas + ' muescas)')
+    if ($res -eq 'llego') {
+      Espera $RECUP_EQUIPO_SEG
+      if (Equipo-Ok) { $out.cambio = $true; return $out }
+      $res = 'no-persiste'
+    }
+  }
+  # El segundo intento pudo llegar tarde.
+  if (Equipo-Ok) { $out.cambio = $true; return $out }
+  $out.error = 'detenido:otro-equipo|eq=' + (Corto-Equipo (Valor-De $script:equipoEl)) + ',r=' + $res
+  return $out
 }
 # Clic por mensaje al ítem de «Informes» de índice $idx (con la rueda si queda fuera de la vista). '' = pulsado | detenido:<motivo>.
 function Recup-Pulsa-Item($v, [int]$idx) {
   for ($k = 0; $k -le $RECUP_RUEDA_MAX; $k++) {
+    # e1.18: antes del clic y tras cada rueda: nunca un informe con otro equipo elegido.
+    if (-not (Equipo-Ok)) { return ('detenido:otro-equipo|eq=' + (Corto-Equipo (Valor-De $script:equipoEl))) }
     $inf = Recup-Informes $v
     $l = @($inf.items)
     if ($idx -ge $l.Count) { return 'detenido:sin-item-habilitado' }
@@ -3409,15 +3613,20 @@ function Reinicia-Matrix {
 function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $false, [bool]$sigue = $false) {
   $script:recupPedido = $pedido
   if (-not $sigue) { $script:recupReinicio = $false }
+  $script:equipoEl = $null
   $script:recupFin = $false
   $ahora = Get-Date
   $auto = (-not $pedido)
-  # Regla automática: como mucho 1 cada 30 min y 6 en 24 h (recuperaciones.json).
+  # Regla automática: como mucho 1 cada 30 min y 6 en 24 h (recuperaciones.json). e1.18: con las Baader paradas, 3 aparte.
   $recs = $null
+  $paradas = $null
+  $parada = -not [bool]$script:baaderProduce
   if ($auto -and -not $sigue) {
     $recs = Lee-VecesDe $archivoRecuperaciones $ahora
     if ($recs.Count -ge $RECUP_TOPE_DIARIO) { return (Fin-Recup 0 'tope-diario') }
-    $ultR = Ultima-Vez $recs
+    $paradas = Lee-VecesDe $archivoRecupParadas $ahora
+    if ($parada -and $paradas.Count -ge $RECUP_TOPE_PARADAS) { return (Fin-Recup 0 'espera-baader' $false) }
+    $ultR = Ultima-Vez (@($recs) + @($paradas))
     if (-not $inmediato -and $ultR -and ($ahora - $ultR).TotalMinutes -lt $RECUP_ESPACIO_AUTO_MIN) {
       Log ('recuperar: auto en espera: la última fue hace ' + [int]($ahora - $ultR).TotalMinutes + ' min (1 cada ' + $RECUP_ESPACIO_AUTO_MIN + ' min).')
       return @{ resultado = ''; paso = 0; fin = $false; atendido = $false; silencio = $true }
@@ -3438,7 +3647,14 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $fa
   # 20 min seguidos sin nadie en el PC. La espera queda solo para la regla automática.
   if ($auto -and $sin -lt $RECUP_USO_MIN_SEG) { return (Fin-Recup 0 'espera-uso' $false) }
   if (-not $auto -and $sin -lt $RECUP_USO_MIN_SEG) { Log ('recuperar: pedido manual con el PC usado hace ' + $sin + ' s: sigue igual (e1.12.2).') }
-  if ($auto -and -not $sigue) { Anota-VecesDe $archivoRecuperaciones $recs $ahora }
+  if ($auto -and -not $sigue) {
+    if ($parada) {
+      Anota-VecesDe $archivoRecupParadas $paradas $ahora
+      # Sin anotar no hay tope: no se intenta.
+      if ((Lee-VecesDe $archivoRecupParadas $ahora).Count -lt $paradas.Count) { return (Fin-Recup 0 'espera-baader' $false) }
+      Log ('recuperar: Baader paradas: intento ' + $paradas.Count + ' de ' + $RECUP_TOPE_PARADAS + ' aparte del tope diario.')
+    } else { Anota-VecesDe $archivoRecuperaciones $recs $ahora }
+  }
 
   # Peldaños 1 y 2 (con un solo cierre y reapertura si no responde y se permitió cerrar).
   $pasada = 0
@@ -3474,11 +3690,18 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $fa
     $f = Foto
     if (-not $f.fusion) {
       [void](Avisa-Recup 3 'en-curso')
-      $detenido = [string](Recup-Asegura-Informes $v)
+      # e1.18: con otro equipo elegido, la lista de informes es otra.
+      $eq = Recup-Asegura-Equipo $v
+      $detenido = [string]$eq.error
+      if (-not $detenido) { $detenido = [string](Recup-Asegura-Informes $v) }
       if (-not $detenido) {
         $pasoFalla = 4
         [void](Avisa-Recup 4 'en-curso')
         $inf = Recup-Informes $v
+        # e1.18: recién cambiado el equipo, la lista puede tardar en cargar.
+        if ($eq.cambio) {
+          for ($seg = 0; $seg -lt $RECUP_LISTA_SEG -and @($inf.items).Count -ne [int](Lee-Lista).n; $seg += 3) { Espera 3; $inf = Recup-Informes $v }
+        }
         $nItems = @($inf.items).Count
         $hab = @(Indices-Habilitados $inf.items)
         $nombres = @(Nombres-Lista $inf.items)
@@ -3486,6 +3709,13 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $fa
         $cands = @(Candidatos-Recup $nombres $hab $idxNom)
         Log ('recuperar: paso 4: ' + $nItems + ' ítems, ' + $hab.Count + ' habilitados [' + (Nombres-Items $inf.items) + '], ventana minimizada=' + $oculta + ', al frente=' + $fgOk + ', fusionado por nombre=' + $(if ($idxNom -ge 0) { 'ítem ' + ($idxNom + 1) } else { 'no (por posición)' }))
         if ($hab.Count -eq 0 -or $cands.Count -eq 0) { $detenido = 'detenido:sin-item-habilitado' }
+        # e1.18: sin nombre, la posición vale solo si la lista es la de siempre; si cambió, se abrirían informes ajenos.
+        $buena = Lee-Lista
+        if (-not $detenido -and $idxNom -lt 0 -and $nItems -ne [int]$buena.n) {
+          $detenido = 'detenido:lista-distinta|hay=' + $nItems + ',hab=' + $hab.Count + ',buena=' + $buena.n
+          Guarda-Lista ([int]$buena.n) $true
+          $script:listaMirada = $null
+        }
         $ok = $false
         $probados = 0
         $ult = $null
@@ -3542,6 +3772,7 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $fa
           if ($vacia) { $detenido = 'detenido:tabla-vacia|' + (Diag-Paso4 ($idx + 1) $nItems $probados $hab.Count $oculta $act $ult) }
           Log ('recuperar: ítem ' + ($idx + 1) + '/' + $nItems + ' sin fusionado (actualizar=' + $act + '); columnas=' + $(if ($ult) { $ult.ncol } else { 0 }) + ' [' + $enL + '] error=' + $(if ($ult) { $ult.error } else { '' }))
         }
+        if ($ok) { Guarda-Lista $nItems $false }
         if (-not $ok -and -not $detenido) {
           # e1.14.1: pulsado el fusionado por nombre y la tabla sin columnas: con 0 filas Qt 5 no da encabezados (planta sin
           # producción). Matrix ya queda en el fusionado; no se prueban otros informes.
@@ -3622,6 +3853,7 @@ function Atiende-Recuperar([string]$errC, [bool]$clasico = $false) {
   if (-not $errAuto) { [void](Guarda-Fallas 0) }
   if (-not $errAuto -or $errAuto -eq 'sin-filas') { $script:matrixAbierto = $null }
   if ($script:recarga) { return $out }
+  if (-not $errAuto) { [void](Aprende-Lista $ahora) }
   $pedido = [string]$script:recuperarPedido
   if ($pedido) {
     $st = Lee-EstadoRecuperar
@@ -3934,6 +4166,8 @@ $script:refrescarYa = $false
 # por el lector aún sin atender, si se reinició Matrix en esta recuperación y si la escalera debe ver filas.
 $script:baaderProduce = $false
 $script:sinFilasDesde = $null
+$script:equipoEl = $null
+$script:listaMirada = $null
 $script:matrixAbierto = $null
 $script:recupReinicio = $false
 $script:recupExigeFilas = $false

@@ -121,7 +121,11 @@ function hhmm(ms: number): string {
 function motivoDetenido(motivo: string): { causa: string; consejo: string } {
   switch (motivo) {
     case 'informes-no-despliega':
-      return { causa: '«Informes» no se desplegó', consejo: 'Hay que abrir «Informes» a mano una vez en el PC de planta.' }
+      return { causa: '«Informes» no se desplegó', consejo: 'Hay que abrir «Informes» a mano una vez en el PC de planta y revisar que no haya un cuadro encima de Matrix.' }
+    case 'lista-distinta':
+      return { causa: 'la lista de «Informes» es distinta a la de siempre y no probó a ciegas', consejo: 'Revisa en el PC de planta que arriba a la derecha de Matrix diga STATICGRADER1 [3943] y elige el informe fusionado a mano.' }
+    case 'otro-equipo':
+      return { causa: 'Matrix está en otro equipo y no se dejó cambiar a la Grader', consejo: 'Elige STATICGRADER1 [3943] arriba a la derecha de Matrix, en el PC de planta.' }
     case 'sin-categoria-informes':
       return { causa: 'no encontró el menú «Informes»', consejo: 'Hay que revisar Matrix en el PC de planta: el menú no se ve como siempre.' }
     case 'sin-item-habilitado':
@@ -197,6 +201,8 @@ function desdeLectura(r: RecuperacionLeida, pedidoPor: string | null): EstadoRec
       }
     case 'espera-uso':
       return { ...base, modo: 'espera', tono: 'warning', etiqueta: 'En espera', titulo: 'Alguien usa el PC de planta', detalle: 'No toca Matrix mientras haya una persona. Reintenta solo en cada envío, mientras el pedido siga vigente.', paso: null }
+    case 'espera-baader':
+      return { ...base, modo: 'espera', tono: 'warning', etiqueta: 'En espera', titulo: 'Las Baader están detenidas', detalle: 'Ya intentó 3 veces en 24 h con la planta detenida. Vuelve a intentarlo solo cuando produzcan.', paso: null }
     case 'bloqueada':
       return { ...base, modo: 'espera', tono: 'warning', etiqueta: 'En espera', titulo: 'La sesión de Windows del PC de planta está bloqueada', detalle: 'Reintenta solo cuando se desbloquee.', paso: null }
     case 'licencia':

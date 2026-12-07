@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.54.0' as const
+export const APP_VERSION = '4.54.1' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-07' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Cifras vivas en Eviscerado' as const
+export const VERSION_NAME = 'Lector e1.18: «Recuperar» no prueba informes a ciegas' as const
 
 /**
  * Nota:
