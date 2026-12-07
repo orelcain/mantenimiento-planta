@@ -727,11 +727,11 @@ function Compacta({ titulo, icono, n, u, onAbrir, children }: { titulo: string; 
   return (
     <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className="v2-tarjeta flex min-w-0 flex-col rounded-card p-3 text-left transition-opacity active:opacity-70 lg:p-4">
       <span className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
-        <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-primary">{icono}</span><span className="truncate">{titulo}</span></span>
+        <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-primary">{icono}</span><span className="leading-tight">{titulo}</span></span>
         <ChevronRight className="h-4 w-4 shrink-0 text-primary" aria-hidden />
       </span>
-      <span className="mt-1 block truncate text-[24px] font-semibold leading-tight tabular-nums lg:text-[30px]">
-        {n} <small className="text-[13px] font-normal text-muted-foreground">{u}</small>
+      <span className="mt-1 block text-[24px] font-semibold leading-tight tabular-nums lg:truncate lg:text-[30px]">
+        {n} <small className="block text-[12px] font-normal leading-4 text-muted-foreground lg:inline lg:text-[13px]">{u}</small>
       </span>
       <span className="block min-w-0 flex-1 text-[12px] leading-[17px] text-muted-foreground tabular-nums lg:text-[13px] lg:leading-[18px]">{children}</span>
       <span className="mt-1.5 block text-[12px] text-primary">Niveles 2–5</span>
@@ -739,7 +739,7 @@ function Compacta({ titulo, icono, n, u, onAbrir, children }: { titulo: string; 
   )
 }
 
-const Linea = ({ children }: { children: ReactNode }) => <span className="block truncate">{children}</span>
+const Linea = ({ children }: { children: ReactNode }) => <span className="block lg:truncate">{children}</span>
 
 // ── Las 4 tarjetas ──────────────────────────────────────────────────────────
 
