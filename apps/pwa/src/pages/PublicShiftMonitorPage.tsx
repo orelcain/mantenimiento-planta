@@ -40,7 +40,8 @@ import {
 import { buildHourlyRows, peakPieces, piezasPorHoraDeMaquina } from '@/services/shoplogix/monitorHourly'
 import { computePaceToTarget, lineMaxPerHour, type PaceInput, type PaceToTarget } from '@/services/shoplogix/monitorPace'
 import { ventanaDeActividad, desdePrimeraPieza, piezasAntesDelArranque } from '@/services/shoplogix/monitorActividad'
-import { refrescarPulso, type PulsoMonitor } from '@/services/shoplogix/publicShiftMonitor.service'
+import { usePulsoVivo } from './monitor/usePulsoVivo'
+import { conPulsoMasNuevo, refrescarPulso, type PulsoMonitor } from '@/services/shoplogix/publicShiftMonitor.service'
 import { TarjetaGraderTurno } from './monitor/TarjetaGraderTurno'
 import { TarjetasEviscerado } from './monitor/TarjetasEviscerado'
 import type { PedidoEv } from './monitor/tarjetasEvDatos'
@@ -4566,7 +4567,11 @@ function CambioDeLinea({ plantLineId, plantSlug, className }: {
 function MonitorDelToken() {
   const { token } = useParams<{ token: string }>()
   const { isDark, toggleTheme } = useTheme()
-  const [data, setData] = useState<PublicShiftMonitorDoc | null>(null)
+  const [docMonitor, setData] = useState<PublicShiftMonitorDoc | null>(null)
+  /* La lectura de mitad de minuto manda mientras sea la más nueva: el doc grande se reescribe por otras cosas con el pulso viejo.
+     Solo si el pulso trae el horizonte: sin él, las Functions desplegadas son las de antes y escribirían el doc grande. */
+  const pulsoVivoDoc = usePulsoVivo(token, docMonitor?.mode === 'line' && docMonitor.live != null && !docMonitor.live.shiftClosed && docMonitor.pulse?.horizonte != null, docMonitor?.pulse?.at)
+  const data = useMemo(() => conPulsoMasNuevo(docMonitor, pulsoVivoDoc), [docMonitor, pulsoVivoDoc])
   const [status, setStatus] = useState<'loading' | 'ok' | 'gone' | 'sin-conexion'>('loading')
   /* Un toque en «Ritmo en vivo» que abre la hoja de las tarjetas de Eviscerado en ese minuto, hora o detención (06-12). */
   const [pedidoEv, setPedidoEv] = useState<PedidoEv | null>(null)
@@ -6403,7 +6408,7 @@ function MonitorDelToken() {
     const lecturas = data.pulse?.lecturas ?? []
     const ult = lecturas[lecturas.length - 1]
     return {
-      entrada: armarEntradaRep({ serie: barrasMinuto, machines: live.machines, stopEvents: live.stopEvents, stopMachines: live.stopMachines, pulseAt: data.pulse?.at, perillas: live.perillas ?? null }),
+      entrada: armarEntradaRep({ serie: barrasMinuto, machines: live.machines, stopEvents: live.stopEvents, stopMachines: live.stopMachines, pulseAt: data.pulse?.at, horizonte: data.pulse?.horizonte, perillas: live.perillas ?? null }),
       /* El tope es el crudo (la serie parte en el inicio del turno); lo de antes del horario va como base encima. */
       tope: armarTope(contador.crudo, ult && ult.totalCycles === contador.crudo ? ult.porMaquina : null, contador.antesDelHorario),
     }
