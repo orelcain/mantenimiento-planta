@@ -1,5 +1,5 @@
 /**
- * Instalador del lector del espejo del grader (e1.18) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
+ * Instalador del lector del espejo del grader (e1.19) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
  * Fuente: _HERRAMIENTAS/matrix-diagnostico/instalar-lector-espejo.ps1 (copiado TAL CUAL).
  * Si el .ps1 cambia, regenerar este archivo con generar-ts.mjs; no editarlo a mano.
  */
@@ -315,7 +315,13 @@ $ErrorActionPreference = 'Continue'
 #     comprueba el valor; si no llega, «detenido:otro-equipo» y no pulsa informes. Los combos quedan en lector.log.
 #   · Toda rueda mira ese selector tras cada muesca y se corta si cambió o dejó de leerse (07-12, 07:05: 2 muescas y valor vacío).
 #   · Sin claves nuevas en el latido. Plomería probada con arnés; sin verificar en el Matrix de planta.
-$VERSION = 'e1.18'
+# e1.19 — «Recuperar» elige la Grader con el desplegable (07-12 12:59: la rueda no movió el selector de equipo).
+#   · Solo con el botón «Recuperar» y solo el selector de equipo (el de periodo sigue sin desplegarse): si la rueda no lo lleva
+#     a [3943], abre la lista con un clic por mensaje (o Invoke de UI Automation), hace clic en la opción que se ve dentro de
+#     esa ventana y comprueba el valor. La lista se cierra y se comprueba siempre. Cada paso queda en el log («recuperar:»).
+#   · Si falla: «detenido:otro-equipo|…,r=<rueda>+<no-abrio | opcion-no-visible | no-tomo-clic | no-persiste | lista-abierta…>».
+#   · Sin claves nuevas en el latido. Sin verificar en el Matrix de planta (Qt 5).
+$VERSION = 'e1.19'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -3474,6 +3480,165 @@ function Recup-Log-Combos($v) {
     Log ('recuperar: combos: ' + $l.Count + ' · ' + ($l -join ' · '))
   } catch { Log ('recuperar: combos no leídos: ' + $_.Exception.Message) }
 }
+# ---- e1.19: el desplegable del selector de equipo (Windows) ----
+# En Qt la lista desplegada es OTRA ventana de nivel superior, de clase «…QWindowPopup…». Aquí se mira si Matrix tiene una a
+# la vista y se le mandan mensajes SOLO a ella. Cada efecto real va detrás de una función fina (las pruebas la redefinen).
+function Prepara-Lista {
+  if ('EspejoGrader.Lista' -as [type]) { return $true }
+  try {
+    $def = '[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string c, string t); ' +
+      '[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n); ' +
+      '[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); ' +
+      '[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); ' +
+      'public static string[] Ventanas(int pid) { var l = new System.Collections.Generic.List<string>(); IntPtr h = IntPtr.Zero; ' +
+      'for (int i = 0; i < 5000; i++) { h = FindWindowEx(IntPtr.Zero, h, null, null); if (h == IntPtr.Zero) break; uint p; GetWindowThreadProcessId(h, out p); ' +
+      'if (p != (uint)pid || !IsWindowVisible(h)) continue; var s = new System.Text.StringBuilder(256); GetClassName(h, s, 256); l.Add(h.ToInt64() + " " + s); } return l.ToArray(); }'
+    Add-Type -Namespace EspejoGrader -Name Lista -MemberDefinition $def -ErrorAction Stop
+    return $true
+  } catch { Log ('recuperar: no se pudo preparar la lista: ' + $_.Exception.Message); return $false }
+}
+# «hwnd clase» de cada ventana de nivel superior a la vista del proceso de Matrix. $null = no se pudo saber.
+function Lista-Ventanas($v) {
+  if (-not (Prepara-Lista)) { return $null }
+  try { return , ([string[]][EspejoGrader.Lista]::Ventanas([int]$v.Current.ProcessId)) } catch { return $null }
+}
+# HWND de la lista desplegada de Matrix; 0 = no hay; -1 = no se pudo saber.
+function Lista-Popup($v) {
+  $l = Lista-Ventanas $v
+  if ($null -eq $l -or @($l).Count -eq 0) { return [int64](-1) }
+  foreach ($t in @($l)) { if ($t -match '^(\\d+) Qt\\w*QWindowPopup') { return [int64]$Matches[1] } }
+  return [int64]0
+}
+# Centro de la opción de la Grader, en pantalla, solo si su rectángulo está a la vista DENTRO de la ventana $hp (con el
+# combo cerrado las opciones también salen por UI Automation, con rectángulos que no sirven). $null = no se ve.
+function Lista-Punto($combo, [int64]$hp) {
+  $vistos = @()
+  try {
+    $pop = $AE::FromHandle([IntPtr]$hp)
+    $rp = (Info-Item $pop).rect
+    if (-not $rp) { Log 'recuperar: la lista no tiene posición.'; return $null }
+    foreach ($raiz in @($pop, $combo)) {
+      foreach ($o in @($raiz.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition))) {
+        $nom = [string]$o.Current.Name
+        if (-not $nom) { continue }
+        $ro = (Info-Item $o).rect
+        $vistos += ($nom + ' ' + $(if ($ro) { '' + [int]$ro.x + ',' + [int]$ro.y + ' ' + [int]$ro.w + 'x' + [int]$ro.h } else { 'sin-posicion' }))
+        if ($nom -notmatch $EQUIPO_GRADER -or -not $ro -or $ro.w -lt 4 -or $ro.h -lt 4) { continue }
+        $x = $ro.x + $ro.w / 2
+        $y = $ro.y + $ro.h / 2
+        if ($x -le $rp.x -or $x -ge ($rp.x + $rp.w) -or $y -le $rp.y -or $y -ge ($rp.y + $rp.h)) { continue }
+        Log ('recuperar: opción «' + $nom + '» a la vista en ' + [int]$x + ',' + [int]$y)
+        return @{ x = [int]$x; y = [int]$y }
+      }
+    }
+    Log ('recuperar: la opción de la Grader no se ve en la lista ' + [int]$rp.x + ',' + [int]$rp.y + ' ' + [int]$rp.w + 'x' + [int]$rp.h + ': ' + (@($vistos | Select-Object -First 12) -join ' · '))
+  } catch { Log ('recuperar: leer la lista: ' + $_.Exception.Message) }
+  return $null
+}
+# Clic por mensaje a la ventana $hp en un punto de la pantalla (sin cursor). $false = Windows no lo aceptó.
+function Lista-Clic([int64]$hp, [int]$x, [int]$y) {
+  if (-not (Prepara-Nativos)) { return $false }
+  $h = [IntPtr]$hp
+  $pt = New-Object 'EspejoGrader.Recuperar+POINT'
+  $pt.X = $x
+  $pt.Y = $y
+  if (-not [EspejoGrader.Recuperar]::ScreenToClient($h, [ref]$pt)) { return $false }
+  $lp = [IntPtr](($pt.Y -shl 16) -bor ($pt.X -band 0xFFFF))
+  [void][EspejoGrader.Recuperar]::PostMessage($h, 0x0200, [IntPtr]0, $lp)
+  Start-Sleep -Milliseconds 120
+  $ok = [bool][EspejoGrader.Recuperar]::PostMessage($h, 0x0201, [IntPtr]1, $lp)
+  Start-Sleep -Milliseconds 120
+  [void][EspejoGrader.Recuperar]::PostMessage($h, 0x0202, [IntPtr]0, $lp)
+  return $ok
+}
+# Pide cerrar la ventana $hp, que Lista-Popup acaba de ver como lista desplegada (WM_CLOSE: en Qt solo la esconde).
+function Lista-Cerrar-Msg([int64]$hp) {
+  if (Prepara-Nativos) { [void][EspejoGrader.Recuperar]::PostMessage([IntPtr]$hp, 0x0010, [IntPtr]0, [IntPtr]0) }
+}
+# Deja a Matrix sin listas desplegadas y lo comprueba dos veces seguidas (una puede abrirse tarde). $true = ninguna.
+# Con Start-Sleep y no Espera: corre en un finally y tiene que terminar aunque se pida detener el lector.
+function Lista-Cierra($v) {
+  $sin = 0
+  $pedidos = 0
+  for ($k = 0; $k -lt 8; $k++) {
+    $hp = [int64](Lista-Popup $v)
+    if ($hp -eq 0) { $sin++; if ($sin -ge 2) { if ($pedidos) { Log ('recuperar: lista cerrada (' + $pedidos + ' pedidos).') }; return $true } }
+    else { $sin = 0; if ($hp -gt 0) { Lista-Cerrar-Msg $hp; $pedidos++ } }
+    Start-Sleep -Milliseconds 400
+  }
+  Log ('recuperar: la lista NO se pudo cerrar (' + $pedidos + ' pedidos): ' + (@(Lista-Ventanas $v) -join ' · '))
+  return $false
+}
+# Hasta 4 s a que aparezca la lista. HWND | 0.
+function Lista-Espera($v) {
+  for ($k = 0; $k -lt 8; $k++) {
+    Espera 0.5
+    $hp = [int64](Lista-Popup $v)
+    if ($hp -gt 0) { return $hp }
+  }
+  return [int64]0
+}
+# Segunda forma de abrir la lista: la acción «Invoke» de UI Automation. '' = pedida | motivo.
+function Invoca-Combo($el) {
+  try { $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return '' } catch { return [string]$_.Exception.Message }
+}
+# ¿El equipo quedó en la Grader? Al cambiarlo Matrix puede rehacer el selector: si el de antes no se lee, se busca de nuevo.
+function Equipo-Tomo($v) {
+  if (-not [string](Valor-De $script:equipoEl)) {
+    $c = Combo-Equipo $v
+    if (-not $c.error) { $script:equipoEl = $c.el }
+  }
+  return [bool](Equipo-Ok)
+}
+# e1.19: con la rueda no se pudo: despliega el selector de EQUIPO (el de periodo nunca), hace clic en la opción de la Grader,
+# comprueba el valor y que la lista quede cerrada. '' = en la Grader | no-abrio | opcion-no-visible | no-tomo-clic |
+# no-persiste | lista-abierta | sin-windows | clic-no-enviado.
+function Recup-Equipo-Lista($v) {
+  $r = 'no-abrio'
+  $vent = Lista-Ventanas $v
+  Log ('recuperar: equipo por la lista: ventanas de Matrix: ' + (@($vent) -join ' · '))
+  if ([int64](Lista-Popup $v) -lt 0) { return 'sin-windows' }
+  if (-not (Lista-Cierra $v)) { return 'lista-abierta' }
+  $cerrada = $false
+  try {
+    $hp = [int64]0
+    $e = [string](Recup-Clic $script:equipoEl)
+    if ($e) { Log ('recuperar: clic al selector no enviado: ' + $e) }
+    else {
+      $hp = [int64](Lista-Espera $v)
+      Log ('recuperar: clic al selector: ' + $(if ($hp) { 'la lista abrió (' + $hp + ')' } else { 'la lista no abrió' }))
+    }
+    if (-not $hp) {
+      $e = [string](Invoca-Combo $script:equipoEl)
+      $hp = [int64](Lista-Espera $v)
+      Log ('recuperar: Invoke al selector' + $(if ($e) { ' (' + $e + ')' }) + ': ' + $(if ($hp) { 'la lista abrió (' + $hp + ')' } else { 'la lista no abrió' }))
+    }
+    if ($hp) {
+      # Qt ignora el clic que llega dentro del tiempo de doble clic desde que abrió.
+      Espera 1
+      $r = 'opcion-no-visible'
+      for ($k = 1; $k -le 2; $k++) {
+        # La ventana se vuelve a mirar antes de cada clic: pudo cerrarse y Windows puede reusar el número.
+        if ([int64](Lista-Popup $v) -ne $hp) { if ($k -eq 1) { $r = 'no-tomo-clic'; Log 'recuperar: la lista se cerró sola antes del clic.' }; break }
+        $p = Lista-Punto $script:equipoEl $hp
+        if (-not $p) { if ($k -eq 1) { Espera 1; continue }; break }
+        $r = 'no-tomo-clic'
+        if (-not (Lista-Clic $hp $p.x $p.y)) { $r = 'clic-no-enviado'; break }
+        $tomo = $false
+        for ($seg = 0; $seg -lt 5 -and -not $tomo; $seg++) { Espera 1; $tomo = [bool](Equipo-Tomo $v) }
+        Log ('recuperar: clic ' + $k + ' a la opción: el equipo dice «' + [string](Valor-De $script:equipoEl) + '»')
+        if ($tomo) { $r = ''; break }
+      }
+    }
+  } finally { $cerrada = [bool](Lista-Cierra $v) }
+  if (-not $cerrada) { return 'lista-abierta' }
+  # También si el clic tomó tarde.
+  if (-not $r -or (Equipo-Tomo $v)) {
+    Espera $RECUP_EQUIPO_SEG
+    $r = $(if (Equipo-Tomo $v) { '' } else { 'no-persiste' })
+  }
+  return $r
+}
 # e1.18: lleva el selector de equipo al grader con la rueda por mensaje (dos intentos) y comprueba que quede ahí.
 # @{ error = '' | detenido:otro-equipo…; cambio = si lo movió }. Sin selector a la vista, sigue: no se puede saber.
 function Recup-Asegura-Equipo($v) {
@@ -3505,6 +3670,13 @@ function Recup-Asegura-Equipo($v) {
   }
   # El segundo intento pudo llegar tarde.
   if (Equipo-Ok) { $out.cambio = $true; return $out }
+  # e1.19: con el botón «Recuperar», segundo camino: desplegar el selector y hacer clic en la Grader.
+  if ([string]$script:recupPedido) {
+    $porLista = [string](Recup-Equipo-Lista $v)
+    Log ('recuperar: equipo por la lista: ' + $(if ($porLista) { $porLista } else { 'quedó en la Grader' }))
+    if (-not $porLista) { $out.cambio = $true; return $out }
+    $res = $res + '+' + $porLista
+  }
   $out.error = 'detenido:otro-equipo|eq=' + (Corto-Equipo (Valor-De $script:equipoEl)) + ',r=' + $res
   return $out
 }

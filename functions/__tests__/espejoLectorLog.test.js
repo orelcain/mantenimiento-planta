@@ -54,7 +54,7 @@ const CONST = [
   /^\$LOG_PREFIJOS = .*$/m, /^\$LOG_CUPOS = .*$/m, /^\$LOG_LARGO = .*$/m,
 ].map(linea).join('')
 
-test('la versión es e1.18; Envia lee logPedido/logHasta; el ciclo atiende el log tras recuperar y antes de minimizar', () => {
+test('la versión es e1.19; Envia lee logPedido/logHasta; el ciclo atiende el log tras recuperar y antes de minimizar', () => {
   assert.match(LECTOR, /^\$VERSION = 'e1\.18'$/m)
   assert.ok(LECTOR.includes("    $script:logPedido = Iso-Pedido $cuerpoResp 'logPedido'\n    $script:logHasta = Hasta-Log $cuerpoResp\n"))
   const iRec = LECTOR.indexOf("    Log ('recuperar: error ' + $_.Exception.Message)\n  }\n  # e1.16.1: pedido de log")
