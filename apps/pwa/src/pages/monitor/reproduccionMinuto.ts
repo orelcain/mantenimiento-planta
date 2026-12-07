@@ -35,6 +35,7 @@
  * orden de `live.machines`.
  */
 import { aWallClockMs } from './contadorCrudo'
+import type { PulsoMonitor } from '@/services/shoplogix/publicShiftMonitor.service'
 import type { PerillasDeLinea } from './perilla'
 import { varaEnMinuto } from './ritmoVivo'
 
@@ -61,6 +62,14 @@ export const RAMPA_S = 12
 export const ATRASO_SALTO_S = 240
 /** Una cola vacía solo es «atrasado» pasado un pulso entero (60 s, `functions/shoplogix/pulse.js`) sin minuto nuevo. */
 export const GRACIA_ATRASADO_MS = 60_000
+/**
+ * Con el horizonte de datos (07-12: el pulso trae el minuto EN CURSO, `EntradaRep.horizonte`) la cola no espera minutos cerrados:
+ * parte 30 s detrás de lo último leído, sobre eso va a ×1,5 y, vacía, queda quieta. Shoplogix entrega cada ~100 s, así que
+ * una cola vacía hasta 2 min es lo normal y no «atrasado».
+ */
+export const CERCA_S = 30
+export const FACTOR_CERCA = 1.5
+export const GRACIA_CERCA_MS = 120_000
 /** El instante reproducido avanza en pasos de a lo más esto (el factor depende del atraso, que cambia mientras avanza). */
 const PASO_MAX_MS = 500
 
@@ -183,6 +192,8 @@ export interface EntradaRep {
   paradas: Record<string, ParadaMs[]>
   /** Hora REAL (UTC) del pulso que trajo esta serie. null si no se sabe. */
   pulsoAtMs: number | null
+  /** El pulso dice hasta dónde hay datos. `cycles` = piezas de los primeros `seg` s del minuto que sigue a la serie, por Baader (seg 0: nada). */
+  horizonte?: { seg: number; cycles: number[] } | null
 }
 
 /** Lo que registra el contador vivo de Shoplogix: lo que la reproducción jamás supera. */
@@ -228,8 +239,16 @@ export interface MinutoMaq {
 export interface EstadoRep {
   desdeMs: number | null
   ids: string[]
-  /** Minutos cerrados vistos (la cola llega hasta el fin del minuto `cerrados - 1`). */
+  /** Minutos vistos: los cerrados más el que corre si llegó a medias (la cola llega a `segUltimo` del minuto `cerrados - 1`). */
   cerrados: number
+  /** De esos, los cerrados de verdad. */
+  completos: number
+  /** Hasta qué segundo llegó el último minuto (60 = cerrado). */
+  segUltimo: number
+  /** La entrada trae horizonte: la cola va cerca (`CERCA_S`). */
+  cerca: boolean
+  /** Lo visto de un minuto mientras corría, [segundo, piezas por Baader]: al cerrar, esas piezas no cambian de lugar. */
+  hitos: Map<number, Array<{ seg: number; n: number[] }>>
   /** La serie vista: piezas de cada minuto cerrado por Baader. */
   maquinas: MaquinaRep[]
   paradas: Record<string, ParadaMs[]>
@@ -253,7 +272,7 @@ export interface EstadoRep {
 }
 
 export const repInicial = (): EstadoRep => ({
-  desdeMs: null, ids: [], cerrados: 0, maquinas: [], paradas: {}, final: [], acum: [], tMs: 0, relojMs: 0,
+  desdeMs: null, ids: [], cerrados: 0, completos: 0, segUltimo: SEG_MINUTO, cerca: false, hitos: new Map(), maquinas: [], paradas: {}, final: [], acum: [], tMs: 0, relojMs: 0,
   vacioDesdeMs: null, llegadaMs: 0, pulsoAtMs: null, saltos: 0, cache: new Map(),
 })
 
@@ -323,7 +342,11 @@ export function factorVelocidad(atrasoS: number): number {
 }
 
 /** El fin del último minuto en cola (hora de planta). */
-export const finCola = (est: Pick<EstadoRep, 'desdeMs' | 'cerrados'>): number => (est.desdeMs ?? 0) + est.cerrados * MIN_MS
+export const finCola = (est: Pick<EstadoRep, 'desdeMs' | 'cerrados' | 'segUltimo'>): number =>
+  (est.desdeMs ?? 0) + est.cerrados * MIN_MS - (SEG_MINUTO - est.segUltimo) * 1000
+
+const factorDe = (est: EstadoRep, atraso: number): number => (est.cerca ? (atraso > CERCA_S ? FACTOR_CERCA : 1) : factorVelocidad(atraso))
+const graciaMs = (est: EstadoRep): number => (est.cerca ? GRACIA_CERCA_MS : GRACIA_ATRASADO_MS)
 
 /** Atraso en s: lo que falta por reproducir de lo que ya llegó. */
 export const atrasoS = (est: EstadoRep): number => Math.max(0, (finCola(est) - est.tMs) / 1000)
@@ -346,7 +369,7 @@ export function avanzar(est: EstadoRep, ahoraMs: number): EstadoRep {
   let vacio: number | null = null
   while (dt > 0) {
     const paso = Math.min(dt, PASO_MAX_MS)
-    const f = factorVelocidad((fin - t) / 1000)
+    const f = factorDe(est, (fin - t) / 1000)
     if (t + paso * f >= fin) { vacio = r + (fin - t) / f; t = fin; break }
     t += paso * f
     r += paso
@@ -365,7 +388,7 @@ export function reproduciendo(est: EstadoRep, ahoraMs: number): boolean {
 export function proximoCambioMs(est: EstadoRep, ahoraMs: number): number | null {
   const e = avanzar(est, ahoraMs)
   if (e.cerrados < 1 || e.tMs < finCola(e) || e.vacioDesdeMs == null) return null
-  const falta = e.vacioDesdeMs + GRACIA_ATRASADO_MS - ahoraMs
+  const falta = e.vacioDesdeMs + graciaMs(e) - ahoraMs
   return falta > 0 ? falta : null
 }
 
@@ -373,34 +396,60 @@ export function proximoCambioMs(est: EstadoRep, ahoraMs: number): number | null 
 export function posicion(est: EstadoRep): { j: number; seg: number } {
   if (est.cerrados < 1 || est.desdeMs == null) return { j: 0, seg: 0 }
   const rel = est.tMs - est.desdeMs
-  if (est.tMs >= finCola(est)) return { j: est.cerrados - 1, seg: SEG_MINUTO }
+  if (est.tMs >= finCola(est)) return { j: est.cerrados - 1, seg: est.segUltimo }
   const j = acota(Math.floor(rel / MIN_MS), 0, est.cerrados - 1)
   return { j, seg: acota((rel - j * MIN_MS) / 1000, 0, SEG_MINUTO) }
 }
 
 // ── Registrar lo que llega ───────────────────────────────────────────────────
 
+/** El horario de un minuto visto a medias: las piezas de cada hito caen antes de su segundo; el resto, después. */
+function horarioConHitos(n: number, tramos: readonly Tramo[], hitos: ReadonlyArray<{ seg: number; n: number }>, fin: number): number[] {
+  const out: number[] = []
+  let a = 0
+  let hechas = 0
+  for (const h of [...hitos, { seg: fin, n }]) {
+    if (h.seg <= a) continue
+    const hasta = acota(Math.round(h.n), hechas, Math.max(hechas, Math.round(n)))
+    const dentro = tramos.map(([x, y]): Tramo => [Math.max(x, a), Math.min(y, h.seg)]).filter(([x, y]) => y > x)
+    out.push(...horarioPiezas(hasta - hechas, segundosAndando(dentro) >= 1 ? dentro : [[a, h.seg]]))
+    a = h.seg
+    hechas = hasta
+  }
+  return out
+}
+
+/** El minuto `j` es el que corre y llegó a medias. */
+const esParcial = (est: EstadoRep, j: number) => est.segUltimo < SEG_MINUTO && j === est.cerrados - 1
+
 /** El minuto `j` armado por Baader (horario, tramos, estado). Se calcula una vez por minuto y se recuerda. */
 export function minutoEn(est: EstadoRep, j: number): MinutoMaq[] {
   const hecho = est.cache.get(j)
   if (hecho) return hecho
   const inicioMinuto = (est.desdeMs ?? 0) + j * MIN_MS
-  const minuto: MinutoMaq[] = est.maquinas.map((m) => {
+  const hitos = est.hitos.get(j)
+  const parcial = esParcial(est, j)
+  const minuto: MinutoMaq[] = est.maquinas.map((m, i) => {
     const n = Math.max(0, Math.round(m.cycles[j] ?? 0))
     const tramos = tramosAndando(est.paradas[m.id] ?? [], inicioMinuto)
     const seg = segundosAndando(tramos)
     return {
       id: m.id, nombre: m.nombre, modelo: m.modelo ?? null, esperado: m.varaPorMinuto?.[j] ?? m.esperado, n,
-      horario: horarioPiezas(n, tramos), tramos, segAndando: seg,
-      estado: n === 0 ? 'detenida' : seg < SEG_PARCIAL ? 'parcial' : 'andando',
+      horario: hitos ? horarioConHitos(n, tramos, hitos.map((h) => ({ seg: h.seg, n: h.n[i] ?? 0 })), parcial ? est.segUltimo : SEG_MINUTO) : horarioPiezas(n, tramos),
+      tramos, segAndando: seg,
+      /* A medias y sin piezas aún no es una detención, salvo que el minuto anterior tampoco las tuviera. */
+      estado: n === 0 && !(parcial && (m.cycles[j - 1] ?? 0) > 0) ? 'detenida' : seg < SEG_PARCIAL ? 'parcial' : 'andando',
     }
   })
   est.cache.set(j, minuto)
   return minuto
 }
 
-/** Σ de las piezas de la línea en el minuto `j`. */
-const piezasDelMinuto = (est: EstadoRep, j: number) => suma(est.maquinas.map((m) => m.cycles[j] ?? 0))
+/** Σ de las piezas de la línea en el minuto `j` (a medias y en cero, vale el anterior: unos segundos sin piezas no son una detención). */
+const piezasDelMinuto = (est: EstadoRep, j: number): number => {
+  const n = suma(est.maquinas.map((m) => m.cycles[j] ?? 0))
+  return n === 0 && j > 0 && esParcial(est, j) ? piezasDelMinuto(est, j - 1) : n
+}
 
 /**
  * Registra la serie que llegó. Devuelve el MISMO objeto si no hay un minuto cerrado nuevo (así el llamador compara por
@@ -412,26 +461,34 @@ export function registrarSerie(est: EstadoRep, e: EntradaRep, llegadaMs: number)
   if (largo < 1) return est
   const ids = e.maquinas.map((m) => m.id)
   const mismaSerie = est.cerrados > 0 && est.desdeMs === e.desdeMs && mismosIds(ids, est.ids)
-  if (mismaSerie && est.cerrados === largo) return est
+  const cerca = e.horizonte != null
+  const seg = e.horizonte && e.horizonte.seg > 0 ? Math.min(SEG_MINUTO - 1, e.horizonte.seg) : 0
+  const total = largo + (seg > 0 ? 1 : 0)
+  const segUltimo = seg > 0 ? seg : SEG_MINUTO
+  const fin = e.desdeMs + largo * MIN_MS + seg * 1000
+  /* Nada nuevo, o un horizonte más corto con los mismos minutos cerrados (a una Baader le faltó el minuto en curso): se ignora. */
+  if (mismaSerie && est.completos === largo && fin <= finCola(est)) return est
 
   const final = e.maquinas.map((m) => acumuladoHasta(m.cycles, largo - 1))
-  const acum = e.maquinas.map((m) => {
+  const maquinas = seg > 0 ? e.maquinas.map((m, i) => ({ ...m, cycles: [...m.cycles.slice(0, largo), e.horizonte!.cycles[i] ?? 0] })) : e.maquinas
+  const acum = maquinas.map((m) => {
     const a = [0]
-    for (let j = 0; j < largo; j++) a.push(a[j]! + (m.cycles[j] ?? 0))
+    for (let j = 0; j < total; j++) a.push(a[j]! + (m.cycles[j] ?? 0))
     return a
   })
-  const fin = e.desdeMs + largo * MIN_MS
-  const alCargar = Math.max(e.desdeMs, fin - COLA_INICIAL_MIN * MIN_MS)
+  const alCargar = Math.max(e.desdeMs, fin - (cerca ? CERCA_S * 1000 : COLA_INICIAL_MIN * MIN_MS))
 
-  let salta = !mismaSerie || largo < est.cerrados || final.some((v, i) => v < (est.final[i] ?? 0))
+  let salta = !mismaSerie || largo < est.completos || final.some((v, i) => v < (est.final[i] ?? 0))
   let tMs = alCargar
   if (!salta) {
     const previo = avanzar(est, llegadaMs)
     if ((fin - previo.tMs) / 1000 > ATRASO_SALTO_S) salta = true
-    else tMs = previo.tMs
+    else tMs = Math.min(previo.tMs, fin)
   }
+  const hitos = new Map(salta ? [] : [...est.hitos].filter(([j]) => j >= largo - 4))
+  if (seg > 0) hitos.set(largo, [...(hitos.get(largo) ?? []), { seg, n: e.horizonte!.cycles }])
   return {
-    desdeMs: e.desdeMs, ids, cerrados: largo, maquinas: e.maquinas, paradas: e.paradas, final, acum,
+    desdeMs: e.desdeMs, ids, cerrados: total, completos: largo, segUltimo, cerca, hitos, maquinas, paradas: e.paradas, final, acum,
     tMs, relojMs: llegadaMs, vacioDesdeMs: null, llegadaMs, pulsoAtMs: e.pulsoAtMs,
     saltos: est.saltos + (est.cerrados > 0 && salta ? 1 : 0), cache: new Map(),
   }
@@ -454,7 +511,7 @@ export function detenidaRep(est: EstadoRep): boolean {
 
 /** ¿Cola vacía hace más de un pulso, sin minuto nuevo? (con `est` ya avanzado hasta `ahoraMs`) */
 function estaAtrasado(est: EstadoRep, ahoraMs: number): boolean {
-  return est.cerrados > 0 && est.tMs >= finCola(est) && est.vacioDesdeMs != null && ahoraMs - est.vacioDesdeMs >= GRACIA_ATRASADO_MS
+  return est.cerrados > 0 && est.tMs >= finCola(est) && est.vacioDesdeMs != null && ahoraMs - est.vacioDesdeMs >= graciaMs(est)
 }
 
 export interface VistaMaq {
@@ -496,6 +553,8 @@ export interface CuadroRep {
   factor: number
   /** «sin datos desde HH:MM»: hora de planta de la última lectura que trajo un minuto nuevo. */
   ultimaLecturaHHMM: string | null
+  /** La cola va cerca de lo último leído (el pulso trae el horizonte). */
+  cerca?: boolean
   /** Estado `atrasado`: el reloj está congelado en el total de la cola. */
   atrasada: boolean
   /** Hay minutos por reproducir (el reloj se mueve). */
@@ -526,16 +585,16 @@ export function cuadroRep(est0: EstadoRep, limite: Tope | null, ahoraMs: number)
       cadenciaS: n1 != null && n1 > 0 ? SEG_MINUTO / n1 : null, piezasMinutoCerrado: n1, progreso: seg / SEG_MINUTO,
     }
   })
-  const fac = est.cerrados > 0 && est.tMs < finCola(est) ? factorVelocidad(atrasoS(est)) : 1
+  const fac = est.cerrados > 0 && est.tMs < finCola(est) ? factorDe(est, atrasoS(est)) : 1
   const atrasado = estaAtrasado(est, ahoraMs)
   const estado: EstadoVivo = atrasado ? 'atrasado'
     : est.cerrados > 0 && piezasDelMinuto(est, j) === 0 ? 'detenida'
-      : fac > 1 ? 'poniendose' : 'vivo'
+      : fac > 1 && !est.cerca ? 'poniendose' : 'vivo'
   return {
     frac: seg / SEG_MINUTO, seg, tMs: est.tMs, minutoIdx: j,
     total: suma(valores), totalPiso: suma(piso), totalFinal: suma(cierre), porMaquina,
     estado, atrasoS: atrasoS(est), factor: fac, ultimaLecturaHHMM: desdeUltimaLectura(est),
-    atrasada: atrasado, animando: est.cerrados > 0 && est.tMs < finCola(est), saltos: est.saltos,
+    cerca: est.cerca, atrasada: atrasado, animando: est.cerrados > 0 && est.tMs < finCola(est), saltos: est.saltos,
   }
 }
 
@@ -553,6 +612,8 @@ export function armarEntradaRep(a: {
   stopMachines?: readonly string[] | null
   /** `pulse.at`: UTC real. */
   pulseAt?: string | null
+  /** `pulse.horizonte`: hasta dónde hay datos y lo que va del minuto en curso. */
+  horizonte?: PulsoMonitor['horizonte'] | null
   /** Perillas de la línea: con ellas, cada minuto de cada Baader lleva su vara (`varaPorMinuto`). */
   perillas?: PerillasDeLinea | null
 }): EntradaRep | null {
@@ -571,7 +632,15 @@ export function armarEntradaRep(a: {
     paradas: paradasPorMaquina(a.stopEvents, a.stopMachines, a.machines.map((m) => m.id)),
     pulsoAtMs: Number.isFinite(pulsoAtMs) ? pulsoAtMs : null,
   }
-  return minutosCerrados(entrada) >= 1 ? entrada : null
+  const largo = minutosCerrados(entrada)
+  if (largo < 1) return null
+  if (!a.horizonte) return entrada
+  /* El minuto en curso solo vale si es el que sigue a la serie (recortada o de otra lectura, no calza). */
+  const p = a.horizonte.parcial
+  const calza = p != null && Date.parse(p.desde) === desdeMs + largo * MIN_MS
+  const porId = new Map(p?.maquinas.map((m) => [m.id, m.cycles]))
+  entrada.horizonte = { seg: calza ? p.seg : 0, cycles: entrada.maquinas.map((m) => (calza ? porId.get(m.id) ?? 0 : 0)) }
+  return entrada
 }
 
 /** Lo que registra el contador vivo: el tope de la reproducción. `porMaquina` es el acumulado por id de la última lectura. */

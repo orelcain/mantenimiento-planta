@@ -334,6 +334,8 @@ export interface PulsoMonitor {
   fuente?: string
   /** El minuto que el ritmo describe, wall-clock-as-UTC como `series[].t`. */
   minuto?: { desde: string; hasta: string }
+  /** Hasta qué instante hay datos de todas las máquinas y lo que va del minuto en curso (hora de planta, como `minuto`). */
+  horizonte?: { hasta: string; parcial?: { desde: string; seg: number; maquinas: Array<{ id: string; cycles: number }> } }
   /** Esperado oficial de Shoplogix sumado (Chonchi: 19+16+16 = 51). */
   esperadoCpm?: number
   /**
@@ -686,6 +688,23 @@ export function subscribeGraderVivo(token: string, onUpdate: (d: GraderVivoDoc |
   )
 }
 
+/** La lectura de Shoplogix de mitad de minuto (`publicMonitorRefrescar` con `vivo`), en un doc chico. */
+export interface PulsoVivoDoc { shiftDocId: string; pulse: PulsoMonitor }
+
+export function subscribePulsoVivo(token: string, onUpdate: (d: PulsoVivoDoc | null) => void): () => void {
+  return onSnapshot(
+    doc(db, COLLECTION, token, 'vivo', 'pulso'),
+    (snap) => onUpdate(snap.exists() ? (snap.data() as PulsoVivoDoc) : null),
+    () => onUpdate(null),
+  )
+}
+
+/** El monitor con el pulso más nuevo de los dos (el del doc grande o el de mitad de minuto, si es del mismo turno). */
+export function conPulsoMasNuevo<T extends Pick<PublicShiftMonitorDoc, 'shiftDocId' | 'pulse'>>(d: T | null, v: PulsoVivoDoc | null): T | null {
+  if (!d || !v?.pulse || v.shiftDocId !== d.shiftDocId) return d
+  return Date.parse(v.pulse.at) > Date.parse(d.pulse?.at ?? '1970-01-01') ? { ...d, pulse: v.pulse } : d
+}
+
 // ─── Telemetría de uso (anónima) ─────────────────────────────────────────────
 
 /** Cada cuánto late la pantalla pública mientras está a la vista. */
@@ -710,14 +729,14 @@ const REFRESCAR_URL = 'https://us-central1-mantenimiento-planta-771a3.cloudfunct
  * No lanza: un botón de refrescar que rompe la pantalla es peor que uno que no
  * hace nada. Devuelve `null` si falló y quien llama decide qué mostrar.
  */
-export async function refrescarPulso(token: string): Promise<
+export async function refrescarPulso(token: string, vivo = false): Promise<
   { pulse: PulsoMonitor | null; yaFresco: boolean; esperaSeg?: number } | null
 > {
   try {
     const r = await fetch(REFRESCAR_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify(vivo ? { token, vivo: true } : { token }),
     })
     if (!r.ok) return null
     const d = await r.json()
