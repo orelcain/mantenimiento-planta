@@ -146,6 +146,8 @@ import { classifyLossState } from '@/services/shoplogix/lossBuckets'
 import { motivoEnEspanol } from '@/services/shoplogix/shoplogixColors'
 
 /* Pestaña «Grader» (etapa 1): perezosa, así el monitor público no carga Firestore del grader hasta que se abre. */
+/** «Gates y P0» (07-12): solo si el servidor publica `gates`. */
+const GatesP0 = lazy(() => import('./monitor/GatesP0'))
 const PestanaGraderMonitor = lazy(() => import('./monitor/PestanaGraderMonitor'))
 
 // ── Formateadores (locales a propósito: esta página no debe arrastrar el
@@ -6250,6 +6252,8 @@ function MonitorDelToken() {
      guardado del clásico (admin, turno vigente). */
   /* El Grader solo si es de este turno: el doc llegó a traer el del turno anterior (07-12). */
   const graderVigente = graderDelTurno(graderMasNuevo(live.grader, esActual && !turnoCerrado ? graderVivo : null, vista?.shiftDocId), live)
+  /* Directo de la última lectura: `graderVigente` puede ser el del documento grande, que no trae `gates`. */
+  const gatesVivo = esActual && !turnoCerrado && vista?.shiftDocId && graderVivo?.graderTurno === vista.shiftDocId ? graderVivo.grader?.gates ?? null : null
   const tarjetasEvEntrada = conGrader && graderVigente && vista?.dateKey && vista.shiftId
     ? entradaDesdeLive({
       live: { ...live, grader: graderVigente },
@@ -7331,7 +7335,12 @@ function MonitorDelToken() {
               ritmoLinea={<ReglaDeRitmo {...reglaPropsBase} parte="maquinas" />}
               graderTurno={conGrader && graderVigente ? <TarjetaGraderTurno g={graderVigente} /> : null}
               /* Las 4 tarjetas de Eviscerado (06-12): con Grader reemplazan la franja, la tarjeta Grader y la cascada en piezas. */
-              tarjetasEv={tarjetasEvEntrada ? <TarjetasEviscerado entrada={tarjetasEvEntrada} pedido={pedidoEv} vivo={turnoCerrado ? null : { proyeccion: pace?.projectedPieces ?? null, detenida: eje?.detenidaEstado ?? false }} /> : null}
+              tarjetasEv={tarjetasEvEntrada ? (
+                <>
+                  <TarjetasEviscerado entrada={tarjetasEvEntrada} pedido={pedidoEv} vivo={turnoCerrado ? null : { proyeccion: pace?.projectedPieces ?? null, detenida: eje?.detenidaEstado ?? false }} />
+                  {gatesVivo && vista?.shiftDocId && <Suspense fallback={null}><GatesP0 gates={gatesVivo} turno={vista.shiftDocId} /></Suspense>}
+                </>
+              ) : null}
               abrirDetalleEv={tarjetasEvEntrada ? (tipo, ms, paro) => setPedidoEv((a) => ({ tipo, ms, paro, n: (a?.n ?? 0) + 1 })) : undefined}
               /* La tarjeta Ritmo y su detalle: aporte de cada Baader al promedio y cómo se compara consigo misma. Con las referencias que
                  EXCLUYEN el turno que se está mirando (mirando un turno pasado «vs último» se comparaba consigo mismo). */
