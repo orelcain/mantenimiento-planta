@@ -302,6 +302,35 @@ function recuperarAutoDeConfig(doc) {
   return { recuperarAuto: m }
 }
 
+// e1.16: ¿las Baader de la línea producen ahora? El lector lo exige antes de cerrar y abrir Matrix solo. Sale del pulso de
+// Shoplogix (contador leído cada minuto en los monitores de línea): lecturas `{ at, totalCycles }` en hora real.
+const PULSO_MAX_EDAD_MS = 5 * 60 * 1000
+const PULSO_VENTANA_MS = 15 * 60 * 1000
+const PULSO_MIN_PIEZAS = 20
+
+/**
+ * Producen si la última lectura tiene ≤5 min y en los últimos 15 min el contador subió al menos 2 veces y 20 piezas
+ * (una sola subida puede ser una corrección de Shoplogix; una bajada, un cambio de turno). Ante la duda, `null` = no.
+ * @param {Array<{at?: string, lecturas?: Array<{at: string, totalCycles: number}>}>} pulsos
+ * @returns {{baaderProduce: true} | null}
+ */
+function baaderProduce(pulsos, ahoraMs) {
+  if (!Array.isArray(pulsos) || !Number.isFinite(ahoraMs)) return null
+  for (const p of pulsos) {
+    const edad = ahoraMs - Date.parse(p?.at)
+    if (!(edad >= -60 * 1000 && edad <= PULSO_MAX_EDAD_MS) || !Array.isArray(p.lecturas)) continue
+    const ls = p.lecturas.filter((l) => Number.isFinite(l?.totalCycles) && ahoraMs - Date.parse(l.at) <= PULSO_VENTANA_MS)
+    let subidas = 0
+    let piezas = 0
+    for (let i = 1; i < ls.length; i++) {
+      const d = ls[i].totalCycles - ls[i - 1].totalCycles
+      if (d > 0) { subidas++; piezas += d }
+    }
+    if (subidas >= 2 && piezas >= PULSO_MIN_PIEZAS) return { baaderProduce: true }
+  }
+  return null
+}
+
 /**
  * Qué escribe un envío en `graderEspejoEstado/{equipo}`. El de pieza es el latido (informe, leidoEn, estado). El de
  * Puerta 0 (e1.10) va en su propio campo `p0`: si pisara `estado`, el monitor perdería filasTabla, error y parcial del
@@ -318,6 +347,7 @@ module.exports = {
   RECUPERAR_MAX_MS,
   recuperarVigente,
   recuperarAutoDeConfig,
+  baaderProduce,
   camposEstado,
   MAX_CLAVES_ESTADO,
   MAX_FECHAS_CONTEOS,

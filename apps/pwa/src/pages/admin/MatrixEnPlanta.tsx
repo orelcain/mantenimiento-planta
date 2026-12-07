@@ -189,14 +189,14 @@ export function MatrixEnPlantaVista({ lector, ahoraMs, pedido, auto, ocupado, er
             aria-label="Minutos sin leer antes de actuar"
             className="h-9 w-20 rounded-ctl border border-border bg-background px-2 text-right text-footnote tabular-nums"
           />
-          <span>min sin tabla, en otro informe o con Matrix cerrado, y nadie usó el PC en los últimos 10 min.</span>
+          <span>min sin tabla, en otro informe o con Matrix cerrado (enseguida si el lector acaba de abrirlo en otro informe), y nadie usó el PC en los últimos 10 min.</span>
         </label>
         {encendida && nValido && n !== auto && (
           <Button size="sm" variant="tinted" disabled={ocupado} onClick={() => onGuardarAuto(n)}>Guardar {n} min</Button>
         )}
         {!nValido && <p className="text-footnote text-ink-warn">Los minutos van de {AUTO_MIN_MINUTOS} a {AUTO_MAX_MINUTOS}.</p>}
         <p className="text-footnote text-muted-foreground">
-          A cualquier hora. Como mucho 1 vez cada 30 min y 6 al día. No cierra Matrix salvo que lo pidas con el botón y la casilla. Solo avisa, sin tocar Matrix: 30 min sin filas nuevas (puede ser colación o planta detenida), rango que vence en menos de 6 h y pantalla de licencia a la vista.
+          A cualquier hora. Como mucho 1 vez cada 30 min y 6 al día. Si falla dos veces seguidas y las Baader están produciendo, cierra y abre Matrix: hasta 3 cierres en 24 h, contando los que pidas con el botón y la casilla. También actúa si el informe sigue vacío 30 min con las Baader produciendo. Solo avisa, sin tocar Matrix: 30 min sin filas nuevas (puede ser colación o planta detenida), rango que vence en menos de 6 h y pantalla de licencia a la vista.
         </p>
       </div>
 

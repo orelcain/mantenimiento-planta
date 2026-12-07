@@ -135,6 +135,12 @@ function motivoDetenido(motivo: string): { causa: string; consejo: string } {
         causa: 'eligió el informe fusionado, pero la tabla quedó sin columnas',
         consejo: 'Con la planta detenida es lo esperable (sin filas Matrix no muestra encabezados): al empezar a producir el lector lee solo. Si hay producción, revisa Matrix en el PC de planta.',
       }
+    case 'sin-filas':
+      return { causa: 'el informe fusionado sigue vacío aunque las Baader producen', consejo: 'Revisa en el PC de planta que Matrix reciba datos del Grader.' }
+    case 'no-cerro':
+      return { causa: 'Matrix no se dejó cerrar', consejo: 'Ciérralo y ábrelo en el PC de planta.' }
+    case 'sin-registro':
+      return { causa: 'no pudo anotar el cierre y por eso no cerró Matrix', consejo: 'El detalle está en lector.log del PC de planta.' }
     case 'no-cargo-fusionado':
       return { causa: 'el informe fusionado no cargó', consejo: 'Hay que revisar Matrix en el PC de planta.' }
     case 'tabla-vacia':
@@ -155,7 +161,14 @@ function motivoDetenido(motivo: string): { causa: string; consejo: string } {
 function desdeLectura(r: RecuperacionLeida, pedidoPor: string | null): EstadoRecuperar {
   const por = r.auto ? 'Recuperar solo' : pedidoPor ? `Pedida por ${pedidoPor}` : 'Pedida desde la app'
   const base = { auto: r.auto }
+  // e1.16: «recuperado-reinicio…» es el mismo resultado, pero antes cerró y abrió Matrix.
+  if (r.resultado.startsWith('recuperado-reinicio')) {
+    const e = desdeLectura({ ...r, resultado: r.resultado.replace('recuperado-reinicio', 'recuperado') }, pedidoPor)
+    return { ...e, detalle: `Cerró y abrió Matrix.${e.detalle ? ` ${e.detalle}` : ''}` }
+  }
   switch (r.resultado) {
+    case 'reiniciando':
+      return { ...base, modo: 'en-curso', tono: 'info', etiqueta: 'En curso', titulo: 'Cerrando y abriendo Matrix', detalle: `${por} · falló dos veces seguidas y las Baader están produciendo.`, paso: 2 }
     case 'en-curso': {
       const paso = Math.min(6, Math.max(1, r.paso))
       return {
@@ -196,11 +209,14 @@ function desdeLectura(r: RecuperacionLeida, pedidoPor: string | null): EstadoRec
       const crudo = r.resultado.startsWith('detenido:') ? r.resultado.slice('detenido:'.length) : r.resultado
       // Desde e1.12.1 el lector agrega «|<diagnóstico>» (ítem pulsado, encabezados que vio…) tras el motivo.
       const corte = crudo.indexOf('|')
-      const motivo = corte < 0 ? crudo : crudo.slice(0, corte)
+      const motivoLeido = corte < 0 ? crudo : crudo.slice(0, corte)
+      // e1.16: «reinicio-<motivo>»: se detuvo después de cerrar y abrir Matrix.
+      const reinicio = motivoLeido.startsWith('reinicio-')
+      const motivo = reinicio ? motivoLeido.slice('reinicio-'.length) : motivoLeido
       const diagnostico = corte < 0 ? '' : crudo.slice(corte + 1)
       const { causa, consejo } = motivoDetenido(motivo)
       const dondeParo = r.paso > 0 ? `Se detuvo en el paso ${r.paso}: ${causa}` : `Se detuvo: ${causa}`
-      return { ...base, modo: 'detenido', tono: 'critical', etiqueta: 'Se detuvo', titulo: dondeParo, detalle: `Matrix quedó como estaba. ${consejo}${diagnostico ? ` Diagnóstico: ${diagnostico}.` : ''}`, paso: r.paso > 0 ? r.paso : null }
+      return { ...base, modo: 'detenido', tono: 'critical', etiqueta: 'Se detuvo', titulo: dondeParo, detalle: `${reinicio ? 'Cerró y abrió Matrix, pero no bastó.' : 'Matrix quedó como estaba.'} ${consejo}${diagnostico ? ` Diagnóstico: ${diagnostico}.` : ''}`, paso: r.paso > 0 ? r.paso : null }
     }
   }
 }
