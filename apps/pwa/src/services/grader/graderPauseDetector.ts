@@ -31,8 +31,9 @@ const DEF_MICRO_MIN_SEC          = 60
 const DEF_MICRO_MAX_SEC          = 300
 const DEF_PAUSA_MAX_SEC          = 1800
 const DEF_LARGA_MAX_SEC          = 3600
-const DEF_COLACION_MIN_MIN       = 45
-const DEF_COLACION_MAX_MIN       = 90
+/** También los usa «Dónde se fueron» del monitor para deducir la colación. */
+export const DEFAULT_COLACION_MIN_MIN = 45
+export const DEFAULT_COLACION_MAX_MIN = 90
 const DEF_CAMBIO_LOTE_WINDOW_MS  = 15 * 60 * 1000
 
 /** Ventanas de colación por defecto (minutos del día, hora local planta). */
@@ -54,7 +55,7 @@ function tierFor(durSec: number, pausaMax: number, largaMax: number): PauseTier 
   return 'parada' // vocab-ok: clave compartida de PauseTier
 }
 
-function isColacionCandidate(
+export function isColacionCandidate(
   startMs: number,
   endMs: number,
   durSec: number,
@@ -120,8 +121,8 @@ export function detectPauses(
   const microMaxSec   = cfg?.microMaxSec         ?? DEF_MICRO_MAX_SEC
   const pausaMaxSec   = cfg?.pausaMaxSec         ?? DEF_PAUSA_MAX_SEC
   const largaMaxSec   = cfg?.largaMaxSec         ?? DEF_LARGA_MAX_SEC
-  const colMinMin     = cfg?.colacionMinMin       ?? DEF_COLACION_MIN_MIN
-  const colMaxMin     = cfg?.colacionMaxMin       ?? DEF_COLACION_MAX_MIN
+  const colMinMin     = cfg?.colacionMinMin       ?? DEFAULT_COLACION_MIN_MIN
+  const colMaxMin     = cfg?.colacionMaxMin       ?? DEFAULT_COLACION_MAX_MIN
   const colWindows: Record<string, { start: number; end: number }> = {
     ...DEFAULT_COLACION_WINDOWS,
     ...(cfg?.colacionWindowDia   ? { 'Turno día':   cfg.colacionWindowDia }   : {}),
