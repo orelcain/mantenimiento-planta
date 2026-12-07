@@ -295,6 +295,10 @@ $ErrorActionPreference = 'Continue'
 #     graderEspejoLog/{linea}. Sin la llave ni rutas del usuario; cada línea hasta 1500 caracteres (cabeza y cola).
 #   · «Recuperar solo» anota cuándo empieza a contar y cuándo espera por el cupo de 30 min (antes no dejaba línea).
 #   · Sin claves nuevas en el latido (ya son 24).
+# e1.16.2 — «Pedir log» llegaba como UNA sola línea (07-12, en planta: HTTP 400 «línea no válida»).
+#   · Atiende-Log hacía [string[]]@(Lineas-Log …): el @() envolvía el arreglo y el cast lo unía con espacios. Ahora
+#     [string[]](Lineas-Log …): una entrada por línea del log, cada una hasta 1500 caracteres.
+#   · Sin claves nuevas en el latido.
 # e1.17 — en vivo, 10 s entre lecturas en vez de 60 (07-12, Orel: gates y Puerta 0 lo más al día posible).
 #   · La lectura sigue tomando ~43 s (no se toca la espera de 30 s del fusionado): el ciclo baja de ~101 a ~53 s.
 #   · Tras un ciclo con error, un envío fallido o la sesión bloqueada, vuelve a 60 s. Recarga y Matrix recién abierto, igual que antes.
@@ -3750,7 +3754,7 @@ function Atiende-Log {
   try { if (Test-Path -LiteralPath $archivoLogPedido) { $ult = ([IO.File]::ReadAllText($archivoLogPedido)).Trim() } } catch { }
   if ($pedido -eq $ult) { return '' }
   $hasta = [string]$script:logHasta
-  $lineas = [string[]]@(Lineas-Log (Lee-LineasLog) $hasta)
+  $lineas = [string[]](Lineas-Log (Lee-LineasLog) $hasta)
   $cuerpo = @{ v = 1; equipo = $equipo; log = @{ pedido = $pedido; hasta = $hasta; lineas = [object[]]$lineas } }
   $bytes = $UTF8.GetBytes((ConvertTo-Json -InputObject $cuerpo -Depth 5 -Compress))
   $code = [int](Post-Log $bytes)

@@ -130,7 +130,7 @@ const FALSOS = [
   "$archivoLogPedido = Join-Path $dir 'log-pedido.txt'",
   "$script:llave = ''",
   "$script:codigo = 200; $script:posts = @()",
-  "function Lee-LineasLog { return ,[string[]]@('2026-12-07 02:19:40 recuperar: paso=6/6 recuperado', '2026-12-07 02:20:00 otra cosa') }",
+  "function Lee-LineasLog { return ,[string[]]@('2026-12-07 02:19:40 recuperar: paso=6/6 recuperado', '2026-12-07 02:20:00 otra cosa', '2026-12-07 02:21:00 ciclo: error=Tabla vacía') }",
   'function Post-Log([byte[]]$bytes) { $script:posts += $UTF8.GetString($bytes); return $script:codigo }',
 ].join('\n') + '\n'
 
@@ -146,7 +146,8 @@ test('Atiende-Log: manda una vez por pedido, con su hasta; con 200 o 400 queda a
     "'d:' + (Atiende-Log) + ' posts=' + $script:posts.Count",
     // Sobre el JSON crudo: PowerShell 7 convertiría el ISO a fecha con ConvertFrom-Json.
     '$c = [string]$script:posts[1]',
-    "'cuerpo:' + $c.Contains('\"v\":1') + $c.Contains('\"equipo\":\"CH-MANT-P07\"') + $c.Contains('\"pedido\":\"2026-12-07T05:19:00.000Z\"') + $c.Contains('\"hasta\":\"2026-12-07 02:45\"') + $c.Contains('\"lineas\":[\"2026-12-07 02:19:40 recuperar: paso=6/6 recuperado\"]')",
+    "'cuerpo:' + $c.Contains('\"v\":1') + $c.Contains('\"equipo\":\"CH-MANT-P07\"') + $c.Contains('\"pedido\":\"2026-12-07T05:19:00.000Z\"') + $c.Contains('\"hasta\":\"2026-12-07 02:45\"') + $c.Contains('\"lineas\":[\"2026-12-07 02:19:40 recuperar: paso=6/6 recuperado\",\"2026-12-07 02:21:00 ciclo: error=Tabla vacía\"]')",
+    // e1.16.2: una entrada por línea del log (e1.16.1 las unía en una sola y la función respondía 400).
     "$script:logPedido = '2026-12-07T06:00:00.000Z'; $script:logHasta = ''; $script:codigo = 400",
     "'e:' + (Atiende-Log) + ' posts=' + $script:posts.Count",
     "'f:' + (Atiende-Log) + ' posts=' + $script:posts.Count",
@@ -160,6 +161,6 @@ test('Atiende-Log: manda una vez por pedido, con su hasta; con 200 o 400 queda a
     'cuerpo:TrueTrueTrueTrueTrue',
     'e:400 posts=3',
     'f: posts=3',
-    'log: pedido 2026-12-07T06:00:00.000Z hasta «»: 1 líneas, HTTP 400',
+    'log: pedido 2026-12-07T06:00:00.000Z hasta «»: 2 líneas, HTTP 400',
   ])
 })
