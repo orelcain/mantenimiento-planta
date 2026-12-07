@@ -6,16 +6,20 @@
  * Solo para líneas con Grader (Eviscerado Chonchi). El Grader por minuto viene del resumen público v2 (`live.grader.min`);
  * con un doc v1 las tablas por hora del Grader no salen y la tarjeta lo dice. La pieza suelta no está en el doc público.
  */
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeft, Clock3, Gauge, Hash, Layers, Target } from 'lucide-react'
+import { Button } from '@/components/piel/Button'
 import { Sheet } from '@/components/piel/Sheet'
 import { cn } from '@/lib/utils'
 import {
-  DESFASE_GRADER_MIN, HORA_MS, graderAlineado, p0Seteo, textoP0, apilar, manualDelTurno, pilaDePedido, type PedidoEv, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
-  referenciasRitmo, ritmoDeHora, ritmoTurno, versusMaquina, versusTurnos,
+  DESFASE_GRADER_MIN, HORA_MS, graderAlineado, p0Seteo, textoP0, apilar, manualDelTurno, pilaDePedido, type PedidoEv, MIN_MS, contraOtrosTurnos, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
+  referenciasRitmo, ritmoDeHora, ritmoTurno, TIPOS_PARO, versusMaquina, versusTurnos,
   type DondeSeFueron, type FilaHora, type Paro, type SerieBaader, type TipoParo,
 } from './tarjetasEvDatos'
 import type { EntradaTarjetasEv } from './tarjetasEvEntrada'
+import { claveCausa, dondeConCausas, imputable, lineaTarjeta, minuscula, nombreCausa, porCausa, porQue, type GrupoCausa, type Imputacion } from './causasParos'
+import { HojaImputar } from './HojaImputar'
+import { useImputaciones, type Imputar } from './useImputaciones'
 import { resultadoEnVivo } from './resultadoEnVivo'
 import { useCifrasVivas, VistaVivaCtx } from './useCifrasVivas'
 import { clasificarMicros } from './microCausa'
@@ -32,12 +36,12 @@ import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
 /** Lo que «Resultado del turno» necesita del turno en curso; null con el turno cerrado. */
 export interface VivoResultado { proyeccion: number | null; detenida: boolean }
 
-function armar(e: EntradaTarjetasEv, vivo: VivoResultado | null) {
+function armar(e: EntradaTarjetasEv, vivo: VivoResultado | null, imputaciones: Imputacion[], imputar: Imputar | null) {
   const nMaq = e.maquinas.length
   // `stopEvents[].m` indexa `stopMachines`: se reordena a `maquinas` por id.
   const idx = e.stopMachines.map((id) => e.maquinas.findIndex((m) => m.id === id))
   const eventos = e.stopEvents.map((s) => ({ ...s, m: idx[s.m] ?? -1 }))
-  const donde = dondeSeFueron({ stopEvents: eventos, stopReasons: e.stopReasons, nMaquinas: nMaq, iniMs: e.iniMs, finMs: Math.min(e.finMs, e.cerrado ? e.finMs : e.finPiezasMs) })
+  const donde = dondeConCausas({ cerrado: e.cerrado, imputaciones, stopEvents: eventos, stopReasons: e.stopReasons, nMaquinas: nMaq, iniMs: e.iniMs, finMs: Math.min(e.finMs, e.cerrado ? e.finMs : e.finPiezasMs) })
   const man = manualDelTurno({ grader: e.grader, baader: e.baader, serie: e.serie, iniMs: e.iniMs, finMs: e.finPiezasMs, cerrado: e.cerrado })
   const ritmo = ritmoTurno({ manual: man?.manual ?? null, baader: e.baader, maquinas: e.maquinas, andandoMin: e.andandoMin })
   const ref = referenciasRitmo(e.shiftStats, e.shiftId, e.dateKey)
@@ -55,7 +59,7 @@ function armar(e: EntradaTarjetasEv, vivo: VivoResultado | null) {
     ? clasificarMicros({ serie: { desde: e.serie.desde, maquinas: e.serie.maquinas.map((m) => ({ ...m, esperado: null })) }, stopEvents: e.stopEvents, stopReasons: e.stopReasons, stopMachines: e.stopMachines, inicioTurnoMs: e.iniMs, planta: e.planta })
       .filter((q) => q.inicioMs >= e.iniMs && q.inicioMs < finMicroMs)
     : []
-  return { e, vivo, nMaq, donde, man, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes, micros }
+  return { e, vivo, nMaq, donde, man, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes, micros, imputar }
 }
 type Datos = ReturnType<typeof armar>
 
@@ -68,11 +72,16 @@ const minTxt = (n: number) => (Number.isInteger(Math.round(n * 10) / 10) ? int(n
 const delta = (n: number | null) => (n == null ? '·' : Math.abs(n) < 0.05 ? `— ${dec(0)}` : `${n > 0 ? '▲' : '▼'} ${dec(Math.abs(n))}`)
 const hh = (ms: number) => `${String(new Date(ms).getUTCHours()).padStart(2, '0')} h`
 const corto = (nombre: string) => nombre.replace(/^Evisceradora\s*/i, 'Ev ')
-const NOMBRE_TIPO: Record<TipoParo, string> = { sinCausa: 'Sin causa', programada: 'Programadas', micro: 'Micro detenciones' }
+const NOMBRE_TIPO: Record<TipoParo, string> = { deducida: 'Deducida', imputada: 'Imputada en el monitor', programada: 'Con causa en Shoplogix', sinCausa: 'Sin causa', micro: 'Micro' }
+/** El reparto por causa en una línea. */
+const reparto = (g: GrupoCausa[]) => g.map((x) => `${minuscula(x.corta === 'Micro detenciones' ? 'Micro' : x.corta)} ${minTxt(x.min)}`).join(' · ')
+const notaGrupo = (g: GrupoCausa) => `${g.n} ${g.n === 1 ? 'vez' : 'veces'}${g.deducidas === 0 ? '' : g.deducidas === g.n ? ', deducida' : `, ${g.deducidas} ${g.deducidas === 1 ? 'deducida' : 'deducidas'}`}`
 /** Opacidad de cada Baader en las barras apiladas (mismo azul de la piel). */
 const OPA = [1, 0.66, 0.4]
-const COLOR_TIPO: Record<TipoParo, string> = { sinCausa: 'var(--v2-mal)', micro: 'var(--v2-atento)', programada: 'var(--v2-gris)' }
-const causaTxt = (p: Paro) => (p.tipo === 'sinCausa' ? 'Detención sin causa' : p.tipo === 'micro' ? 'Micro detención' : p.causa.charAt(0) + p.causa.slice(1).toLowerCase())
+const COLOR_TIPO: Record<TipoParo, string> = { sinCausa: 'var(--v2-mal)', micro: 'var(--v2-atento)', programada: 'var(--v2-gris)', imputada: 'var(--v2-ext)', deducida: 'repeating-linear-gradient(135deg, var(--v2-ext) 0 3px, transparent 3px 6px)' }
+/** Lo deducido va rayado con borde; lo demás, sólido. */
+const pinta = (t: TipoParo): CSSProperties => ({ background: COLOR_TIPO[t], ...(t === 'deducida' ? { boxShadow: 'inset 0 0 0 1px var(--v2-ext)' } : {}) })
+const causaTxt = (p: Paro) => (p.tipo === 'sinCausa' ? 'Detención sin causa' : p.tipo === 'micro' ? 'Micro detención' : `${nombreCausa(p.causa)}${p.tipo === 'deducida' ? ' (deducida)' : ''}`)
 
 // ── Piezas sueltas de la UI ─────────────────────────────────────────────────
 
@@ -92,6 +101,14 @@ function Fila({ k, nota, v, onIr }: { k: ReactNode; nota?: ReactNode; v: ReactNo
   const cls = 'flex min-h-[44px] w-full items-center justify-between gap-3 border-t border-border/60 py-2'
   return onIr ? <button type="button" onClick={onIr} title="Abrir detalle" className={cn(cls, 'group cursor-pointer transition-colors hover:bg-primary/10')}>{cuerpo}</button> : <div className={cls}>{cuerpo}</div>
 }
+
+/** Como `Fila`, para un texto que puede ocupar dos líneas. */
+const FilaTexto = ({ k, v, nota }: { k: string; v: string; nota?: string }) => (
+  <div className="min-h-[44px] border-t border-border/60 py-2">
+    <p className="flex justify-between gap-3 text-[15px]"><span>{k}</span><b className="text-right font-semibold">{v}</b></p>
+    {nota && <p className="text-[13px] text-muted-foreground">{nota}</p>}
+  </div>
+)
 
 function Cifra({ n, u, sub }: { n: string; u: string; sub?: ReactNode }) {
   return (
@@ -250,7 +267,7 @@ function Carriles({ d, nombres, loMs, hiMs, filtro, onParo }: { d: DondeSeFueron
                 onClick={() => onParo(i)}
                 aria-label={`${corto(n)} · ${causaTxt(p)} · ${hhmmss(p.desdeMs)}, ${minTxt(p.min)} min`}
                 className="absolute inset-y-0 min-w-[3px] rounded-[3px]"
-                style={{ left: `${((Math.max(p.desdeMs, loMs) - loMs) / span) * 100}%`, width: `${((Math.min(p.hastaMs, hiMs) - Math.max(p.desdeMs, loMs)) / span) * 100}%`, background: COLOR_TIPO[p.tipo] }}
+                style={{ left: `${((Math.max(p.desdeMs, loMs) - loMs) / span) * 100}%`, width: `${((Math.min(p.hastaMs, hiMs) - Math.max(p.desdeMs, loMs)) / span) * 100}%`, ...pinta(p.tipo) }}
               />
             )))}
           </div>
@@ -531,14 +548,14 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
           <>
             <Cifra n={dec(t.totalMin)} u="min de Baader" sub={`Suma de las ${d.nMaq} Baader, ${hhmm(t.iniMs)} a ${hhmm(t.finMs)}, como las registra Shoplogix.`} />
             <Carriles d={t} nombres={nombres} loMs={t.iniMs} hiMs={t.finMs} onParo={(i) => ir(`paro:${i}`)} />
-            <Leyenda items={(['sinCausa', 'micro', 'programada'] as TipoParo[]).map((k): [string, string] => [NOMBRE_TIPO[k], COLOR_TIPO[k]])} />
-            {(['sinCausa', 'programada', 'micro'] as TipoParo[]).map((k) => <Fila key={k} k={NOMBRE_TIPO[k]} nota={`${t.porTipo[k].n} veces`} v={`${dec(t.porTipo[k].min)} min`} onIr={() => ir(`tipo:${k}`)} />)}
-            <Fila k="Línea entera sin causa" nota={`las ${d.nMaq} Baader a la vez, ${t.lineaSinCausa.tramos.length} tramos`} v={`${dec(t.lineaSinCausa.min)} min`} onIr={() => ir('linea')} />
+            <Leyenda items={TIPOS_PARO.filter((k) => t.porTipo[k].n > 0).map((k): [string, string] => [NOMBRE_TIPO[k], COLOR_TIPO[k]])} />
+            {porCausa(t.paros).map((g) => <Fila key={g.clave} k={g.nombre} nota={notaGrupo(g)} v={`${dec(g.min)} min`} onIr={() => ir(`tipo:${g.clave}`)} />)}
+            <Fila k="Línea entera detenida" nota={`las ${d.nMaq} Baader a la vez, ${t.lineaEntera.tramos.length} ${t.lineaEntera.tramos.length === 1 ? 'tramo' : 'tramos'}`} v={`${dec(t.lineaEntera.min)} min`} onIr={() => ir('linea')} />
             {d.micros.length > 0 && (
               <Fila k="Causas de las micro" nota={`${minTxt(d.micros.reduce((a, q) => a + q.duracionS, 0) / 60)} min · ver causas`} v={`${int(d.micros.length)} micro`} onIr={() => ir('micro')} />
             )}
             <Sec t="Por Baader">
-              {nombres.map((n, k) => { const m = t.porMaquina[k]!; return <Fila key={n} k={n} nota={`sin causa ${minTxt(m.sinCausa.min)} · micro ${minTxt(m.micro.min)} · programada ${minTxt(m.programada.min)}`} v={`${dec(m.min)} min`} onIr={() => ir(`maq:${k}`)} /> })}
+              {nombres.map((n, k) => { const m = t.porMaquina[k]!; return <Fila key={n} k={n} nota={reparto(porCausa(t.paros.filter((p) => p.maquina === k)))} v={`${dec(m.min)} min`} onIr={() => ir(`maq:${k}`)} /> })}
             </Sec>
             <Sec t="Por hora">
               {horasDetencion(d).map((h) => <Fila key={h.ms} k={hh(h.ms)} nota={`${h.n} veces`} v={`${dec(h.min)} min`} onIr={() => ir(`hdet:${h.ms}`)} />)}
@@ -557,17 +574,19 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
       }
     }
     case 'tipo': {
-      const k = a1 as TipoParo
       const t = d.donde
-      const lista = t.paros.map((p, i) => ({ p, i })).filter((x) => x.p.tipo === k).sort((x, y) => y.p.min - x.p.min)
+      const es = (p: Paro) => claveCausa(p) === a1
+      const g = porCausa(t.paros.filter(es))[0]
+      if (!g) return { titulo: 'Detenciones', cuerpo: <Nota>Ya no quedan detenciones con esta causa. Vuelve atrás.</Nota> }
+      const lista = t.paros.map((p, i) => ({ p, i })).filter((x) => es(x.p)).sort((x, y) => y.p.min - x.p.min)
       return {
-        titulo: NOMBRE_TIPO[k],
+        titulo: g.nombre,
         cuerpo: (
           <>
-            <Cifra n={dec(t.porTipo[k].min)} u="min de Baader" sub={`${t.porTipo[k].n} veces en el turno.`} />
-            {nombres.map((n, m) => <Fila key={n} k={n} nota={`${t.porMaquina[m]![k].n} veces`} v={`${minTxt(t.porMaquina[m]![k].min)} min`} onIr={() => ir(`maq:${m}`)} />)}
+            <Cifra n={dec(g.min)} u="min de Baader" sub={`${notaGrupo(g)}.`} />
+            {nombres.map((n, m) => { const x = porCausa(lista.map((q) => q.p).filter((p) => p.maquina === m))[0]; return <Fila key={n} k={n} nota={x ? notaGrupo(x) : '0 veces'} v={`${minTxt(x?.min ?? 0)} min`} onIr={() => ir(`maq:${m}`)} /> })}
             <Sec t="Cuándo">
-              <Carriles d={t} nombres={nombres} loMs={t.iniMs} hiMs={t.finMs} filtro={(p) => p.tipo === k} onParo={(i) => ir(`paro:${i}`)} />
+              <Carriles d={t} nombres={nombres} loMs={t.iniMs} hiMs={t.finMs} filtro={es} onParo={(i) => ir(`paro:${i}`)} />
             </Sec>
             <Sec t="De la más larga a la más corta">
               {lista.slice(0, 12).map(({ p, i }) => <Fila key={i} k={hhmmss(p.desdeMs)} nota={`${corto(nombres[p.maquina]!)} · ${causaTxt(p)}`} v={`${minTxt(p.min)} min`} onIr={() => ir(`paro:${i}`)} />)}
@@ -580,13 +599,14 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
     case 'linea': {
       const t = d.donde
       return {
-        titulo: 'Línea entera sin causa',
+        titulo: 'Línea entera detenida',
         cuerpo: (
           <>
-            <Cifra n={dec(t.lineaSinCausa.min)} u="min de línea" sub={`Las ${d.nMaq} Baader detenidas a la vez y ninguna con causa anotada.`} />
-            {t.lineaSinCausa.tramos.map(([a, b]) => <Fila key={a} k={`${hhmmss(a)} a ${hhmmss(b)}`} v={`${dec((b - a) / MIN_MS)} min`} onIr={() => ir(`tramo:${a}:${b}`)} />)}
-            <Sec t="Con cualquier causa">
-              <Fila k="Línea entera detenida" nota={`${t.lineaEntera.tramos.length} tramos, contando colación y reunión`} v={`${dec(t.lineaEntera.min)} min`} />
+            <Cifra n={dec(t.lineaEntera.min)} u="min de línea" sub={`Las ${d.nMaq} Baader detenidas a la vez, con cualquier causa.`} />
+            {t.lineaEntera.tramos.map(([a, b]) => <Fila key={a} k={`${hhmmss(a)} a ${hhmmss(b)}`} v={`${dec((b - a) / MIN_MS)} min`} onIr={() => ir(`tramo:${a}:${b}`)} />)}
+            <Sec t="Sin ninguna causa">
+              {t.lineaSinCausa.tramos.map(([a, b]) => <Fila key={a} k={`${hhmmss(a)} a ${hhmmss(b)}`} v={`${dec((b - a) / MIN_MS)} min`} onIr={() => ir(`tramo:${a}:${b}`)} />)}
+              <Fila k="Total sin causa" v={`${dec(t.lineaSinCausa.min)} min`} />
               <Nota>Son minutos de línea: cuando las {d.nMaq} paran, no sale ninguna pieza.</Nota>
             </Sec>
           </>
@@ -616,12 +636,12 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         cuerpo: (
           <>
             <Cifra n={dec(m.min)} u="min detenida" />
-            {(['sinCausa', 'micro', 'programada'] as TipoParo[]).map((t) => <Fila key={t} k={NOMBRE_TIPO[t]} nota={`${m[t].n} veces`} v={`${minTxt(m[t].min)} min`} onIr={() => ir(`tipo:${t}`)} />)}
+            {porCausa(d.donde.paros.filter((p) => p.maquina === k)).map((g) => <Fila key={g.clave} k={g.nombre} nota={notaGrupo(g)} v={`${minTxt(g.min)} min`} onIr={() => ir(`tipo:${g.clave}`)} />)}
             <Sec t="Minutos detenida por hora">
               <Nota>Toca una hora.</Nota>
               <Barras
                 max={60}
-                items={horasDetencion(d, k).map((h) => ({ k: String(h.ms), l: hh(h.ms), v: minTxt(h.min), ir: () => ir(`hdet:${h.ms}`), seg: (['programada', 'micro', 'sinCausa'] as TipoParo[]).map((t): [number, number] => [h.por[t], 1]), tono: undefined }))}
+                items={horasDetencion(d, k).map((h) => ({ k: String(h.ms), l: hh(h.ms), v: minTxt(h.min), ir: () => ir(`hdet:${h.ms}`), seg: TIPOS_PARO.map((t): [number, number] => [h.por[t], 1]), tono: undefined }))}
               />
             </Sec>
           </>
@@ -657,12 +677,27 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
             <Fila k="Desde" v={hhmmss(p.desdeMs)} />
             <Fila k="Hasta" v={hhmmss(p.hastaMs)} />
             <Fila k="Baader" v={nombres[p.maquina]} onIr={() => ir(`maq:${p.maquina}`)} />
-            <Fila k="Causa anotada" v={p.tipo === 'sinCausa' ? 'ninguna' : p.causa} />
+            {p.tipo !== 'micro' && (
+              <>
+                <FilaTexto k="Causa" v={p.tipo === 'sinCausa' ? 'Sin causa' : nombreCausa(p.causa)} nota={p.tipo === 'deducida' ? `Deducida: ${minuscula(porQue(p, d.donde, d.nMaq) ?? '')}` : p.tipo === 'imputada' ? 'Imputada en el monitor' : p.tipo === 'programada' ? 'Anotada en Shoplogix' : undefined} />
+                {p.causaMonitor && <FilaTexto k="En el monitor" v={p.causaMonitor} nota="Manda la de Shoplogix" />}
+                {p.tipo !== 'programada' && <FilaTexto k="En Shoplogix" v="Sin causa todavía" />}
+              </>
+            )}
             <Sec t="Al mismo tiempo">
-              {otras.length === 0 ? <Nota>Las otras Baader andaban.</Nota> : otras.map((q, i) => <Fila key={i} k={corto(nombres[q.maquina]!)} nota={`${hhmmss(q.desdeMs)} a ${hhmmss(q.hastaMs)}`} v={causaTxt(q)} onIr={() => ir(`paro:${d.donde.paros.indexOf(q)}`)} />)}
+              {otras.length === 0 ? <Nota>Las otras Baader andaban.</Nota> : otras.map((q, i) => <Fila key={i} k={corto(nombres[q.maquina]!)} nota={`${hhmmss(q.desdeMs)} a ${hhmmss(q.hastaMs)} · ${causaTxt(q)}`} v={`${minTxt(q.min)} min`} onIr={() => ir(`paro:${d.donde.paros.indexOf(q)}`)} />)}
             </Sec>
+            {d.imputar && imputable(p) && <Button className="mt-5 h-[50px] w-full" onClick={() => ir(`imputar:${a1}`)}>{p.tipo === 'imputada' ? 'Cambiar causa' : 'Imputar'}</Button>}
           </>
         ),
+      }
+    }
+    case 'imputar': {
+      const p = d.donde.paros[Number(a1)]
+      if (!p || !d.imputar || !imputable(p)) return { titulo: 'Imputar', cuerpo: <Nota>Esta detención cambió con la última lectura. Vuelve atrás.</Nota> }
+      return {
+        titulo: `¿Qué pasó de ${hhmm(p.desdeMs)} a ${hhmm(p.hastaMs)}?`,
+        cuerpo: <HojaImputar key={`${p.maquina}|${p.evDesdeMs}`} p={p} paros={d.donde.paros} nMaquinas={d.nMaq} onGuardar={d.imputar} onListo={() => ir(`paro:${a1}`)} />,
       }
     }
     // ── Detalle común: hora › minuto
@@ -735,7 +770,7 @@ function horasDetencion(d: Datos, maquina?: number) {
   const t = d.donde
   const out: Array<{ ms: number; min: number; n: number; por: Record<TipoParo, number> }> = []
   for (let h = Math.floor(t.iniMs / HORA_MS) * HORA_MS; h < t.finMs; h += HORA_MS) {
-    const por: Record<TipoParo, number> = { sinCausa: 0, micro: 0, programada: 0 }
+    const por: Record<TipoParo, number> = { sinCausa: 0, micro: 0, programada: 0, deducida: 0, imputada: 0 }
     let n = 0
     for (const p of t.paros) {
       if (maquina != null && p.maquina !== maquina) continue
@@ -744,7 +779,7 @@ function horasDetencion(d: Datos, maquina?: number) {
       por[p.tipo] += x
       n++
     }
-    out.push({ ms: h, min: por.sinCausa + por.micro + por.programada, n, por })
+    out.push({ ms: h, min: TIPOS_PARO.reduce((s, k) => s + por[k], 0), n, por })
   }
   return out
 }
@@ -783,7 +818,7 @@ function CarrilesMini({ d, n, loMs, hiMs }: { d: DondeSeFueron; n: number; loMs:
       {Array.from({ length: n }, (_, m) => (
         <span key={m} className="relative block h-[6px] rounded-full bg-muted">
           {d.paros.map((p, i) => (p.maquina !== m || p.hastaMs <= loMs || p.desdeMs >= hiMs ? null : (
-            <i key={i} className="absolute inset-y-0 block min-w-[2px] rounded-[2px]" style={{ left: `${((Math.max(p.desdeMs, loMs) - loMs) / span) * 100}%`, width: `${((Math.min(p.hastaMs, hiMs) - Math.max(p.desdeMs, loMs)) / span) * 100}%`, background: COLOR_TIPO[p.tipo] }} />
+            <i key={i} className="absolute inset-y-0 block min-w-[2px] rounded-[2px]" style={{ left: `${((Math.max(p.desdeMs, loMs) - loMs) / span) * 100}%`, width: `${((Math.min(p.hastaMs, hiMs) - Math.max(p.desdeMs, loMs)) / span) * 100}%`, ...pinta(p.tipo) }} />
           )))}
         </span>
       ))}
@@ -961,7 +996,8 @@ function TarjetaResultado({ d, onAbrir }: { d: ReturnType<typeof armar>; onAbrir
 // ── Las 4 tarjetas ──────────────────────────────────────────────────────────
 
 export function TarjetasEviscerado({ entrada, pedido, vivo = null }: { entrada: EntradaTarjetasEv; pedido?: PedidoEv | null; vivo?: VivoResultado | null }) {
-  const d = useMemo(() => armar(entrada, vivo), [entrada, vivo])
+  const { imputaciones, imputar } = useImputaciones(entrada)
+  const d = useMemo(() => armar(entrada, vivo, imputaciones, imputar), [entrada, vivo, imputaciones, imputar])
   /* La pila con que abre la hoja: [tarjeta] al tocar una tarjeta, o la que pide «Ritmo en vivo» (minuto, hora o detención). `apertura` la reinicia. */
   const [base, setBase] = useState<{ pila: string[]; apertura: number } | null>(null)
   const abrir = (id: string) => () => setBase((a) => ({ pila: [id], apertura: (a?.apertura ?? 0) + 1 }))
@@ -996,7 +1032,7 @@ export function TarjetasEviscerado({ entrada, pedido, vivo = null }: { entrada: 
       {/* 4 · Dónde se fueron las piezas */}
       <Compacta titulo="Dónde se fueron" icono={<Clock3 className={ic} />} n={dec(donde.totalMin)} u="min detenidas" onAbrir={abrir('donde')}>
         <CarrilesMini d={donde} n={d.nMaq} loMs={donde.iniMs} hiMs={e.cerrado ? donde.finMs : e.finMs} />
-        <Linea>sin causa {dec(donde.porTipo.sinCausa.min)} · línea entera {dec(donde.lineaSinCausa.min)}</Linea>
+        <Linea>{lineaTarjeta(donde, dec)}</Linea>
       </Compacta>
 
       <Detalle key={base?.apertura ?? 0} d={d} base={base?.pila ?? null} abierto={base != null} onCerrar={() => setBase(null)} />
