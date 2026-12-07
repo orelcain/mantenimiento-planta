@@ -1,5 +1,5 @@
 /**
- * Instalador del lector del espejo del grader (e1.16.1) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
+ * Instalador del lector del espejo del grader (e1.16.2) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
  * Fuente: _HERRAMIENTAS/matrix-diagnostico/instalar-lector-espejo.ps1 (copiado TAL CUAL).
  * Si el .ps1 cambia, regenerar este archivo con generar-ts.mjs; no editarlo a mano.
  */
@@ -295,7 +295,11 @@ $ErrorActionPreference = 'Continue'
 #     graderEspejoLog/{linea}. Sin la llave ni rutas del usuario; cada línea hasta 1500 caracteres (cabeza y cola).
 #   · «Recuperar solo» anota cuándo empieza a contar y cuándo espera por el cupo de 30 min (antes no dejaba línea).
 #   · Sin claves nuevas en el latido (ya son 24).
-$VERSION = 'e1.16.1'
+# e1.16.2 — «Pedir log» llegaba como UNA sola línea (07-12, en planta: HTTP 400 «línea no válida»).
+#   · Atiende-Log hacía [string[]]@(Lineas-Log …): el @() envolvía el arreglo y el cast lo unía con espacios. Ahora
+#     [string[]](Lineas-Log …): una entrada por línea del log, cada una hasta 1500 caracteres.
+#   · Sin claves nuevas en el latido.
+$VERSION = 'e1.16.2'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -3745,7 +3749,7 @@ function Atiende-Log {
   try { if (Test-Path -LiteralPath $archivoLogPedido) { $ult = ([IO.File]::ReadAllText($archivoLogPedido)).Trim() } } catch { }
   if ($pedido -eq $ult) { return '' }
   $hasta = [string]$script:logHasta
-  $lineas = [string[]]@(Lineas-Log (Lee-LineasLog) $hasta)
+  $lineas = [string[]](Lineas-Log (Lee-LineasLog) $hasta)
   $cuerpo = @{ v = 1; equipo = $equipo; log = @{ pedido = $pedido; hasta = $hasta; lineas = [object[]]$lineas } }
   $bytes = $UTF8.GetBytes((ConvertTo-Json -InputObject $cuerpo -Depth 5 -Compress))
   $code = [int](Post-Log $bytes)
