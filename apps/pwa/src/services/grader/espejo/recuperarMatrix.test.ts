@@ -93,6 +93,11 @@ describe('estadoRecuperar', () => {
     const d = base(`recup ${ISO} paso=4/6 detenido:no-cargo-fusionado|it=3/9,pr=3,hab=5,min=1,act=1,enc=Especie|Lote|Fecha+30 09:18`)
     expect(d.titulo).toBe('Se detuvo en el paso 4: el informe fusionado no cargó')
     expect(d.detalle).toContain('Diagnóstico: it=3/9,pr=3,hab=5,min=1,act=1,enc=Especie')
+    // e1.13.1: el fusionado elegido por nombre y la tabla sin columnas (planta sin producción).
+    const v = base(`recup ${ISO} paso=4/6 detenido:fusionado-sin-columnas|it=21/23,pr=1,hab=22,min=1,act=1,enc=+0,nom=21/23,fg=1,vis=21:puerta_0_+_pie 00:41`)
+    expect(v.titulo).toBe('Se detuvo en el paso 4: eligió el informe fusionado, pero la tabla quedó sin columnas')
+    expect(v.detalle).toContain('al empezar a producir el lector lee solo')
+    expect(v.detalle).toContain('Diagnóstico: it=21/23,pr=1,hab=22,min=1,act=1,enc=+0,nom=21/23,fg=1,vis=21:puerta_0_+_pie')
   })
   it('en espera: PC en uso o sesión bloqueada (el pedido sigue vigente y se reintenta)', () => {
     expect(base(`recup ${ISO} paso=0/6 espera-uso 06:33`).modo).toBe('espera')
