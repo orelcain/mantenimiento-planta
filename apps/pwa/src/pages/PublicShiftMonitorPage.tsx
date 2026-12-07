@@ -6230,7 +6230,7 @@ function MonitorDelToken() {
   /* Las 4 tarjetas de Eviscerado (06-12): solo con Grader. La meta se edita en «Resultado del turno» con el MISMO editor y
      guardado del clásico (admin, turno vigente). */
   /* El Grader solo si es de este turno: el doc llegó a traer el del turno anterior (07-12). */
-  const graderVigente = graderDelTurno(live.grader, live.scheduledStart, live.scheduledEnd)
+  const graderVigente = graderDelTurno(live.grader, live)
   const tarjetasEvEntrada = conGrader && graderVigente && vista?.dateKey && vista.shiftId
     ? entradaDesdeLive({
       live,

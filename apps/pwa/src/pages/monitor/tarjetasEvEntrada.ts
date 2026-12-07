@@ -28,11 +28,7 @@ export interface EntradaTarjetasEv {
 // ── Desde el documento del monitor ──────────────────────────────────────────
 
 /** Lo que se lee del `live` del doc público (tipado estructural: el tipo del monitor es más ancho). */
-interface LiveTarjetas {
-  scheduledStart?: string | null
-  scheduledEnd?: string | null
-  effectiveEnd?: string | null
-  shiftClosed?: boolean | null
+interface LiveTarjetas extends VentanaLive {
   shiftPieces?: number | null
   totalPieces?: number | null
   quotaPieces?: number | null
@@ -45,22 +41,43 @@ interface LiveTarjetas {
   mantencion?: { porMaquina?: Array<{ name: string; dispTecnicaPct: number | null; eventosFalla: number }> | null } | null
 }
 
-/** Arma la entrada de las tarjetas; null si faltan la ventana del turno o las máquinas. */
-/**
- * El resumen del Grader solo si es de ESTE turno (07-12): el doc público llegó a traer el del turno anterior (18.036 pz a las 00:11
- * del turno 1). Con el detalle por minuto (v2), su inicio `min.t0Min` debe caer en la ventana del turno (con 2 h de holgura antes);
- * un resumen v1 sin minutos se acepta tal cual.
- */
-export function graderDelTurno<G extends { min?: { t0Min: number } | null }>(g: G | null | undefined, scheduledStart: string | null | undefined, scheduledEnd: string | null | undefined): G | null {
-  if (!g) return null
-  const t0Min = g.min?.t0Min
-  const ini = Date.parse(scheduledStart ?? '')
-  const fin = Date.parse(scheduledEnd ?? '')
-  if (t0Min == null || !Number.isFinite(t0Min) || !Number.isFinite(ini) || !Number.isFinite(fin)) return g
-  const t0 = t0Min * 60_000
-  return t0 >= ini - 2 * 3_600_000 && t0 < fin ? g : null
+/** Lo que define la ventana del turno en el `live`. */
+interface VentanaLive {
+  scheduledStart?: string | null
+  scheduledEnd?: string | null
+  plannedEnd?: string | null
+  effectiveEnd?: string | null
+  shiftClosed?: boolean | null
 }
 
+const HORA_MS = 3_600_000
+
+/**
+ * La ventana con que el servidor arma el resumen del Grader (`ventanaDeLive` de `functions/graderPublico.js`; mantener iguales): el inicio
+ * programado, y el fin real si cerró, o el planificado, o el programado. Sin fin válido, 13 h. `null` sin inicio.
+ */
+function ventanaDeLive(live: VentanaLive): { startMs: number; endMs: number } | null {
+  const startMs = Date.parse(live.scheduledStart ?? '')
+  if (Number.isNaN(startMs)) return null
+  const endMs = Date.parse((live.shiftClosed ? live.effectiveEnd : null) ?? live.plannedEnd ?? live.scheduledEnd ?? '')
+  return { startMs, endMs: Number.isNaN(endMs) || endMs <= startMs ? startMs + 13 * HORA_MS : endMs }
+}
+
+/**
+ * El resumen del Grader solo si es de ESTE turno (07-12): el doc público llegó a traer el del turno anterior (18.036 pz a las 00:11
+ * del turno 1). Con el detalle por minuto (v2), su inicio `min.t0Min` debe caer en la ventana del turno (con 2 h de holgura antes,
+ * por si el inicio programado se corrió); un resumen v1 sin minutos se acepta tal cual.
+ */
+export function graderDelTurno<G extends { min?: { t0Min: number } | null }>(g: G | null | undefined, live: VentanaLive): G | null {
+  if (!g) return null
+  const t0Min = g.min?.t0Min
+  const ventana = ventanaDeLive(live)
+  if (t0Min == null || !Number.isFinite(t0Min) || !ventana) return g
+  const t0 = t0Min * 60_000
+  return t0 >= ventana.startMs - 2 * HORA_MS && t0 < ventana.endMs ? g : null
+}
+
+/** Arma la entrada de las tarjetas; null si faltan la ventana del turno o las máquinas. */
 export function entradaDesdeLive(args: {
   live: LiveTarjetas
   dateKey: string
@@ -90,7 +107,7 @@ export function entradaDesdeLive(args: {
     maquinas: maquinas.map((m) => ({ id: m.id, name: m.name, pieces: m.pieces })),
     andandoMin: live.timeBreakdown?.producingMin ?? 0,
     meta: args.meta,
-    grader: graderDelTurno(live.grader, live.scheduledStart, live.scheduledEnd),
+    grader: graderDelTurno(live.grader, live),
     serie: args.serie ? { desde: args.serie.desde, maquinas: args.serie.maquinas.map((m) => ({ id: m.id, nombre: maquinas.find((q) => q.id === m.id)?.name ?? m.id, cycles: m.cycles })) } : null,
     stopEvents: (live.stopEvents ?? []).map((e) => ({ r: e.r, f: e.f, s: e.s, m: e.m ?? -1 })),
     stopReasons: live.stopReasons ?? [],
