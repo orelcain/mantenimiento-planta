@@ -44,9 +44,9 @@ describe('graderHasta · la tarjeta y «Ritmo en vivo» dicen la misma cifra (07
     expect(hasta(T).v).toBeLessThan(ge.total)
     expect(previo).toBe(ge.total)
   })
-  it('la punta queda 4 min antes del reloj, donde la pieza salió de la Baader', () => {
+  it('la punta queda en el «ahora» (hora real)', () => {
     const c = hasta(T).curva
-    expect(c[c.length - 1]!.min).toBeCloseTo((T - I) / 60_000 - 4)
+    expect(c[c.length - 1]!.min).toBeCloseTo((T - I) / 60_000)
   })
   it('sin reproducción, la línea entera', () => {
     expect(hasta(null)).toEqual({ curva: ge.grader, v: ge.total })

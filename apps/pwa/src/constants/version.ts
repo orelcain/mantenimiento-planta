@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.48.0' as const
+export const APP_VERSION = '4.49.1' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-07' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Monitor Eviscerado: Puerta 0 con una barra por minuto y los peores marcados' as const
+export const VERSION_NAME = 'Monitor: el Grader a su hora real en «Ritmo en vivo»' as const
 
 /**
  * Nota:
