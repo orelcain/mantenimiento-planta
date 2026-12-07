@@ -2,18 +2,18 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.38.1' as const
+export const APP_VERSION = '4.39.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
  * Fecha de la versión actual
  */
-export const VERSION_DATE = '2026-12-05' as const
+export const VERSION_DATE = '2026-12-06' as const
 
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Monitor Eviscerado: la tarjeta del Grader también en la vista v2' as const
+export const VERSION_NAME = 'Monitor Eviscerado: 4 tarjetas con detalle por niveles' as const
 
 /**
  * Nota:

@@ -114,7 +114,7 @@ function Barras({ items, max, raya, alto = 150 }: { items: Array<{ k: string; l:
           <Tag key={x.k} type={x.ir ? 'button' : undefined} onClick={x.ir} className={cn('min-w-0 rounded-[10px]', x.ir && 'hover:bg-primary/10')} aria-label={`${x.l}: ${x.v}`}>
             <em className={cn('block not-italic leading-[18px]', x.sel && 'font-semibold')}>{x.v}</em>
             <div className="flex flex-col justify-end border-b border-border" style={{ height: alto }}>
-              {x.seg.map(([v, o], i) => <i key={i} className="mx-0.5 block first:rounded-t-[4px]" style={{ height: `${max > 0 ? (v / max) * 100 : 0}%`, background: x.tono ?? 'hsl(var(--primary))', opacity: o }} />)}
+              {x.seg.map(([v, o], i) => <i key={i} className="mx-0.5 block first:rounded-t-[4px]" style={{ height: `${max > 0 ? (v / max) * 100 : 0}%`, background: x.tono ?? 'var(--v2-acento)', opacity: o }} />)}
             </div>
             <span className={cn('block whitespace-pre-line pt-1 leading-[15px] text-muted-foreground', x.sel && 'font-semibold text-foreground')}>{x.l}</span>
           </Tag>
@@ -156,7 +156,7 @@ function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; lo
     barras.push(
       <div key={i} className="pointer-events-none absolute bottom-0 top-0 flex flex-col justify-end" style={{ left: `${((i - vista.a) / vista.n) * 100}%`, width: `calc(${100 / vista.n}% - 1px)` }}>
         {vista.n <= 16 && <em className="text-center text-[12px] not-italic tabular-nums">{q.reduce((s, v) => s + v, 0)}</em>}
-        {[...q].reverse().map((v, k) => <i key={k} className="block" style={{ height: `${(v / max) * 100}%`, background: 'hsl(var(--primary))', opacity: OPA[q.length - 1 - k] ?? 0.3 }} />)}
+        {[...q].reverse().map((v, k) => <i key={k} className="block" style={{ height: `${(v / max) * 100}%`, background: 'var(--v2-acento)', opacity: OPA[q.length - 1 - k] ?? 0.3 }} />)}
       </div>,
     )
   }
@@ -348,7 +348,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                     return { k: String(f.ms), l: `${hh(f.ms)}${corta ? '*' : ''}`, v: dec(q.linea ?? (gmin ? null : q.baader)), ir: horaTabla(f), seg: corta ? [] : [...q.maquinas.map((v, k): [number, number] => [v ?? 0, OPA[k] ?? 0.3]), [Math.max(0, q.manual ?? 0), 0.15]] }
                   })}
                 />
-                <Leyenda items={[...nombres.map((n, k): [string, string, number] => [corto(n), 'hsl(var(--primary))', OPA[k] ?? 0.3]), ['Manual est.', 'hsl(var(--primary))', 0.15]]} />
+                <Leyenda items={[...nombres.map((n, k): [string, string, number] => [corto(n), 'var(--v2-acento)', OPA[k] ?? 0.3]), ['Manual est.', 'var(--v2-acento)', 0.15]]} />
                 <Tabla
                   cols={['Hora', ...nombres.map(corto), 'Manual', 'Línea']}
                   filas={horas.map((f) => { const q = ritmoDeHora(f); return { key: String(f.ms), ir: horaTabla(f), c: [`${hh(f.ms)}${q.linea == null && gmin ? '*' : ''}`, ...q.maquinas.map((v) => dec(v)), dec(q.manual), dec(q.linea)] } })}
@@ -598,7 +598,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
               <Sec t="Minuto a minuto">
                 <Nota>Piezas de las Baader. Toca un minuto.</Nota>
                 <MinutoAMinuto serie={d.serie} loMs={lo} hiMs={hi} onMinuto={(m) => ir(`min:${m}`)} />
-                <Leyenda items={nombres.map((n, k): [string, string, number] => [corto(n), 'hsl(var(--primary))', OPA[k] ?? 0.3])} />
+                <Leyenda items={nombres.map((n, k): [string, string, number] => [corto(n), 'var(--v2-acento)', OPA[k] ?? 0.3])} />
               </Sec>
             )}
             <Nota>Por qué bajó un minuto: en «Dónde se fueron las piezas».</Nota>
@@ -670,12 +670,14 @@ function Detalle({ d, raiz, abierto, onCerrar }: { d: Datos; raiz: string | null
   const cerrar = () => { setPila([]); onCerrar() }
   return (
     <Sheet open={abierto && v != null} onClose={cerrar} title={v?.titulo} description={`Nivel ${nivel}${nivel >= 4 ? ' de 5' : ''}`} presentacionPC="ventana">
+      <div className="v2-vars lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       {ant && (
-        <button type="button" onClick={() => setPila(actual.slice(0, -1))} className="-mt-2 flex min-h-[44px] items-center gap-1 text-[16px] text-primary">
+        <button type="button" onClick={() => setPila(actual.slice(0, -1))} className="-mt-2 flex min-h-[44px] flex-none items-center gap-1 text-[16px] text-primary">
           <ChevronLeft className="h-5 w-5" aria-hidden /> {ant}
         </button>
       )}
-      <div className="pb-4">{v?.cuerpo}</div>
+      <div key={id} className="max-h-[68dvh] overflow-y-auto overscroll-contain pb-4 pr-1 lg:max-h-none lg:pr-3 lg:min-h-0 lg:flex-1">{v?.cuerpo}</div>
+      </div>
     </Sheet>
   )
 }
@@ -791,8 +793,8 @@ export function TarjetasEviscerado({ entrada }: { entrada: EntradaTarjetasEv }) 
         <Parte onAbrir={abrir('donde')} etiqueta="Minutos detenidos">
           <p className="text-[13px] text-muted-foreground">Minutos detenidos{e.cerrado ? '' : ' hasta ahora'}</p>
           <Cifra n={dec(donde.totalMin)} u="min de Baader" />
-          <Carriles d={donde} nombres={e.maquinas.map((m) => m.name)} loMs={donde.iniMs} hiMs={e.cerrado ? donde.finMs : e.finMs} onParo={(i) => setRaiz(`paro:${i}`)} />
         </Parte>
+        <Carriles d={donde} nombres={e.maquinas.map((m) => m.name)} loMs={donde.iniMs} hiMs={e.cerrado ? donde.finMs : e.finMs} onParo={(i) => setRaiz(`paro:${i}`)} />
         <Fila k="Sin causa" nota={`${donde.porTipo.sinCausa.n} veces · línea entera ${dec(donde.lineaSinCausa.min)} min`} v={`${dec(donde.porTipo.sinCausa.min)} min`} onIr={abrir('tipo:sinCausa')} />
         <Fila k="Programadas" nota="colación, reunión y ejercicio" v={`${dec(donde.porTipo.programada.min)} min`} onIr={abrir('tipo:programada')} />
         <Fila k="Micro detenciones" nota={e.maquinas.map((m, k) => `${corto(m.name)} ${minTxt(donde.porMaquina[k]!.micro.min)}`).join(' · ')} v={`${dec(donde.porTipo.micro.min)} min`} onIr={abrir('tipo:micro')} />

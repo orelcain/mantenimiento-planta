@@ -1,7 +1,7 @@
 {
-  "version": "4.38.1",
-  "buildDate": "2026-12-05",
-  "buildTimestamp": 1796511261100,
+  "version": "4.39.0",
+  "buildDate": "2026-12-06",
+  "buildTimestamp": 1796604931128,
   "features": [
     "Monitor: Camino a la meta muestra la misma cascada que «Dónde se fueron las piezas» (las mismas cifras), y su detalle abre con la cascada y debajo las detenciones con sus notas",
     "Monitor: el tablero muestra la misma cascada a la meta que la vista clásica, con su detalle por causa, Baader y hora, y dice de quién es cada pérdida",
