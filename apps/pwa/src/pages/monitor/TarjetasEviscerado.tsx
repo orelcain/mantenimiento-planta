@@ -11,7 +11,7 @@ import { ChevronLeft, Clock3, Gauge, Hash, Layers, Target } from 'lucide-react'
 import { Sheet } from '@/components/piel/Sheet'
 import { cn } from '@/lib/utils'
 import {
-  DESFASE_GRADER_MIN, HORA_MS, apilar, manualDelTurno, pilaDePedido, type PedidoEv, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
+  DESFASE_GRADER_MIN, HORA_MS, graderAlineado, p0Seteo, textoP0, apilar, manualDelTurno, pilaDePedido, type PedidoEv, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
   referenciasRitmo, ritmoDeHora, ritmoTurno, versusMaquina, versusTurnos,
   type DondeSeFueron, type FilaHora, type Paro, type SerieBaader, type TipoParo,
 } from './tarjetasEvDatos'
@@ -98,6 +98,7 @@ function Cifra({ n, u, sub }: { n: string; u: string; sub?: ReactNode }) {
   )
 }
 
+const Punto = ({ color, t }: { color: string; t: string }) => <span className="flex items-center gap-2"><i className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} aria-hidden />{t}</span>
 const Sec = ({ t, children }: { t: string; children: ReactNode }) => (
   <section className="mt-6"><h4 className="text-[17px] font-semibold">{t}</h4>{children}</section>
 )
@@ -691,8 +692,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
       const ms = Number(a1)
       const ini = d.serie ? Date.parse(d.serie.desde) : ms
       const q = d.serie?.maquinas.map((m) => m.cycles[Math.round((ms - ini) / MIN_MS)] ?? 0) ?? []
-      const gi = gmin ? Math.round((ms + DESFASE_GRADER_MIN * MIN_MS) / MIN_MS) - gmin.t0Min : -1
-      const gn = gmin && gi >= 0 ? gmin.n[gi] ?? 0 : null
+      const mg = gmin ? graderAlineado(gmin, ini)[Math.round((ms - ini) / MIN_MS)] ?? null : null
       const paros = d.donde.paros.map((p, i) => ({ p, i })).filter(({ p }) => p.hastaMs > ms && p.desdeMs < ms + MIN_MS)
       return {
         titulo: `Minuto ${hhmm(ms)}`,
@@ -706,11 +706,13 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
               </Sec>
             )}
             <Sec t={`En el Grader, unos ${DESFASE_GRADER_MIN} min después`}>
-              {gn == null ? sinGrader : (
+              {!gmin ? sinGrader : !mg ? <Nota>El Grader todavía no entrega este minuto.</Nota> : (
                 <>
-                  <Fila k={`${hhmm(ms + DESFASE_GRADER_MIN * MIN_MS)}`} nota="de las Baader y la manual" v={`${int(gn)} pz`} />
-                  <Fila k="Puerta 0" nota="ver todo el turno" v={`${int(gmin!.p0[gi] ?? 0)} pz`} onIr={() => ir('p0')} />
-                  <Fila k="A gates" nota="ver todo el turno" v={`${int(gmin!.g[gi] ?? 0)} pz · ${dec((gmin!.kg[gi] ?? 0) / 100, 1)} kg`} onIr={() => ir('gates')} />
+                  <Fila k={`Piezas a las ${hhmm(ms + DESFASE_GRADER_MIN * MIN_MS)}`} nota="de las Baader y la manual" v={`${int(mg.n)} pz`} />
+                  <Fila k="Puerta 0" nota="ver todo el turno" v={textoP0(mg)} onIr={() => ir('p0')} />
+                  {mg.pm != null && mg.p0 > 0 && <Fila k={<Punto color="var(--v2-mant)" t="Fotocélula" />} nota="de Mantención" v={`${int(mg.pm)} pz`} />}
+                  {mg.pm != null && mg.p0 > 0 && <Fila k={<Punto color="var(--v2-ext)" t="Seteo" />} nota="de Control de Producción" v={`${int(p0Seteo(mg)!)} pz`} />}
+                  <Fila k="A gates" nota="ver todo el turno" v={`${int(mg.g)} pz · ${dec(mg.kg, 1)} kg`} onIr={() => ir('gates')} />
                   <Nota>Cada pieza (peso, gate, calibre y lote) se ve en la pestaña Grader, con sesión.</Nota>
                 </>
               )}

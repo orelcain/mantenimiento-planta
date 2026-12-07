@@ -1705,6 +1705,18 @@ async function espejoVersionPublicada() {
   espejoVersionCache = { en: Date.now(), doc: snap.exists ? snap.data() : null }
   return espejoVersionCache.doc
 }
+// e1.16: pulso de Shoplogix de los monitores de la línea (id de línea = plantSlug), con caché de 1 min.
+const espejoPulsoCache = new Map()
+async function espejoPulsos(linea) {
+  const c = espejoPulsoCache.get(linea)
+  if (c && Date.now() - c.en < 60 * 1000) return c.pulsos
+  const snap = await db.collection('publicShiftMonitors')
+    .where('mode', '==', 'line').where('plantSlug', '==', linea)
+    .select('pulse.at', 'pulse.lecturas').get()
+  const pulsos = snap.docs.map((d) => d.get('pulse')).filter(Boolean)
+  espejoPulsoCache.set(linea, { en: Date.now(), pulsos })
+  return pulsos
+}
 let espejoLectorCache = null
 function espejoLectorIncluido() {
   if (!espejoLectorCache) espejoLectorCache = espejoGraderMod.lectorIncluido()
@@ -1877,7 +1889,14 @@ exports.espejoGraderIngesta = onRequest(
       } catch (e) {
         logger.warn('espejoGraderIngesta: regla de recuperar Matrix ilegible', e?.code || e?.name || 'desconocido')
       }
-      return res.status(200).json({ ok: true, guardadas: filas.length, detener: false, ...(actualizar ? { actualizar } : {}), ...(espejoGraderMod.respuestaVivo(vivo, vivoAuto, Date.now()) || {}), ...(pedidoP0 || {}), ...(recuperar || {}), ...(recuperarAuto || {}) })
+      // e1.16: solo con «Recuperar solo» encendido. Sin dato o con error = no producen (el lector no cierra Matrix).
+      let produce = null
+      if (recuperarAuto) {
+        try { produce = espejoGraderMod.baaderProduce(await espejoPulsos(linea), Date.now()) } catch (e) {
+          logger.warn('espejoGraderIngesta: pulso de Shoplogix ilegible', e?.code || e?.name || 'desconocido')
+        }
+      }
+      return res.status(200).json({ ok: true, guardadas: filas.length, detener: false, ...(actualizar ? { actualizar } : {}), ...(espejoGraderMod.respuestaVivo(vivo, vivoAuto, Date.now()) || {}), ...(pedidoP0 || {}), ...(recuperar || {}), ...(recuperarAuto || {}), ...(produce || {}) })
     } catch (e) {
       logger.error('espejoGraderIngesta error', prefijo, e?.code || e?.name || 'desconocido')
       return res.status(500).json({ ok: false, error: 'interno' })

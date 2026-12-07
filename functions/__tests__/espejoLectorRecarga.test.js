@@ -46,7 +46,7 @@ function correr(guion) {
 }
 
 test('el lector es e1.8 y la recarga tiene sus archivos aparte del estado normal', () => {
-  assert.match(LECTOR, /^\$VERSION = 'e1\.15'$/m)
+  assert.match(LECTOR, /^\$VERSION = 'e1.16'$/m)
   assert.ok(LECTOR.includes("$archivoRecarga = Join-Path $dir 'RECARGA'"))
   assert.ok(LECTOR.includes("$archivoRecargaEstado = Join-Path $dir 'recarga.json'"))
   // Los envíos de la recarga avanzan SU ancla, en recarga.json; estado.json no se toca.
