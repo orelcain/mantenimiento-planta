@@ -7,7 +7,7 @@
  * (`scripts/build-resumen-grader.mjs`).
  *
  * Costo por refresco: un solo `getAll` con las horas del turno (≤ 24 + 24 documentos), más una consulta de la Puerta 0
- * del Excel solo si el turno ya cerró. Un fallo no rompe el refresco: la tarjeta simplemente no sale.
+ * del Excel solo si el turno ya cerró. Un fallo no rompe el refresco: queda el resumen anterior.
  */
 const { resumirGraderPublico } = require('./lib/resumenGraderPublico.cjs')
 
@@ -80,7 +80,7 @@ async function leerP0Excel(db, shiftDocId) {
 
 /**
  * Resumen del turno `shiftDocId` para publicar en `live.grader`; `null` si la línea no pasa por el grader, no hay
- * ventana, no hay piezas leídas o algo falla.
+ * ventana o no hay piezas leídas; `undefined` si la lectura falló (no se sabe si hay Grader).
  */
 async function resumenGraderDeLive(db, { plantSlug, plantLineId, shiftDocId }, live) {
   try {
@@ -96,20 +96,23 @@ async function resumenGraderDeLive(db, { plantSlug, plantLineId, shiftDocId }, l
     return resumirGraderPublico({ filasPiezas, filasP0, p0Excel, ...ventana })
   } catch (err) {
     console.warn('[graderPublico] sin resumen del grader:', err?.message ?? err)
-    return null
+    return undefined
   }
 }
 
-/** `live` con la clave `grader` si hay resumen. Nunca escribe `undefined` (Firestore lo rechaza). */
+/** `live` con la clave `grader`: el resumen, `null` si no hay, o sin la clave si la lectura falló. Nunca escribe `undefined` (Firestore lo rechaza). */
 async function conGrader(db, ref, live) {
   if (!live) return live
   const grader = await resumenGraderDeLive(db, ref, live)
-  if (!grader) {
-    if (!('grader' in live)) return live
+  /* Error de lectura: se omite la clave y el merge conserva el resumen publicado, que puede ser de este mismo turno. Si es de
+     otro, la PWA lo descarta (`graderDelTurno`). */
+  if (grader === undefined) {
     const { grader: _viejo, ...resto } = live
     return resto
   }
-  return { ...live, grader }
+  /* Sin resumen se escribe `grader: null`, no se omite la clave: el doc se publica con `set(..., { merge: true })`
+     y un mapa `live` sin `grader` deja el del turno anterior (07-12: el turno 1 mostró las 18.036 pz del turno 2 del 05-12). */
+  return { ...live, grader: grader ?? null }
 }
 
 module.exports = { conGrader, resumenGraderDeLive, lineaDelEspejo, ventanaDeLive, horasDeVentana, leerFilas }

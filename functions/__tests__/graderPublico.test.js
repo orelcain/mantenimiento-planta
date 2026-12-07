@@ -75,12 +75,22 @@ test('turno cerrado: además busca la Puerta 0 del Excel con el mismo id que la 
   assert.deepEqual(db.consultas, ['graderDailySummaries/2026-12-05__Turno 2/meta'])
 })
 
-test('sin lector, sin piezas o con error: el live queda igual, sin la clave grader y sin romper', async () => {
+test('sin lector o sin piezas: grader null (con merge una clave omitida dejaba la del turno anterior) y el resto igual', async () => {
   const sinLinea = await G.conGrader(dbFalso(), { ...ref, plantSlug: 'yal', plantLineId: 'yal-eviscerado' }, live)
-  assert.equal('grader' in sinLinea, false)
+  assert.equal(sinLinea.grader, null)
   const sinPiezas = await G.conGrader(dbFalso(), ref, { ...live, scheduledStart: '2026-12-05T18:00:00.000Z', plannedEnd: '2026-12-05T19:00:00.000Z' })
-  assert.equal('grader' in sinPiezas, false)
+  assert.equal(sinPiezas.grader, null)
+  assert.equal(sinPiezas.scheduledStart, '2026-12-05T18:00:00.000Z')
+  /* Un live que venía con el grader del turno anterior lo pierde. */
+  const viejo = await G.conGrader(dbFalso(), ref, { ...live, scheduledStart: '2026-12-05T18:00:00.000Z', plannedEnd: '2026-12-05T19:00:00.000Z', grader: { piezas: 18036 } })
+  assert.equal(viejo.grader, null)
+  assert.equal(await G.conGrader(dbFalso(), ref, null), null)
+})
+
+test('error de lectura: se omite la clave grader (el merge conserva la publicada) y el resto queda igual', async () => {
   const conFallo = await G.conGrader(dbFalso({ falla: true }), ref, live)
   assert.equal('grader' in conFallo, false)
-  assert.equal(await G.conGrader(dbFalso(), ref, null), null)
+  assert.deepEqual(conFallo, live)
+  const conViejo = await G.conGrader(dbFalso({ falla: true }), ref, { ...live, grader: { piezas: 18036 } })
+  assert.equal('grader' in conViejo, false)
 })
