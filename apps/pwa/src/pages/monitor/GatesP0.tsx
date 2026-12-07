@@ -3,10 +3,11 @@
  * sube P0. Todo sale de `vivo/grader` (sin sesión) en el instante del reloj de la Baader, el mismo de las 4 tarjetas. Se carga con React.lazy.
  *
  * La caída se dibuja con los cuadros del reloj y no toca React; los textos y las cifras se rehacen una vez por segundo. Con «reducir
- * movimiento» no hay caída: todo avanza por pasos de 2 s. Fuera de pantalla o con la pestaña oculta no dibuja.
+ * movimiento» no hay caída: todo avanza por pasos de 2 s, salvo que quien mira la pida con el botón «Con caída» (se guarda en el aparato;
+ * solo aparece con esa preferencia activa y solo afecta a esta tarjeta). Fuera de pantalla o con la pestaña oculta no dibuja.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleAlert, TriangleAlert } from 'lucide-react'
+import { Check, CircleAlert, TriangleAlert } from 'lucide-react'
 import { aWallClockMs } from '@/lib/horaDePlanta'
 import { coma1, milesPunto } from '@/services/grader/espejo/alertasGrader'
 import { cn } from '@/lib/utils'
@@ -21,6 +22,7 @@ import type { CuadroReloj } from './useRelojDeDatos'
 
 /** Con la tarjeta así de ancha, P0 va al costado. */
 const ANCHO_DOS_COLUMNAS = 1100
+const CLAVE_CAIDA = 'monitor-gates-con-caida'
 const DUENO: Record<DuenoCausa, string> = { mantencion: 'Mantención', seteo: 'Seteo', 'sin-reparto': 'Sin clasificar' }
 const COLOR_DUENO: Record<DuenoCausa, string> = { mantencion: 'var(--v2-mant)', seteo: 'var(--v2-ext)', 'sin-reparto': 'var(--v2-gris)' }
 
@@ -34,6 +36,19 @@ function useGatesAcumuladas(pub: GatesPublico | null, turno: string): GatesAbier
   }, [pub, turno])
 }
 
+/** ¿Pidió ver la caída en este aparato? */
+function useCaidaPedida() {
+  const [pedida, setPedida] = useState(() => {
+    try { return globalThis.localStorage?.getItem(CLAVE_CAIDA) === '1' } catch { return false }
+  })
+  const alternar = () => {
+    const v = !pedida
+    setPedida(v)
+    try { globalThis.localStorage?.setItem(CLAVE_CAIDA, v ? '1' : '0') } catch { /* sin almacenamiento: queda en memoria */ }
+  }
+  return [pedida, alternar] as const
+}
+
 interface Vista { e: EstadoGates; quieta: boolean; edadS: number }
 
 function descripcion({ e }: Vista): string {
@@ -45,7 +60,9 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
   const a = useGatesAcumuladas(gates, turno)
   const rep = useReproduccion()
   const reloj = rep?.activa ? rep.reloj : null
-  const reducido = useMovimientoReducido()
+  const sistemaReducido = useMovimientoReducido()
+  const [caidaPedida, alternarCaida] = useCaidaPedida()
+  const reducido = sistemaReducido && !caidaPedida
   const seccion = useRef<HTMLElement>(null)
   const lienzo = useRef<HTMLCanvasElement>(null)
   const gris = useRef<HTMLParagraphElement>(null)
@@ -145,11 +162,24 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
       <div className={ancha ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,320px)] gap-8 min-[1600px]:grid-cols-[minmax(0,1fr)_minmax(0,400px)]' : undefined}>
         <div className="min-w-0">
           <canvas ref={lienzo} className="block w-full text-foreground" style={{ height: ALTO_CELULAR }} role="img" aria-label={vista ? descripcion(vista) : 'Gates y P0'} />
-          <p className="mx-1.5 mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[13px] leading-[18px] text-muted-foreground">
+          <div className="mx-1.5 mt-2 flex items-center justify-between gap-3">
+          <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[13px] leading-[18px] text-muted-foreground">
             {([['pieza a gate', 'var(--v2-acento)', 'rounded-full'], ['P0 seteo', 'var(--v2-ext)', 'rounded-full'], ['P0 Mantención', 'var(--v2-mant)', 'rounded-[2px]']] as const).map(([t, c, r]) => (
               <span key={t} className="flex items-center gap-1"><i className={cn('inline-block h-[9px] w-[9px]', r)} style={{ background: c }} aria-hidden />{t}</span>
             ))}
           </p>
+          {sistemaReducido && (
+            <button
+              type="button"
+              aria-pressed={caidaPedida}
+              onClick={alternarCaida}
+              title="Este equipo pide reducir el movimiento. El botón muestra la caída solo en esta tarjeta."
+              className={cn('flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-4 text-[15px] font-medium leading-5', caidaPedida ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}
+            >
+              {caidaPedida && <Check className="h-4 w-4" aria-hidden />}Con caída
+            </button>
+          )}
+          </div>
           <p className="mx-1.5 mt-1 text-[13px] leading-[18px] text-muted-foreground">Arriba, piezas desde el último cierre; abajo, piezas por minuto en 3 min. Línea gris: cierre (fila de Matrix con cantidad 0).{altoGates(lienzo.current?.clientWidth ?? 0) > ALTO_CELULAR ? '' : ' P, Premium; I, Industrial.'}</p>
         </div>
         <div className={cn('min-w-0 px-1.5', !ancha && 'mt-3 border-t border-border pt-3')}>
