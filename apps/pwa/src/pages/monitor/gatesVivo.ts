@@ -109,6 +109,7 @@ export interface GateEstado {
   calidad: string | null
 }
 export interface Veredicto { nivel: '' | 'atento' | 'mal'; titulo: string; detalle: string }
+export interface FilaLote { lote: string; n: number[] }
 export interface EstadoGates {
   tMs: number
   /** Índice 0 = P0. */
@@ -118,8 +119,17 @@ export interface EstadoGates {
   p0: { n: number; total: number; pct: number | null; turno: number }
   causas: CausaGates[]
   prox: Array<{ g: number; min: number }>
+  /** Piezas del turno por gate (índice 0 = P0) y lo mismo por lote, el actual primero. */
+  totales: number[]
+  lotes: FilaLote[]
   veredicto: Veredicto
 }
+/** Con datos así de viejos nada se avisa como actual (el mismo tope que separa el reloj de lo leído). */
+export const ATRASADO_S = ADELANTO_MAX_MIN * 60
+export const gatesAtrasadas = (edadS: number): boolean => edadS > ATRASADO_S
+/** «hace 1:40»; desde una hora, «hace 5 h 39 min». */
+export const haceTexto = (s: number): string => (s < 3600 ? `hace ${mmss(s)}` : `hace ${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`)
+
 export interface Tramo { n: number; total: number }
 
 export const mmss = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
@@ -227,10 +237,17 @@ export function estadoGates(a: GatesAbierto, tMs: number): EstadoGates {
     const todas = ult.every((u, g) => g === 0 || (u != null && tMs - u.t < GATE_FUERA_MIN * MIN))
     v = { nivel: '', titulo: todas ? 'Las 12 gates reciben normal' : 'Sin avisos en las gates', detalle: p == null ? '' : `P0 ${coma1(p)} % en los últimos ${TRAMO_P0_MIN} minutos` }
   }
+  const despues = pub.g.map((_, g) => contar(g, tMs, fin))
+  // Lo leído va adelante del reloj: esas piezas se descuentan del lote actual, para que los lotes sumen el total.
+  const lotes = (Array.isArray(pub.lotes) ? pub.lotes : []).map(({ l, n }, i): FilaLote => {
+    const c = String(n ?? '').split(',')
+    return { lote: l, n: pub.g.map((_, g) => Math.max(0, (Number(c[g]) || 0) - (i === 0 ? despues[g]! : 0))) }
+  }).filter((x) => x.n.some((q) => q > 0))
   return {
-    tMs, gates,
+    tMs, gates, lotes,
+    totales: pub.g.map((x, g) => Math.max(0, x.tot - despues[g]!)),
     mudas: mudas.map(({ g, s, exacto }) => ({ g, s, exacto })),
-    p0: { n: ahora.n, total: ahora.total, pct: p, turno: pub.g[0]!.tot - contar(0, tMs, fin) },
+    p0: { n: ahora.n, total: ahora.total, pct: p, turno: pub.g[0]!.tot - despues[0]! },
     causas: causas.map(({ rotulo, dueno, n }) => ({ rotulo, dueno, n })),
     prox, veredicto: v,
   }

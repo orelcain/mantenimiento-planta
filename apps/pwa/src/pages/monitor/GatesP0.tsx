@@ -1,28 +1,30 @@
 /**
- * Tarjeta «Gates y P0» (opción A «Caída y bin», aprobada por Orel el 07-12): qué gate dejó de recibir, cuál está por cerrar y por qué
+ * Tarjeta «Gates y P0» (compacta, opción A del 07-12), debajo de «Ritmo en vivo»: qué gate dejó de recibir, cuál está por cerrar y por qué
  * sube P0. Todo sale de `vivo/grader` (sin sesión) en el instante del reloj de la Baader, el mismo de las 4 tarjetas. Se carga con React.lazy.
+ * El aviso sube a una línea sobre «Ritmo en vivo» (`#aviso-gates`). Con datos atrasados no hay aviso: se dice la hora.
  *
- * La caída se dibuja con los cuadros del reloj y no toca React; los textos y las cifras se rehacen una vez por segundo. Con «reducir
- * movimiento» no hay caída: todo avanza por pasos de 2 s, salvo que quien mira la pida con el botón «Con caída» (se guarda en el aparato;
- * solo aparece con esa preferencia activa y solo afecta a esta tarjeta). Fuera de pantalla o con la pestaña oculta no dibuja.
+ * La caída y el llenado se dibujan con los cuadros del reloj y no tocan React; los textos se rehacen una vez por segundo. Con «reducir
+ * movimiento» todo avanza por pasos de 2 s, salvo «Con movimiento» (`movimiento.ts`). Fuera de pantalla no dibuja, pero el aviso sigue al día.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, CircleAlert, TriangleAlert } from 'lucide-react'
 import { aWallClockMs } from '@/lib/horaDePlanta'
 import { coma1, milesPunto } from '@/services/grader/espejo/alertasGrader'
 import { cn } from '@/lib/utils'
-import { useMovimientoReducido } from './ampliarHooks'
-import { ALTO_CELULAR, altoGates, dibujarGates, type ColoresGates } from './gatesCanvas'
+import { useMovimientoReducido, useSistemaReducido } from './ampliarHooks'
+import { traerALaVista } from './bordeLibre'
+import { BIN_SUPUESTO, altoGates, dibujarGates, esAnchoPc, filasTotales, suavizarGates, type ColoresGates, type SuaveGates } from './gatesCanvas'
 import type { DuenoCausa, GatesPublico } from './gatesPublicar'
-import { abrirGates, estadoGates, instanteGates, mmss, type EstadoGates, type GatesAbierto } from './gatesVivo'
+import { abrirGates, estadoGates, gatesAtrasadas, haceTexto, instanteGates, type EstadoGates, type GatesAbierto } from './gatesVivo'
 import { tDelCuadro } from './graderReloj'
-import { hhmmss } from './tarjetasEvDatos'
+import { alternarMovimiento, useMovimientoPedido } from './movimiento'
+import { hhmm, hhmmss } from './tarjetasEvDatos'
 import { useReproduccion } from './useReproduccionMinuto'
 import type { CuadroReloj } from './useRelojDeDatos'
 
-/** Con la tarjeta así de ancha, P0 va al costado. */
-const ANCHO_DOS_COLUMNAS = 1100
-const CLAVE_CAIDA = 'monitor-gates-con-caida'
+/** Cuánto avanzan por cuadro el llenado y el ancho de las gates. */
+const SUAVE = 0.12
 const DUENO: Record<DuenoCausa, string> = { mantencion: 'Mantención', seteo: 'Seteo', 'sin-reparto': 'Sin clasificar' }
 const COLOR_DUENO: Record<DuenoCausa, string> = { mantencion: 'var(--v2-mant)', seteo: 'var(--v2-ext)', 'sin-reparto': 'var(--v2-gris)' }
 
@@ -36,53 +38,37 @@ function useGatesAcumuladas(pub: GatesPublico | null, turno: string): GatesAbier
   }, [pub, turno])
 }
 
-/** ¿Pidió ver la caída en este aparato? */
-function useCaidaPedida() {
-  const [pedida, setPedida] = useState(() => {
-    try { return globalThis.localStorage?.getItem(CLAVE_CAIDA) === '1' } catch { return false }
-  })
-  const alternar = () => {
-    const v = !pedida
-    setPedida(v)
-    try { globalThis.localStorage?.setItem(CLAVE_CAIDA, v ? '1' : '0') } catch { /* sin almacenamiento: queda en memoria */ }
-  }
-  return [pedida, alternar] as const
-}
-
 interface Vista { e: EstadoGates; quieta: boolean; edadS: number }
 
-function descripcion({ e }: Vista): string {
-  const gates = e.gates.slice(1).map((q, i) => `Gate ${i + 1}${q.calibre ? `, ${q.calibre} ${q.calidad}` : ''}: ${coma1(q.pzMin)} piezas por minuto, ${q.bin}${q.meta ? ` de ${q.meta}` : ''} piezas desde el último cierre`)
-  return `${e.veredicto.titulo}. ${gates.join('. ')}. P0: ${e.p0.turno} en el turno.`
+function descripcion({ e, edadS }: Vista): string {
+  const gates = e.gates.slice(1).map((q, i) => `Gate ${i + 1}${q.calibre ? `, ${q.calibre} ${q.calidad}` : ''}: ${coma1(q.pzMin)} piezas por minuto, ${q.bin}${q.meta ? ` de ${q.meta}` : ''} piezas desde el último cierre, ${e.totales[i + 1]} en el turno`)
+  const lotes = e.lotes.map((l) => ` Lote ${l.lote || 'sin nombre'}: ${l.n.reduce((t, n) => t + n, 0)} piezas, ${l.n[0]} a P0.`).join('')
+  return `${gatesAtrasadas(edadS) ? `Datos de las ${hhmm(e.tMs)}` : e.veredicto.titulo}. ${gates.join('. ')}. P0: ${e.p0.turno} en el turno.${lotes}`
 }
 
 export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; turno: string }) {
   const a = useGatesAcumuladas(gates, turno)
   const rep = useReproduccion()
   const reloj = rep?.activa ? rep.reloj : null
-  const sistemaReducido = useMovimientoReducido()
-  const [caidaPedida, alternarCaida] = useCaidaPedida()
-  const reducido = sistemaReducido && !caidaPedida
+  const sistemaReducido = useSistemaReducido()
+  const conMovimiento = useMovimientoPedido()
+  const reducido = useMovimientoReducido()
   const seccion = useRef<HTMLElement>(null)
   const lienzo = useRef<HTMLCanvasElement>(null)
   const gris = useRef<HTMLParagraphElement>(null)
   const [vista, setVista] = useState<Vista | null>(null)
-  const [ancha, setAncha] = useState(false)
-  const hay = a != null
-
-  useEffect(() => {
-    const el = seccion.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(() => setAncha(el.clientWidth >= ANCHO_DOS_COLUMNAS))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [hay])
+  const [pc, setPc] = useState(false)
+  const [lugarAviso, setLugarAviso] = useState<HTMLElement | null>(null)
+  // En cada paso: el lugar vive en otra parte del monitor y puede rehacerse.
+  useEffect(() => { setLugarAviso(document.getElementById('aviso-gates')) }, [vista])
 
   useEffect(() => {
     if (!a) { setVista(null); return }
     let visible = true // hasta que el observador diga lo contrario: nunca parte en blanco
     let estado: EstadoGates | null = null
     let colores: ColoresGates | null = null
+    let suave: SuaveGates | null = null
+    let atrasada = false
     const instante = (c: CuadroReloj | null) => instanteGates(c ? tDelCuadro(c) : null, a.leidoMs)
 
     const pintar = (tMs: number, quieta: boolean) => {
@@ -91,24 +77,31 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
       if (!cv || !x || !estado || !colores) return
       const w = cv.clientWidth
       if (!w) return
-      const h = altoGates(w)
+      const cinta = !reducido && !atrasada
+      const h = altoGates(w, cinta, filasTotales(estado).length)
       const d = Math.max(1, window.devicePixelRatio || 1)
+      if (cv.style.height !== `${h}px`) cv.style.height = `${h}px`
       if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
         cv.width = Math.round(w * d)
         cv.height = Math.round(h * d)
-        cv.style.height = `${h}px`
       }
       x.setTransform(d, 0, 0, d, 0, 0)
       x.clearRect(0, 0, w, h)
-      dibujarGates(x, w, a, estado, tMs, colores, { caida: !reducido && !quieta })
+      const mueve = !reducido && !quieta
+      suave = suavizarGates(suave, estado, mueve ? SUAVE : 1)
+      dibujarGates(x, w, a, estado, tMs, colores, { caida: mueve && cinta, cinta, suave, ahora: atrasada ? hhmm(tMs) : 'ahora', atrasada })
     }
     /** Cifras, textos y un dibujo. */
     const paso = () => {
-      if (!visible || document.hidden) return
+      if (document.hidden) return
       const { tMs, quieta } = instante(reloj ? reloj.cuadro() : null)
       estado = estadoGates(a, tMs)
       const ahora = aWallClockMs(new Date().toISOString())
-      setVista({ e: estado, quieta, edadS: ahora == null ? 0 : Math.max(0, (ahora - tMs) / 1000) })
+      const edadS = ahora == null ? 0 : Math.max(0, (ahora - tMs) / 1000)
+      atrasada = gatesAtrasadas(edadS)
+      setVista({ e: estado, quieta, edadS })
+      if (!visible) return
+      setPc(esAnchoPc(lienzo.current?.clientWidth ?? 0))
       if (lienzo.current && gris.current) {
         const cs = getComputedStyle(lienzo.current)
         const v = (k: string) => cs.getPropertyValue(k).trim()
@@ -142,67 +135,78 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
   if (!a) return null
   const e = vista?.e
   const v = e?.veredicto
-  const Icono = v?.nivel === 'mal' ? TriangleAlert : CircleAlert
-  const max = Math.max(1, ...(e?.causas ?? []).map((c) => c.n))
+  const atrasada = vista != null && gatesAtrasadas(vista.edadS)
+  const aviso = !atrasada && v?.nivel ? v : null
+  const Icono = aviso?.nivel === 'mal' ? TriangleAlert : CircleAlert
+  const colorAviso = aviso?.nivel === 'mal' ? 'var(--v2-mal-texto)' : 'var(--v2-atento-texto)'
+  const estimado = e?.gates.some((q, g) => g > 0 && q.meta == null && q.bin > 0)
   return (
-    <section ref={seccion} className="v2-tarjeta min-w-0 rounded-card px-2 py-3.5 tabular-nums lg:px-5 lg:py-[18px]" aria-label="Gates y P0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-1.5">
-        <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates y P0</h3>
-        <p ref={gris} className="text-[13px] leading-[18px] text-muted-foreground">
-          {vista ? `${vista.quieta ? 'datos hasta las' : 'piezas de las'} ${hhmmss(vista.e.tMs)} · hace ${mmss(vista.edadS)}` : ' '}
-        </p>
-      </div>
-      <div className="mx-1.5 my-2.5 min-h-[62px]">
-        <p className="flex items-center gap-1.5 text-[20px] font-semibold leading-[25px] text-foreground" style={v?.nivel ? { color: v.nivel === 'mal' ? 'var(--v2-mal-texto)' : 'var(--v2-atento-texto)' } : undefined}>
-          {v?.nivel ? <Icono className="h-5 w-5 shrink-0" aria-label={v.nivel === 'mal' ? 'Alerta' : 'Atención'} /> : null}
-          <span className="min-w-0">{v?.titulo}</span>
-        </p>
-        <p className="mt-0.5 text-[13px] leading-[18px] text-muted-foreground">{v?.detalle}</p>
-      </div>
-      <div className={ancha ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,320px)] gap-8 min-[1600px]:grid-cols-[minmax(0,1fr)_minmax(0,400px)]' : undefined}>
-        <div className="min-w-0">
-          <canvas ref={lienzo} className="block w-full text-foreground" style={{ height: ALTO_CELULAR }} role="img" aria-label={vista ? descripcion(vista) : 'Gates y P0'} />
-          <div className="mx-1.5 mt-2 flex items-center justify-between gap-3">
-          <p className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 text-[13px] leading-[18px] text-muted-foreground">
-            {([['pieza a gate', 'var(--v2-acento)', 'rounded-full'], ['P0 seteo', 'var(--v2-ext)', 'rounded-full'], ['P0 Mantención', 'var(--v2-mant)', 'rounded-[2px]']] as const).map(([t, c, r]) => (
-              <span key={t} className="flex items-center gap-1"><i className={cn('inline-block h-[9px] w-[9px]', r)} style={{ background: c }} aria-hidden />{t}</span>
-            ))}
+    <>
+      {aviso && lugarAviso && createPortal(
+        <div
+          role="status"
+          className="flex min-h-[44px] items-center gap-2 rounded-card px-4 text-[15px] leading-5 lg:px-5"
+          style={{ background: `color-mix(in srgb, ${aviso.nivel === 'mal' ? 'var(--v2-mal)' : 'var(--v2-atento)'} 16%, rgb(var(--card)))` }}
+        >
+          <p className="flex min-w-0 flex-1 items-center gap-2 lg:flex-none" style={{ color: colorAviso }}>
+            <Icono className="h-5 w-5 shrink-0" aria-label={aviso.nivel === 'mal' ? 'Alerta' : 'Atención'} />
+            <b className="font-semibold tabular-nums">{aviso.titulo}</b>
           </p>
-          {sistemaReducido && (
-            <button
-              type="button"
-              aria-pressed={caidaPedida}
-              onClick={alternarCaida}
-              title="Este equipo pide reducir el movimiento. El botón muestra la caída solo en esta tarjeta."
-              className={cn('flex min-h-[44px] shrink-0 items-center gap-1 rounded-full px-4 text-[15px] font-medium leading-5', caidaPedida ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}
-            >
-              {caidaPedida && <Check className="h-4 w-4" aria-hidden />}Con caída
-            </button>
-          )}
+          <p className="hidden min-w-0 flex-1 truncate text-foreground lg:block">{aviso.detalle}</p>
+          <button type="button" onClick={() => { if (seccion.current) traerALaVista(seccion.current) }} className="min-h-[44px] shrink-0 pl-2 font-medium text-primary">Ver gates</button>
+        </div>,
+        lugarAviso,
+      )}
+      <section ref={seccion} className="v2-tarjeta min-w-0 rounded-card px-2.5 py-3.5 tabular-nums lg:px-5 lg:py-4" aria-label="Gates y P0">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
+          <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates y P0</h3>
+          <p className="text-[20px] font-semibold leading-[25px] text-foreground">P0 {atrasada && e ? `a las ${hhmm(e.tMs)}: ` : ''}{e?.p0.pct == null ? '—' : `${coma1(e.p0.pct)} %`}</p>
+          {e && <p>{milesPunto(e.p0.n)} de {milesPunto(e.p0.total)} pz en 10 min · {milesPunto(e.p0.turno)} en el turno</p>}
+          <div className="ml-auto flex flex-wrap items-center gap-x-3.5 gap-y-0.5">
+            <p className="hidden flex-wrap gap-x-3 lg:flex">
+              {([['pieza a gate', 'var(--v2-acento)', 'rounded-full'], ['P0 seteo', 'var(--v2-ext)', 'rounded-full'], ['P0 Mantención', 'var(--v2-mant)', 'rounded-[2px]']] as const).map(([t, c, r]) => (
+                <span key={t} className="flex items-center gap-1"><i className={cn('inline-block h-[9px] w-[9px]', r)} style={{ background: c }} aria-hidden />{t}</span>
+              ))}
+            </p>
+            <p ref={gris} className={cn(atrasada && 'rounded-full bg-muted px-2.5 py-[3px] font-medium')}>
+              {vista ? (atrasada ? `Datos de las ${hhmm(vista.e.tMs)}, ${haceTexto(vista.edadS)}` : `${vista.quieta ? 'datos hasta las' : 'piezas de las'} ${hhmmss(vista.e.tMs)} · ${haceTexto(vista.edadS)}`) : ' '}
+            </p>
+            {sistemaReducido && (
+              <button
+                type="button"
+                aria-pressed={conMovimiento}
+                onClick={alternarMovimiento}
+                title="Este equipo pide reducir el movimiento. El botón lo activa en todo el monitor y queda guardado en este equipo."
+                className={cn('flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-4 text-[15px] font-medium leading-5', conMovimiento ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}
+              >
+                {conMovimiento && <Check className="h-4 w-4" aria-hidden />}Con movimiento
+              </button>
+            )}
           </div>
-          <p className="mx-1.5 mt-1 text-[13px] leading-[18px] text-muted-foreground">Arriba, piezas desde el último cierre; abajo, piezas por minuto en 3 min. Línea gris: cierre (fila de Matrix con cantidad 0).{altoGates(lienzo.current?.clientWidth ?? 0) > ALTO_CELULAR ? '' : ' P, Premium; I, Industrial.'}</p>
         </div>
-        <div className={cn('min-w-0 px-1.5', !ancha && 'mt-3 border-t border-border pt-3')}>
-          <p className="text-[13px] leading-[18px] text-muted-foreground">P0, últimos 10 minutos</p>
-          <p className="flex flex-wrap items-baseline gap-x-1.5">
-            <span className="text-[28px] font-semibold leading-[34px] text-foreground">{e?.p0.pct == null ? '—' : `${coma1(e.p0.pct)} %`}</span>
-            {e && <span className="text-[13px] leading-[18px] text-muted-foreground">{milesPunto(e.p0.n)} de {milesPunto(e.p0.total)} pz · {milesPunto(e.p0.turno)} en el turno</span>}
-          </p>
-          <ul>
+        <div className="mb-2 mt-0.5 flex flex-wrap gap-x-5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
+          {aviso
+            ? <p className="lg:hidden"><b className="font-semibold" style={{ color: colorAviso }}>{aviso.titulo}.</b> {aviso.detalle}</p>
+            : !atrasada && v && <p className="text-foreground">{v.titulo}</p>}
+          <ul className="flex flex-wrap gap-x-2.5" aria-label="Causas de P0 en 10 minutos">
             {e?.causas.slice(0, 4).map((c) => (
-              <li key={`${c.dueno}${c.rotulo}`} className="mt-2 text-[13px] leading-[18px]">
-                <span className="flex justify-between gap-2"><span className="text-foreground">{c.rotulo} <span className="text-muted-foreground">{DUENO[c.dueno]}</span></span><b className="font-semibold text-foreground">{c.n}</b></span>
-                <i className="mt-1 block h-1.5 w-full origin-left rounded-full" style={{ background: COLOR_DUENO[c.dueno], width: `${(c.n / max) * 100}%` }} aria-hidden />
+              <li key={`${c.dueno}${c.rotulo}`} className="flex items-center gap-1">
+                <i className={cn('inline-block h-2 w-2 shrink-0', c.dueno === 'mantencion' ? 'rounded-[2px]' : 'rounded-full')} style={{ background: COLOR_DUENO[c.dueno] }} title={DUENO[c.dueno]} aria-label={DUENO[c.dueno]} role="img" />
+                {c.rotulo} <b className="font-semibold text-foreground">{c.n}</b>
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[13px] leading-[18px] text-muted-foreground">
-            Próximos cierres: {e && e.prox.length > 0 ? e.prox.slice(0, 3).map((p, i) => (
+          <p>
+            Próximos cierres: {!atrasada && e && e.prox.length > 0 ? e.prox.slice(0, 3).map((p, i) => (
               <span key={p.g}>{i > 0 && ' · '}<b className="font-semibold text-foreground">G{p.g}</b> {p.min < 1 ? 'en menos de 1 min' : `en ~${Math.round(p.min)} min`}</span>
             )) : 'sin estimación'}
           </p>
         </div>
-      </div>
-    </section>
+        <canvas ref={lienzo} className="block w-full text-foreground" style={{ height: altoGates(0, !reducido) }} role="img" aria-label={vista ? descripcion(vista) : 'Gates y P0'} />
+        <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">
+          {pc ? 'Junto a' : 'Bajo'} cada gate, piezas desde el último cierre. Línea gris: cierre. Abajo, el total del turno{e && e.lotes.length > 1 ? ' y por lote' : ' y su lote'}.{estimado ? ` Azul claro: aún no se sabe con cuántas cierra; se llena contra ${BIN_SUPUESTO}.` : ''}{pc ? '' : ' P, Premium; I, Industrial.'}
+        </p>
+      </section>
+    </>
   )
 }

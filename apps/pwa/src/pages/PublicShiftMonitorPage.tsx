@@ -7339,9 +7339,11 @@ function MonitorDelToken() {
               tarjetasEv={tarjetasEvEntrada ? (
                 <>
                   <TarjetasEviscerado entrada={tarjetasEvEntrada} pedido={pedidoEv} vivo={turnoCerrado ? null : { proyeccion: pace?.projectedPieces ?? null, detenida: eje?.detenidaEstado ?? false, finMs: Date.parse(live.plannedEnd ?? live.scheduledEnd ?? '') || null, pausaMin: pace?.pendingBreakMin ?? 0 }} />
-                  {gatesVivo && vista?.shiftDocId && <Suspense fallback={null}><GatesP0 gates={gatesVivo} turno={vista.shiftDocId} /></Suspense>}
+                  {/* Acá pone «Gates y P0» su aviso de una línea; sin aviso no ocupa lugar. */}
+                  <div id="aviso-gates" className="min-w-0 empty:hidden" />
                 </>
               ) : null}
+              bajoRitmo={tarjetasEvEntrada && gatesVivo && vista?.shiftDocId ? <Suspense fallback={null}><GatesP0 gates={gatesVivo} turno={vista.shiftDocId} /></Suspense> : null}
               abrirDetalleEv={tarjetasEvEntrada ? (tipo, ms, paro) => setPedidoEv((a) => ({ tipo, ms, paro, n: (a?.n ?? 0) + 1 })) : undefined}
               /* La tarjeta Ritmo y su detalle: aporte de cada Baader al promedio y cómo se compara consigo misma. Con las referencias que
                  EXCLUYEN el turno que se está mirando (mirando un turno pasado «vs último» se comparaba consigo mismo). */
