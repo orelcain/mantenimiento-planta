@@ -123,7 +123,7 @@ function Por-Tramos([int]$k, [int]$n) {
 `
 
 test('e1.11: versión, encabezado del script y espera de 30 s solo con el fusionado', () => {
-  assert.strictEqual(VERSION, 'e1.14.1')
+  assert.strictEqual(VERSION, 'e1.15')
   assert.ok(LECTOR.includes('# e1.11 — informe fusionado «Puerta 0 + Pieza pieza grader + extras»'))
   assert.ok(LECTOR.includes('$ESPERA_FUSION = 30\n'))
   assert.ok(LECTOR.includes('Espera $(if ($foto.fusion) { [math]::Max($esperaRecarga, $ESPERA_FUSION) } else { $esperaRecarga })'))
