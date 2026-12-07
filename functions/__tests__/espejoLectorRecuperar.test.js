@@ -66,6 +66,8 @@ $archivoRecupParadas = Join-Path $dir 'recuperaciones-paradas.json'
 $archivoLista = Join-Path $dir 'lista-informes.txt'
 [IO.File]::WriteAllText($archivoLista, '3', $UTF8)
 $script:listaMirada = $null
+$script:equipoEl = $null
+function Combo-Equipo($v) { return @{ error = 'sin-combo'; el = $null; valor = ''; nombres = @() } }
 function Escribe-Latido([string]$t) { }
 function Sesion-Bloqueada { return $false }
 $script:marcaRecarga = ''
@@ -1288,5 +1290,62 @@ test('e1.18 · «Informes» no abre dos veces seguidas en automático: reinicia 
   const P = "$script:desplegado = $false; $script:catClicFunciona = $false; function Lanza-Minimizado([string]$ruta) { $script:bit.Add('abre'); Add-Proc 300 $ruta $true; $script:catClicFunciona = $true; $script:cargaFusion = $true; return $true }"
   assert.deepStrictEqual(correr([REINICIO, P, 'A', 'A'].join('\n')), ['[] f=1 detenido:informes-no-despliega', '[cierra:100,abre] f=0 recuperado-reinicio'])
   assert.deepStrictEqual(correr([REINICIO, P, '$script:baaderProduce = $false', 'A', 'A', '$script:baaderProduce = $true; $script:sinUso = 5', 'A'].join('\n')), ['[] f=1 detenido:informes-no-despliega', '[] f=2 detenido:informes-no-despliega', '[] f=2 espera-uso'])
+})
+
+// Selector de equipo simulado: cada muesca lo mueve; con la Grader hay 23 informes (el 23 es el fusionado), con otro 13.
+const EQUIPO = [
+  funcion('Indice-Opcion'), funcion('Mueve-Rueda'), '$RUEDA_ESPERA_SEG = 1', "$EQUIPO_GRADER = '\\[3943\\]\\s*$'",
+  "$script:ops = [string[]]@('STATICGRADER1 [3943]', 'YAL [3942]', 'CARGACAMIONES [2090]'); $script:pos = 2; $script:mueve = $true; $script:comboErr = ''; $script:tras = $null",
+  "function Combo-Equipo($v) { if ($script:comboErr) { return @{ error = $script:comboErr; el = $null; valor = ''; nombres = @() } }; return @{ error = ''; el = 'eq'; valor = $script:ops[$script:pos]; nombres = $script:ops } }",
+  "function Valor-De($el) { return $(if ($el -eq 'eq' -and $script:pos -ge 0) { $script:ops[$script:pos] } else { '' }) }",
+  "function Recup-Rueda($a, [int]$d) { $script:bit.Add('rueda:' + $a + ':' + $d); if ($a -eq 'eq' -and $script:mueve) { $script:pos = [math]::Max(0, [math]::Min(2, $script:pos - $d / 120)) }; return '' }",
+  "function Info-Item($el) { return @{ habilitado = $true; rect = @{ x = 0.0; y = 10.0; w = 200.0; h = 35.0 } } }",
+  "function Recup-Informes($v) { $n = $(if ($script:pos -eq 0) { 23 } else { 13 }); return @{ cat = 'cat'; area = 'area'; items = @(1..$n | ForEach-Object { 'i' + $_ }) } }",
+  "function Recup-Clic($el) { $script:bit.Add('clic:' + $el); if ($el -eq 'i23') { $script:informe = 'fusion' }; if ($script:tras) { & $script:tras }; return '' }",
+  'Guarda-Lista 23 $false',
+].join('\n')
+
+test('e1.18 · equipo: Matrix en CARGACAMIONES → el botón lo lleva a la Grader con la rueda y recién entonces pulsa el fusionado', { skip: !PS }, () => {
+  const salida = correr([EQUIPO, `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=rueda:eq:120,rueda:eq:120,clic:i23,periodo:Últimas 24 horas')
+})
+
+test('e1.18 · equipo: ya en la Grader no lo toca; con el fusionado a la vista ni lo mira', { skip: !PS }, () => {
+  const a = correr([EQUIPO, '$script:pos = 0', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.strictEqual(a[0], 'res=recuperado paso=6 atendido=True bit=clic:i23,periodo:Últimas 24 horas')
+  const b = correr([EQUIPO, "$script:informe = 'fusion'", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.strictEqual(b[0], 'res=recuperado paso=6 atendido=True bit=periodo:Últimas 24 horas')
+})
+
+test('e1.18 · equipo: si no llega a la Grader (o deja de verse) se detiene en el paso 3 sin pulsar informes', { skip: !PS }, () => {
+  const a = correr([EQUIPO, '$script:mueve = $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', '$script:matrixTexto'].join('\n'))
+  assert.match(a[0], /^res=detenido:otro-equipo\|eq=CARGACAMIONES_\[2090\],r=no-cambia paso=3 /)
+  assert.ok(!a[0].includes('clic:'), a[0])
+  assert.ok(FORMATO_MATRIX.test(a[1]) && a[1].length <= 200, a[1])
+  const b = correr([EQUIPO, "function Recup-Rueda($a, [int]$d) { $script:pos = -1; $script:comboErr = 'sin-combo'; return '' }", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.ok(b[0].startsWith('res=detenido:otro-equipo|eq=,r=sin-combo paso=3 ') && !b[0].includes('clic:'), b[0])
+})
+
+test('e1.18 · equipo: sin selector a la vista sigue, pero la lista distinta igual la detiene', { skip: !PS }, () => {
+  const salida = correr([EQUIPO, "$script:comboErr = 'sin-combo'", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.strictEqual(salida[0], 'res=detenido:lista-distinta|hay=13,hab=13,buena=23 paso=4 atendido=True bit=')
+})
+
+test('e1.18 · equipo: si cambia en medio de la escalera, no pulsa ningún informe más', { skip: !PS }, () => {
+  const salida = correr([EQUIPO, '$script:pos = 0; $script:hayBoton = $false', "function Recup-Clic($el) { $script:bit.Add('clic:' + $el); $script:pos = 1; return '' }", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.deepStrictEqual(salida[0].match(/clic:\w+/g), ['clic:i23'])
+})
+
+test('e1.18 · equipo: no cambiarlo cuenta como falla para el reinicio', { skip: !PS }, () => {
+  const salida = correr(["'' + (Es-Falla-Recup 'detenido:otro-equipo|eq=x') + (Es-Falla-Recup 'detenido:clic-no-enviado')"].join('\n'))
+  assert.strictEqual(salida[0], 'TrueFalse')
+})
+
+test('e1.18 · rueda del periodo: si el equipo cambia o deja de leerse tras una muesca, se corta ahí', { skip: !PS }, () => {
+  const salida = correr([
+    EQUIPO, "$n = [string[]]@('A', 'B', 'C'); function Valor-De($el) { if ($el -eq 'eq') { return $script:eqv }; return 'A' }",
+    "foreach ($despues in @('YAL [3942]', '', 'G [3943]')) { $script:eqv = 'G [3943]'; $script:sig = $despues; function Recup-Rueda($a, [int]$d) { $script:eqv = $script:sig; return '' }; $r = Mueve-Rueda 'per' $n 2 'eq'; '' + $r.resultado + ' ' + $r.muescas }",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['cambio-equipo 1', 'cambio-equipo 1', 'no-cambia 2'])
 })
 // ---- fin e1.18 ----

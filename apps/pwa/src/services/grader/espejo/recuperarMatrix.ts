@@ -123,7 +123,9 @@ function motivoDetenido(motivo: string): { causa: string; consejo: string } {
     case 'informes-no-despliega':
       return { causa: '«Informes» no se desplegó', consejo: 'Hay que abrir «Informes» a mano una vez en el PC de planta y revisar que no haya un cuadro encima de Matrix.' }
     case 'lista-distinta':
-      return { causa: 'la lista de «Informes» es distinta a la de siempre y no probó a ciegas', consejo: 'Revisa en el PC de planta con qué usuario está abierto Matrix y elige el informe fusionado a mano.' }
+      return { causa: 'la lista de «Informes» es distinta a la de siempre y no probó a ciegas', consejo: 'Revisa en el PC de planta que arriba a la derecha de Matrix diga STATICGRADER1 [3943] y elige el informe fusionado a mano.' }
+    case 'otro-equipo':
+      return { causa: 'Matrix está en otro equipo y no se dejó cambiar a la Grader', consejo: 'Elige STATICGRADER1 [3943] arriba a la derecha de Matrix, en el PC de planta.' }
     case 'sin-categoria-informes':
       return { causa: 'no encontró el menú «Informes»', consejo: 'Hay que revisar Matrix en el PC de planta: el menú no se ve como siempre.' }
     case 'sin-item-habilitado':
