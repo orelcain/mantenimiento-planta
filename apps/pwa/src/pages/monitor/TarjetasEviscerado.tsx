@@ -7,7 +7,7 @@
  * con un doc v1 las tablas por hora del Grader no salen y la tarjeta lo dice. La pieza suelta no está en el doc público.
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Clock3, Gauge, Hash, Target } from 'lucide-react'
+import { ChevronLeft, Clock3, Gauge, Hash, Layers, Target } from 'lucide-react'
 import { Sheet } from '@/components/piel/Sheet'
 import { cn } from '@/lib/utils'
 import {
@@ -57,6 +57,9 @@ const causaTxt = (p: Paro) => (p.tipo === 'sinCausa' ? 'Detención sin causa' : 
 
 // ── Piezas sueltas de la UI ─────────────────────────────────────────────────
 
+/** La marca «tiene más dentro» (06-12, Orel): ícono de capas, la misma en tarjetas, filas y tablas. */
+const Capas = () => <span className="inline-grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-muted text-primary align-middle" aria-hidden><Layers className="h-3.5 w-3.5" /></span>
+
 function Fila({ k, nota, v, onIr }: { k: ReactNode; nota?: ReactNode; v: ReactNode; onIr?: () => void }) {
   const cuerpo = (
     <>
@@ -64,7 +67,7 @@ function Fila({ k, nota, v, onIr }: { k: ReactNode; nota?: ReactNode; v: ReactNo
         <span className="text-[15px] text-foreground">{k}</span>
         {nota && <span className="text-[13px] text-muted-foreground">{nota}</span>}
       </span>
-      <b className="flex shrink-0 items-center gap-1 text-[15px] font-semibold tabular-nums">{v}{onIr && <ChevronRight className="h-4 w-4 text-primary" aria-hidden />}</b>
+      <b className="flex shrink-0 items-center gap-1 text-[15px] font-semibold tabular-nums">{v}{onIr && <Capas />}</b>
     </>
   )
   const cls = 'flex min-h-[44px] w-full items-center justify-between gap-3 border-t border-border/60 py-2'
@@ -94,7 +97,7 @@ function Tabla({ cols, filas, pie }: { cols: string[]; filas: Array<{ c: ReactNo
         <tbody>
           {filas.map((f) => (
             <tr key={f.key} onClick={f.ir} onKeyDown={(ev) => { if (ev.key === 'Enter' && f.ir) f.ir() }} tabIndex={f.ir ? 0 : undefined} className={cn('border-t border-border/60', f.ir && 'cursor-pointer hover:bg-primary/10')}>
-              {f.c.map((x, i) => <td key={i} className={cn('h-11 whitespace-nowrap px-1', i ? 'text-right' : 'text-left')}>{x}{i === 0 && f.ir ? <span className="text-primary"> ›</span> : null}</td>)}
+              {f.c.map((x, i) => <td key={i} className={cn('h-11 whitespace-nowrap px-1', i ? 'text-right' : 'text-left')}>{x}{i === 0 && f.ir ? <span className="ml-1.5"><Capas /></span> : null}</td>)}
             </tr>
           ))}
         </tbody>
@@ -728,7 +731,7 @@ function Compacta({ titulo, icono, n, u, onAbrir, children }: { titulo: string; 
     <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className="v2-tarjeta flex min-w-0 flex-col rounded-card p-3 text-left transition-opacity active:opacity-70 lg:p-4">
       <span className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-primary">{icono}</span><span className="leading-tight">{titulo}</span></span>
-        <ChevronRight className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+        <Capas />
       </span>
       <span className="mt-1 block text-[24px] font-semibold leading-tight tabular-nums lg:truncate lg:text-[30px]">
         {n} <small className="block text-[12px] font-normal leading-4 text-muted-foreground lg:inline lg:text-[13px]">{u}</small>
