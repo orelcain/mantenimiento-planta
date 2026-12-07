@@ -181,15 +181,29 @@ export interface Ritmo {
   porMaquina: Array<{ nombre: string; piezas: number; cpm: number | null }>
 }
 
-/** Piezas por minuto andando: Grader (la línea), Baader, manual (= Grader − Baader) y cada Baader, todos sobre los MISMOS minutos andando de la línea (`producingMin`). */
-export function ritmoTurno(args: { grader: number | null; baader: number; maquinas: ReadonlyArray<{ name: string; pieces: number }>; andandoMin: number }): Ritmo {
+/**
+ * La línea manual del turno y las piezas de las Baader que el Grader aún no cuenta. Cerrado: Grader − Baader. En vivo, la misma cifra de
+ * «Ritmo en vivo» (`graderEnEje`, 07-12): restar las Baader hasta ahora descontaba piezas que todavía van camino al Grader. Sin el
+ * detalle por minuto o sin la serie no se puede alinear: Grader − Baader. Cuadra siempre: Baader + manual − en camino = Grader.
+ */
+export function manualDelTurno(args: { grader: { piezas: number; min?: GraderMinutos | null } | null; baader: number; serie: SerieBaader | null; iniMs: number; finMs: number; cerrado: boolean }): { manual: number; enCamino: number } | null {
+  const { grader: g, baader, serie } = args
+  if (!g) return null
+  const directo = g.piezas - baader
+  const ge = !args.cerrado && serie ? graderEnEje({ grader: g.min, serie, iniMs: args.iniMs, finMs: args.finMs }) : null
+  const manual = ge ? Math.max(0, ge.manualFinal, directo) : directo
+  return { manual, enCamino: manual - directo }
+}
+
+/** Piezas por minuto andando: la línea (Baader + manual), Baader, manual (`manualDelTurno`) y cada Baader, todos sobre los MISMOS minutos andando de la línea (`producingMin`). */
+export function ritmoTurno(args: { manual: number | null; baader: number; maquinas: ReadonlyArray<{ name: string; pieces: number }>; andandoMin: number }): Ritmo {
   const m = args.andandoMin
   const r = (n: number) => (m > 0 ? n / m : null)
   return {
     andandoMin: m,
-    linea: args.grader != null ? r(args.grader) : null,
+    linea: args.manual != null ? r(args.baader + args.manual) : null,
     baader: r(args.baader),
-    manual: args.grader != null ? r(args.grader - args.baader) : null,
+    manual: args.manual != null ? r(args.manual) : null,
     porMaquina: args.maquinas.map((q) => ({ nombre: q.name, piezas: q.pieces, cpm: r(q.pieces) })),
   }
 }
