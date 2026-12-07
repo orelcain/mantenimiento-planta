@@ -402,7 +402,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
     }
     case 'ev': {
       const k = Number(a1)
-      const m = e.maquinas[k]!
+      const m = e.maquinas[k]
+      if (!m) return { titulo: 'Detalle', cuerpo: <Nota>Esta Baader ya no está en el turno. Vuelve atrás.</Nota> }
       const cpm = d.ritmo.porMaquina[k]?.cpm ?? null
       const detenida = d.donde.porMaquina[k]?.min ?? 0
       const anda = Math.max(0, (d.donde.finMs - d.donde.iniMs) / MIN_MS - detenida)
@@ -450,7 +451,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
             {meta ? <Cifra n={int(Math.abs(e.baader - meta))} u={e.baader >= meta ? 'pz adelante' : 'pz atrás'} sub={`${int(e.baader)} pz de las Baader − ${int(meta)} de meta`} /> : <Cifra n={int(e.baader)} u="pz de las Baader" sub="Sin meta del turno" />}
             <Fila k="Meta del turno" v={<span className="flex items-center gap-2">{meta ? `${int(meta)} pz` : '—'}{e.editorMeta}</span>} />
             {meta ? <Fila k={`La pieza ${int(meta)} pasó a las`} nota="contada por las Baader" v={d.metaMs != null ? hhmm(d.metaMs) : 'no llegó'} /> : null}
-            <Fila k="Contra otros turnos" nota={`este turno y los ${d.otros.de - 1} anteriores`} v={`${d.otros.lugar}.º de ${d.otros.de}`} onIr={() => ir('turnos')} />
+            {d.otros.de > 1 && <Fila k="Contra otros turnos" nota={`este turno y los ${d.otros.de - 1} anteriores`} v={`${d.otros.lugar}.º de ${d.otros.de}`} onIr={() => ir('turnos')} />}
             <Fila k="Mantención" nota={e.mantencion?.length ? `disponibilidad técnica ${dec(Math.min(...e.mantencion.map((m) => m.disp ?? 100)), 0)} %` : undefined} v={`${(e.mantencion ?? []).reduce((s, m) => s + m.fallas, 0)} fallas`} onIr={() => ir('mant')} />
             {filas.length > 0 && (
               <Sec t="Cómo se llegó">
@@ -566,7 +567,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
     }
     case 'maq': {
       const k = Number(a1)
-      const m = d.donde.porMaquina[k]!
+      const m = d.donde.porMaquina[k]
+      if (!m) return { titulo: 'Detalle', cuerpo: <Nota>Esta Baader ya no está en el turno. Vuelve atrás.</Nota> }
       return {
         titulo: nombres[k]!,
         cuerpo: (
@@ -602,7 +604,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
       }
     }
     case 'paro': {
-      const p = d.donde.paros[Number(a1)]!
+      const p = d.donde.paros[Number(a1)]
+      if (!p) return { titulo: 'Detención', cuerpo: <Nota>Esta detención cambió con la última lectura. Vuelve atrás.</Nota> }
       const otras = d.donde.paros.filter((q) => q !== p && q.hastaMs > p.desdeMs && q.desdeMs < p.hastaMs)
       return {
         titulo: `${corto(nombres[p.maquina]!)} · ${hhmmss(p.desdeMs)}`,
@@ -623,7 +626,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
     // ── Detalle común: hora › minuto
     case 'hora': {
       const ms = Number(a1)
-      const f = horas.find((x) => x.ms === ms)!
+      const f = horas.find((x) => x.ms === ms)
+      if (!f) return { titulo: 'Hora', cuerpo: <Nota>Esta hora ya no está en el turno. Vuelve atrás.</Nota> }
       const ini = d.serie ? Date.parse(d.serie.desde) : ms
       const lo = Math.max(ms, ini)
       const hi = Math.min(ms + HORA_MS, e.finPiezasMs)

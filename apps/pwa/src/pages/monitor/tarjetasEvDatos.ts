@@ -469,6 +469,7 @@ const prof = (id: string) => PROFUNDIDAD[id.split(':')[0]!] ?? 5
 export function apilar(pila: string[], x: string): string[] {
   const ya = pila.indexOf(x)
   if (ya >= 0) return pila.slice(0, ya + 1)
+  if (pila.length > 0 && prof(x) <= prof(pila[0]!)) return [x]
   const out = [...pila]
   while (out.length > 1 && prof(out[out.length - 1]!) >= prof(x)) out.pop()
   return [...out, x]

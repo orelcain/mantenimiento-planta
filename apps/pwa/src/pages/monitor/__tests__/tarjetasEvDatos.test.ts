@@ -163,5 +163,6 @@ describe('Niveles del detalle: apilar', () => {
     let p = ['piezas']
     for (const x of ['hora:1', 'min:2', 'paro:3', 'maq:0', 'hdet:1', 'paro:4', 'maq:1', 'tipo:micro', 'paro:9']) { p = apilar(p, x); expect(p.length).toBeLessThanOrEqual(4) }
     expect(apilar(['piezas', 'hora:1', 'min:2'], 'hora:1')).toEqual(['piezas', 'hora:1'])
+    expect(apilar(['ritmo', 'hora:1'], 'piezas')).toEqual(['piezas'])
   })
 })

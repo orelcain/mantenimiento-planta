@@ -587,11 +587,10 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
           const tope = Math.max(1, ...ge.p0Hora.map((h) => h.p0))
           const altoP0 = chico ? 16 : 22
           const pie = d.acum.y0 + d.acum.h
-          const anchoH = x(60)
           return (
             <g data-grader="">
               {ge.p0Hora.map((h) => h.p0 > 0 && (
-                <rect key={h.min} x={r1(x(h.min) + anchoH * 0.3)} y={r1(pie - (h.p0 / tope) * altoP0)} width={r1(anchoH * 0.4)} height={r1((h.p0 / tope) * altoP0)} rx={2} fill="var(--v2-atento)" fillOpacity={0.6}>
+                <rect key={h.min} x={r1(x(Math.max(0, h.min)) + (x(h.min + 60) - x(Math.max(0, h.min))) * 0.3)} y={r1(pie - (h.p0 / tope) * altoP0)} width={r1(Math.max(1, (x(h.min + 60) - x(Math.max(0, h.min))) * 0.4))} height={r1((h.p0 / tope) * altoP0)} rx={2} fill="var(--v2-atento)" fillOpacity={0.6}>
                   <title>{`Puerta 0 ${relojDe(m.iniMs + h.min * 60_000)}: ${int(h.p0)} pz`}</title>
                 </rect>
               ))}
