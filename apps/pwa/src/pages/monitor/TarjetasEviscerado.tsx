@@ -296,7 +296,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                 />
               </Sec>
             ) : sinGrader}
-            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'Total', '%']} filas={d.lotes.map((l) => ({ key: l.lote, c: [l.lote, int(l.p0), dec(l.n ? (l.p0 / l.n) * 100 : null)] }))} /></Sec>}
+            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'Total', '%']} filas={d.lotes.map((l) => ({ key: l.lote, ir: () => ir('lotes'), c: [l.lote, int(l.p0), dec(l.n ? (l.p0 / l.n) * 100 : null)] }))} /></Sec>}
             <Nota>El % es Puerta 0 ÷ piezas del Grader. Falta confirmarlo contra la pantalla del Grader.</Nota>
           </>
         ),
@@ -314,7 +314,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                 <Tabla cols={['Hora', 'Turno', '− P0', 'A gates']} filas={horas.map((f) => ({ key: String(f.ms), ir: horaTabla(f), c: [hh(f.ms), int(f.grader ?? 0), int(f.p0 ?? 0), int(f.aGates ?? 0)] }))} pie={['Total', int(g.piezas), int(g.g0), int(g.piezasSalida)]} />
               </Sec>
             ) : sinGrader}
-            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'A gates']} filas={d.lotes.map((l) => ({ key: l.lote, c: [l.lote, int(l.aGates)] }))} /></Sec>}
+            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'A gates']} filas={d.lotes.map((l) => ({ key: l.lote, ir: () => ir('lotes'), c: [l.lote, int(l.aGates)] }))} /></Sec>}
           </>
         ),
       }
@@ -332,7 +332,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                 <Nota>Toneladas redondeadas por hora: su suma puede diferir del turno ({int(g.kgSalida)} kg) en una décima.</Nota>
               </Sec>
             ) : sinGrader}
-            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'kg/pz', 'Ton.']} filas={d.lotes.map((l) => ({ key: l.lote, c: [l.lote, dec(l.aGates ? l.kg / l.aGates : null, 2), dec(l.kg / 1000)] }))} /></Sec>}
+            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'kg/pz', 'Ton.']} filas={d.lotes.map((l) => ({ key: l.lote, ir: () => ir('lotes'), c: [l.lote, dec(l.aGates ? l.kg / l.aGates : null, 2), dec(l.kg / 1000)] }))} /></Sec>}
           </>
         ),
       }
@@ -411,7 +411,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         cuerpo: (
           <>
             <Cifra n={int(m.pieces)} u="pz" sub={`${dec(cpm)} pz/min del ritmo de la línea`} />
-            <Fila k="Cuando ella anda" v={`${dec(anda > 0 ? m.pieces / anda : null)} pz/min`} />
+            <Fila k="Cuando ella anda" nota={`detenida ${minTxt(detenida)} min`} v={`${dec(anda > 0 ? m.pieces / anda : null)} pz/min`} onIr={() => ir(`maq:${k}`)} />
             {horas.length > 0 && (
               <Sec t="Por hora">
                 <Tabla cols={['Hora', 'Piezas', 'pz/min']} filas={horas.map((f) => ({ key: String(f.ms), ir: horaTabla(f), c: [hh(f.ms), int(f.baader[k] ?? 0), dec(ritmoDeHora(f).maquinas[k])] }))} pie={['Turno', int(m.pieces), dec(cpm)]} />
@@ -486,7 +486,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         cuerpo: (
           <>
             <Cifra n={int((e.mantencion ?? []).reduce((s, m) => s + m.fallas, 0))} u="fallas de equipos" />
-            {(e.mantencion ?? []).map((m) => <Fila key={m.nombre} k={m.nombre} nota={`disponibilidad técnica ${dec(m.disp)} %`} v={`${m.fallas} ${m.fallas === 1 ? 'falla' : 'fallas'}`} />)}
+            {(e.mantencion ?? []).map((m) => { const k = nombres.indexOf(m.nombre); return <Fila key={m.nombre} k={m.nombre} nota={`disponibilidad técnica ${dec(m.disp)} %`} v={`${m.fallas} ${m.fallas === 1 ? 'falla' : 'fallas'}`} onIr={k >= 0 ? () => ir(`maq:${k}`) : undefined} /> })}
             <Nota>Se cuenta una falla por cada Baader detenida. Los minutos detenidos están en «Dónde se fueron las piezas».</Nota>
           </>
         ),
@@ -572,7 +572,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         cuerpo: (
           <>
             <Cifra n={dec(m.min)} u="min detenida" />
-            {(['sinCausa', 'micro', 'programada'] as TipoParo[]).map((t) => <Fila key={t} k={NOMBRE_TIPO[t]} nota={`${m[t].n} veces`} v={`${minTxt(m[t].min)} min`} />)}
+            {(['sinCausa', 'micro', 'programada'] as TipoParo[]).map((t) => <Fila key={t} k={NOMBRE_TIPO[t]} nota={`${m[t].n} veces`} v={`${minTxt(m[t].min)} min`} onIr={() => ir(`tipo:${t}`)} />)}
             <Sec t="Minutos detenida por hora">
               <Nota>Toca una hora.</Nota>
               <Barras
@@ -611,10 +611,10 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
             <Cifra n={p.min < 1 ? String(Math.round(p.min * 60)) : minTxt(p.min)} u={p.min < 1 ? 's' : 'min'} sub={causaTxt(p)} />
             <Fila k="Desde" v={hhmmss(p.desdeMs)} />
             <Fila k="Hasta" v={hhmmss(p.hastaMs)} />
-            <Fila k="Baader" v={nombres[p.maquina]} />
+            <Fila k="Baader" v={nombres[p.maquina]} onIr={() => ir(`maq:${p.maquina}`)} />
             <Fila k="Causa anotada" v={p.tipo === 'sinCausa' ? 'ninguna' : p.causa} />
             <Sec t="Al mismo tiempo">
-              {otras.length === 0 ? <Nota>Las otras Baader andaban.</Nota> : otras.map((q, i) => <Fila key={i} k={corto(nombres[q.maquina]!)} nota={`${hhmmss(q.desdeMs)} a ${hhmmss(q.hastaMs)}`} v={causaTxt(q)} />)}
+              {otras.length === 0 ? <Nota>Las otras Baader andaban.</Nota> : otras.map((q, i) => <Fila key={i} k={corto(nombres[q.maquina]!)} nota={`${hhmmss(q.desdeMs)} a ${hhmmss(q.hastaMs)}`} v={causaTxt(q)} onIr={() => ir(`paro:${d.donde.paros.indexOf(q)}`)} />)}
             </Sec>
           </>
         ),
@@ -632,8 +632,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         cuerpo: (
           <>
             <Cifra n={int(f.baaderTotal)} u="pz de las Baader" />
-            {f.grader != null && <Fila k="Grader" nota={`contadas ${DESFASE_GRADER_MIN} min después`} v={`${int(f.grader)} pz`} />}
-            {f.manual != null && <Fila k="Manual" nota="estimada: Grader − Baader" v={`${int(f.manual)} pz`} />}
+            {f.grader != null && <Fila k="Grader" nota={`contadas ${DESFASE_GRADER_MIN} min después`} v={`${int(f.grader)} pz`} onIr={() => ir('piezas')} />}
+            {f.manual != null && <Fila k="Manual" nota="estimada: Grader − Baader" v={`${int(f.manual)} pz`} onIr={() => ir('manual')} />}
             {d.serie && hi > lo && (
               <Sec t="Minuto a minuto">
                 <Nota>Piezas de las Baader. Toca un minuto.</Nota>
@@ -641,7 +641,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                 <Leyenda items={nombres.map((n, k): [string, string, number] => [corto(n), 'var(--v2-acento)', OPA[k] ?? 0.3])} />
               </Sec>
             )}
-            <Nota>Por qué bajó un minuto: en «Dónde se fueron las piezas».</Nota>
+            {(() => { const h = horasDetencion(d).find((x) => x.ms === ms); return h && h.n > 0 ? <Fila k="Detenciones en esta hora" nota={`${h.n} veces`} v={`${dec(h.min)} min`} onIr={() => ir(`hdet:${ms}`)} /> : <Nota>Ninguna Baader se detuvo en esta hora.</Nota> })()}
           </>
         ),
       }
@@ -652,18 +652,24 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
       const q = d.serie?.maquinas.map((m) => m.cycles[Math.round((ms - ini) / MIN_MS)] ?? 0) ?? []
       const gi = gmin ? Math.round((ms + DESFASE_GRADER_MIN * MIN_MS) / MIN_MS) - gmin.t0Min : -1
       const gn = gmin && gi >= 0 ? gmin.n[gi] ?? 0 : null
+      const paros = d.donde.paros.map((p, i) => ({ p, i })).filter(({ p }) => p.hastaMs > ms && p.desdeMs < ms + MIN_MS)
       return {
         titulo: `Minuto ${hhmm(ms)}`,
         cuerpo: (
           <>
             <Cifra n={int(q.reduce((s, v) => s + v, 0))} u="pz de las Baader" />
-            {q.map((v, k) => <Fila key={k} k={nombres[k]} v={`${v} pz`} />)}
+            {q.map((v, k) => { const pi = paros.find((x) => x.p.maquina === k); return <Fila key={k} k={nombres[k]} nota={pi ? `detenida · ${causaTxt(pi.p)}` : undefined} v={`${v} pz`} onIr={() => ir(pi ? `paro:${pi.i}` : `ev:${k}`)} /> })}
+            {paros.length > 0 && (
+              <Sec t="Detenciones en este minuto">
+                {paros.map(({ p, i }) => <Fila key={i} k={hhmmss(p.desdeMs)} nota={`${corto(nombres[p.maquina]!)} · ${causaTxt(p)}`} v={p.min < 1 ? `${Math.round(p.min * 60)} s` : `${minTxt(p.min)} min`} onIr={() => ir(`paro:${i}`)} />)}
+              </Sec>
+            )}
             <Sec t={`En el Grader, unos ${DESFASE_GRADER_MIN} min después`}>
               {gn == null ? sinGrader : (
                 <>
                   <Fila k={`${hhmm(ms + DESFASE_GRADER_MIN * MIN_MS)}`} nota="de las Baader y la manual" v={`${int(gn)} pz`} />
-                  <Fila k="Puerta 0" v={`${int(gmin!.p0[gi] ?? 0)} pz`} />
-                  <Fila k="A gates" v={`${int(gmin!.g[gi] ?? 0)} pz · ${dec((gmin!.kg[gi] ?? 0) / 100, 1)} kg`} />
+                  <Fila k="Puerta 0" nota="ver todo el turno" v={`${int(gmin!.p0[gi] ?? 0)} pz`} onIr={() => ir('p0')} />
+                  <Fila k="A gates" nota="ver todo el turno" v={`${int(gmin!.g[gi] ?? 0)} pz · ${dec((gmin!.kg[gi] ?? 0) / 100, 1)} kg`} onIr={() => ir('gates')} />
                   <Nota>Cada pieza (peso, gate, calibre y lote) se ve en la pestaña Grader, con sesión.</Nota>
                 </>
               )}
@@ -709,7 +715,7 @@ function Detalle({ d, raiz, abierto, onCerrar }: { d: Datos; raiz: string | null
   const nivel = actual.length + 1
   const cerrar = () => { setPila([]); onCerrar() }
   return (
-    <Sheet open={abierto && v != null} onClose={cerrar} title={v?.titulo} description={`Nivel ${nivel}${nivel >= 4 ? ' de 5' : ''}`} presentacionPC="compacta">
+    <Sheet open={abierto && v != null} onClose={cerrar} title={v?.titulo} description={`Nivel ${nivel}${nivel === 4 || nivel === 5 ? ' de 5' : ''}`} presentacionPC="compacta">
       <div className="v2-vars lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       {ant && (
         <button type="button" onClick={() => setPila(actual.slice(0, -1))} className="-mt-2 flex min-h-[44px] flex-none items-center gap-1 text-[16px] text-primary">
