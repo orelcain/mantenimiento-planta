@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { PiezaEspejo } from '@/services/grader/espejo/espejoFilas'
 import { clasificarP0, type PiezaP0 } from '@/services/grader/espejo/motivoP0'
-import { p0ComoGrader, tramosDe } from '../p0Grader'
+import { graderPorMinuto } from '../tarjetasEvDatos'
+import { minutoDelTurno, p0ComoGrader, p0DeRango, p0DeTramo, tramosDe } from '../p0Grader'
 
 const MIN = 60_000
 const T0 = Date.parse('2026-12-07T09:00:00.000Z')
@@ -38,5 +39,24 @@ describe('P0 como la pantalla del Grader', () => {
     expect(r.tramos).toHaveLength(1)
     expect(r.pz).toEqual([50])
     expect(r.est).toBe(1)
+  })
+
+  it('a libre elección: un rango suma lo mismo que su tramo y que el turno', () => {
+    const piezas = [...rango(0, 60).map((m) => pieza(m, m % 7 ? 5 : 0)), ...rango(100, 40).map((m) => pieza(m, m % 9 ? 5 : 0))]
+    const d = p0ComoGrader(piezas, clasificarP0(piezas, null).porPieza)
+    const min = graderPorMinuto(piezas, T0, T0 + 150 * MIN)!
+    const m = (h: string) => minutoDelTurno(h, min)!
+    expect(p0DeRango(d, min, m('09:00'), m('11:29'))).toEqual(p0DeTramo(d, null))
+    expect(p0DeRango(d, min, m('10:40'), m('11:29'))).toEqual(p0DeTramo(d, 1))
+    expect(p0DeRango(d, min, m('09:07'), m('09:07'))).toMatchObject({ pz: 1, kg: 0 })
+    expect(minutoDelTurno('08:59', min)).toBeNull()
+    expect(minutoDelTurno('', min)).toBeNull()
+  })
+
+  it('la hora elegida cruza la medianoche', () => {
+    const ini = Date.parse('2026-12-07T21:30:00.000Z')
+    const min = graderPorMinuto([], ini, ini + 480 * MIN)!
+    expect(minutoDelTurno('01:00', min)! - minutoDelTurno('22:00', min)!).toBe(180)
+    expect(minutoDelTurno('06:00', min)).toBeNull()
   })
 })

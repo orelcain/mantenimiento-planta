@@ -18,9 +18,9 @@ import { BIN_SUPUESTO, altoGates, calibreCorto, calidadLarga, dibujarGates, esAn
 import type { DuenoCausa, GatesPublico } from './gatesPublicar'
 import { abrirGates, estadoGates, gatesAtrasadas, haceTexto, instanteGates, lotesLeidos, type EstadoGates, type GatesAbierto } from './gatesVivo'
 import { tDelCuadro } from './graderReloj'
-import type { P0Grader } from './p0Grader'
+import { minutoDelTurno, p0DeRango, p0DeTramo, type P0Grader } from './p0Grader'
 import { alternarMovimiento, useMovimientoPedido } from './movimiento'
-import { hhmm, hhmmss } from './tarjetasEvDatos'
+import { hhmm, hhmmss, type GraderMinutos } from './tarjetasEvDatos'
 import { useReproduccion } from './useReproduccionMinuto'
 import type { CuadroReloj } from './useRelojDeDatos'
 
@@ -48,7 +48,7 @@ function descripcion({ e, edadS }: Vista): string {
 }
 
 /** El P0 del turno, del mismo resumen que «Ritmo en vivo»: las dos tarjetas dicen lo mismo. */
-export interface P0Turno { g0: number; p0Pct: number | null; mantencionPz: number; seteoPz: number; p0Grader?: P0Grader }
+export interface P0Turno { g0: number; p0Pct: number | null; mantencionPz: number; seteoPz: number; p0Grader?: P0Grader; min?: GraderMinutos | null }
 
 function Sub({ titulo, nota, children }: { titulo: string; nota?: string; children: ReactNode }) {
   return (
@@ -65,36 +65,67 @@ const p0DeLote = (l: { piezas: number; p0: number }) => `${milesPunto(l.p0)}${l.
 
 const coma2 = (x: number) => x.toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** Las mismas líneas que «Resultados Clasificación» del Grader, por tramo o del turno. Parte en el último tramo: es el que cuenta esa pantalla. */
-function ComoElGrader({ d, cerrado }: { d: P0Grader; cerrado: boolean }) {
+/** Los botones del P0: un tramo (su índice), el turno o las horas que se elijan. */
+const TURNO = -1
+const LIBRE = -2
+
+/** Las mismas líneas que «Resultados Clasificación» del Grader. Parte en el último tramo: es el que cuenta esa pantalla. */
+function ComoElGrader({ d, min, cerrado }: { d: P0Grader; min: GraderMinutos | null; cerrado: boolean }) {
   const ultimo = d.tramos.length - 1
-  /** null = el último, aunque empiece uno nuevo; -1 = el turno. */
+  /** null = el último tramo, aunque empiece uno nuevo. */
   const [elegido, setElegido] = useState<number | null>(null)
-  const k = ultimo < 1 ? -1 : Math.min(elegido ?? ultimo, ultimo)
-  const de = (x: number[]) => (k < 0 ? x.reduce((s, n) => s + n, 0) : x[k] ?? 0)
-  const pz = de(d.pz)
-  const conPct = (n: number) => `${milesPunto(n)}${pz > 0 ? ` · ${coma2((n / pz) * 100)} %` : ''}`
-  const opciones: Array<[number, string]> = [...d.tramos.map((t, i): [number, string] => [i, i === ultimo && !cerrado ? `Desde ${t.d}` : `${t.d} a ${t.h}`]), [-1, 'Turno']]
+  const [desde, setDesde] = useState('')
+  const [hasta, setHasta] = useState('')
+  const libre = min != null && d.ev != null
+  const k = elegido === LIBRE && libre ? LIBRE : ultimo < 1 ? TURNO : elegido != null && elegido < 0 ? TURNO : Math.min(elegido ?? ultimo, ultimo)
+  const ini = libre ? minutoDelTurno(desde, min) : null
+  const fin = libre ? (hasta ? minutoDelTurno(hasta, min) : min.t0Min + min.n.length - 1) : null
+  const error = k !== LIBRE ? null : ini == null || fin == null ? 'Elige horas dentro del turno.' : fin < ini ? '«Hasta» va después de «Desde».' : null
+  const x = error ? null : k === LIBRE ? p0DeRango(d, min!, ini!, fin!) : p0DeTramo(d, k === TURNO ? null : k)
+  const conPct = (n: number) => `${milesPunto(n)}${x && x.pz > 0 ? ` · ${coma2((n / x.pz) * 100)} %` : ''}`
+  const opciones: Array<[number, string]> = [
+    ...(ultimo > 0 ? d.tramos.map((t, i): [number, string] => [i, i === ultimo && !cerrado ? `Desde ${t.d}` : `${t.d} a ${t.h}`]) : []),
+    [TURNO, 'Turno'],
+    ...(libre ? [[LIBRE, 'Elegir horas'] as [number, string]] : []),
+  ]
+  const elegir = (v: number) => {
+    if (v === LIBRE && !desde) setDesde(d.tramos[ultimo]?.d ?? '')
+    setElegido(v === ultimo ? null : v)
+  }
   return (
     <>
-      {ultimo > 0 && (
+      {opciones.length > 1 && (
         <div className="mb-1.5 grid grid-cols-2 gap-1" role="group" aria-label="Tramo del P0">
-          {opciones.map(([v, t]) => (
-            <button key={v} type="button" aria-pressed={k === v} onClick={() => setElegido(v === ultimo ? null : v)} className={cn('min-h-[44px] rounded-full px-2 text-[13px] font-medium', v < 0 && opciones.length % 2 === 1 && 'col-span-2', k === v ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}>{t}</button>
+          {opciones.map(([v, t], i) => (
+            <button key={v} type="button" aria-pressed={k === v} onClick={() => elegir(v)} className={cn('min-h-[44px] rounded-full px-2 text-[13px] font-medium', i === opciones.length - 1 && opciones.length % 2 === 1 && 'col-span-2', k === v ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}>{t}</button>
           ))}
         </div>
       )}
-      <Dato k="P0 total" v={conPct(d.motivos.reduce((s, m) => s + de(m.n), 0))} />
-      {d.motivos.map((m) => (
-        <div key={m.r}>
-          <Dato k={m.r} v={conPct(de(m.n))} />
-          {m.det && de(m.n) > 0 && <div className="border-l-2 border-border pl-2">{m.det.filter((x) => de(x.n) > 0).map((x) => <p key={x.r} className="flex justify-between gap-x-2 py-0.5"><span>{x.r}</span><span className="text-foreground">{milesPunto(de(x.n))}</span></p>)}</div>}
+      {k === LIBRE && (
+        <div className="mb-1.5 grid grid-cols-2 gap-2">
+          {([['Desde', desde, setDesde], ['Hasta', hasta, setHasta]] as const).map(([t, v, poner]) => (
+            <label key={t} className="min-w-0">{t}
+              <input type="time" value={v} onChange={(ev) => poner(ev.target.value)} className="mt-0.5 block min-h-[44px] w-full min-w-0 rounded-[10px] bg-muted px-2 text-[15px] text-foreground" />
+            </label>
+          ))}
+          <p className="col-span-2">{error ?? (hasta ? 'Los dos minutos se cuentan.' : 'Sin «Hasta», cuenta hasta lo último leído.')}</p>
         </div>
-      ))}
-      <div className="mt-1 border-t border-border pt-1">
-        <Dato k="Piezas" v={milesPunto(pz)} />
-        <Dato k="Kilos a gates" v={milesPunto(de(d.kg))} />
-      </div>
+      )}
+      {x && (
+        <>
+          <Dato k="P0 total" v={conPct(x.motivos.reduce((s, m) => s + m.n, 0))} />
+          {x.motivos.map((m) => (
+            <div key={m.r}>
+              <Dato k={m.r} v={conPct(m.n)} />
+              {m.n > 0 && m.det.length > 0 && <div className="border-l-2 border-border pl-2">{m.det.filter((q) => q.n > 0).map((q) => <p key={q.r} className="flex justify-between gap-x-2 py-0.5"><span>{q.r}</span><span className="text-foreground">{milesPunto(q.n)}</span></p>)}</div>}
+            </div>
+          ))}
+          <div className="mt-1 border-t border-border pt-1">
+            <Dato k="Piezas" v={milesPunto(x.pz)} />
+            <Dato k="Kilos a gates" v={milesPunto(x.kg)} />
+          </div>
+        </>
+      )}
       {ultimo > 0 && k === ultimo && <p className="mt-1">Este tramo se compara con la pantalla del Grader, que parte de cero tras una detención.</p>}
       {d.est > 0 && <p className="mt-1">{milesPunto(d.est)} pz del turno con motivo estimado.</p>}
     </>
@@ -102,7 +133,7 @@ function ComoElGrader({ d, cerrado }: { d: P0Grader; cerrado: boolean }) {
 }
 
 function P0DelTurno({ p0, cerrado = false }: { p0: P0Turno; cerrado?: boolean }) {
-  if (p0.p0Grader) return <ComoElGrader d={p0.p0Grader} cerrado={cerrado} />
+  if (p0.p0Grader) return <ComoElGrader d={p0.p0Grader} min={p0.min ?? null} cerrado={cerrado} />
   const sinClasificar = p0.g0 - p0.seteoPz - p0.mantencionPz
   return (
     <>
