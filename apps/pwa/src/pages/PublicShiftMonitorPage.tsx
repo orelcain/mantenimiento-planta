@@ -6707,7 +6707,7 @@ function MonitorDelToken() {
         metaAhora={cuotaTv ?? null}
         metaTurno={metaTv}
         ritmo={{
-          rotulo: turnoCerrado ? 'Ritmo · promedio del turno' : 'Ritmo · últimos 15 min',
+          rotulo: turnoCerrado ? 'Ritmo · promedio del turno' : 'Ritmo andando · últimos 15 min',
           valor: ritmo15Tv,
           unidad: 'pz/min',
           secRotulo: 'esperado',
