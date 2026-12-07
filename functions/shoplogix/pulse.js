@@ -285,6 +285,20 @@ function lecturaDesdeProduccion(data) {
     return { desde: new Date(desdeMs).toISOString(), maquinas }
   })()
 
+  /* El minuto EN CURSO, el que sigue al común (07-12): Shoplogix ya lo entrega a medias y `totalDuration` dice cuántos segundos
+     cubre. `hasta` es el horizonte de datos: hasta qué instante hay lectura de TODAS las máquinas (manda la más atrasada). No
+     entra en `serieMinuto`, que sigue siendo solo de minutos cerrados. */
+  const horizonte = (() => {
+    const sigMs = comunMsTurno == null ? null : comunMsTurno + 60_000
+    if (sigMs == null) return null
+    const bs = filas.map((f) => bucketsDelTurno(f).find((b) => msDe(b) === sigMs) ?? null)
+    const seg = bs.some((b) => !b) ? 0 : Math.floor(Math.max(0, Math.min(60, ...bs.map((b) => (b.totalDuration ?? 0) / 1000))))
+    return {
+      hasta: new Date(sigMs + seg * 1000).toISOString(),
+      ...(seg > 0 ? { parcial: { desde: new Date(sigMs).toISOString(), seg, maquinas: filas.map((f, i) => ({ id: f.id, cycles: bs[i].cycles || 0 })) } } : {}),
+    }
+  })()
+
   return {
     at: new Date().toISOString(),
     totalCycles,
@@ -297,6 +311,7 @@ function lecturaDesdeProduccion(data) {
          que `series[].t` (los buckets vuelven en el marco de la consulta). */
       minuto: { desde: shoplogixIso(minutoComun), hasta: shoplogixIso(minutoComun, 60_000) },
       serieMinuto,
+      horizonte,
     },
   }
 }
@@ -473,6 +488,8 @@ function componerPulso(previo, lectura, maxCpm = MAX_CPM_PLAUSIBLE) {
        pantalla. `esperadoCpm` es el esperado oficial de Shoplogix sumado
        (Ev1 19 + Ev2/3 16 = 51 en Chonchi). */
     ...(duro ? { fuente: 'buckets-1min', minuto: duro.minuto, esperadoCpm: duro.esperadoCpm } : {}),
+    /* Hasta qué segundo hay datos y lo que va del minuto en curso (hora de planta, como `minuto`). Edad del dato = `at` − `hasta`. */
+    ...(duro?.horizonte ? { horizonte: duro.horizonte } : {}),
     /* La serie del turno minuto a minuto (para las barras del monitor). Si la
        lectura no trae una (todo en cero: turno cerrado, ventana ajena), se
        CONSERVA la anterior — la pantalla decide si es del turno que mira. */
@@ -481,6 +498,15 @@ function componerPulso(previo, lectura, maxCpm = MAX_CPM_PLAUSIBLE) {
       : previo?.serieMinuto ? { serieMinuto: previo.serieMinuto } : {}),
     lecturas: limpias,
   }
+}
+
+/**
+ * El pulso de mitad de minuto (doc `vivo/pulso`). Parte del pulso del minuto SIN su última lectura: Shoplogix suelta ~100 s de
+ * piezas de una vez y, medidas contra una lectura de hace 30 s, parecerían una discontinuidad y vaciarían `lecturas`.
+ */
+function componerPulsoVivo(delMinuto, lectura, maxCpm = MAX_CPM_PLAUSIBLE) {
+  const previas = delMinuto?.lecturas ?? []
+  return componerPulso(previas.length > 1 ? { ...delMinuto, lecturas: previas.slice(0, -1) } : delMinuto, lectura, maxCpm)
 }
 
 /**
@@ -575,6 +601,6 @@ function ritmoDeVentana(lecturas, maxCpm = MAX_CPM_PLAUSIBLE) {
 }
 
 module.exports = {
-  leerPulso, componerPulso, lecturaDesdeProduccion, ritmoDeVentana, ritmoPorMaquinaDeVentana,
+  leerPulso, componerPulso, componerPulsoVivo, lecturaDesdeProduccion, ritmoDeVentana, ritmoPorMaquinaDeVentana,
   radiografia, MAX_LECTURAS, VENTANA_RITMO, MAX_CPM_PLAUSIBLE, PLANT_MAX_CPM, VIVO_MAX_EDAD_MIN,
 }
