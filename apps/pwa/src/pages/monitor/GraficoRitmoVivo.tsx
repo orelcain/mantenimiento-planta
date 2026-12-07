@@ -57,7 +57,7 @@ import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
 import { useZoomGesto, type Ventana } from './useZoomGesto'
 import { FranjaRango } from './FranjaRango'
 import { graderHasta, tDelCuadro } from './graderReloj'
-import { barrasP0, graderEnEje, minutosPorBarraP0, p0Seteo, textoP0, topeP0, type GraderEnEje, type GraderMinutos, type MinutoGrader, type ParoPedido } from './tarjetasEvDatos'
+import { MEDIO_CON_HORA, barrasP0, graderEnEje, minutosPorBarraP0, p0Seteo, peoresP0, textoP0, topeP0, type GraderEnEje, type GraderMinutos, type MinutoGrader, type ParoPedido } from './tarjetasEvDatos'
 import type { MinutoTurno, MonitorV2Props } from './MonitorV2'
 
 // ── Datos que la página le pasa ──────────────────────────────────────────────
@@ -713,6 +713,15 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
           {p0Trazos.foto && <path d={p0Trazos.foto} fill="var(--v2-mant)" />}
           {p0Trazos.seteo && <path d={p0Trazos.seteo} fill="var(--v2-ext)" />}
           {p0Trazos.sin && <path d={p0Trazos.sin} fill="var(--v2-gris)" />}
+          {peoresP0(p0.barras, pxMin).map(({ b, conHora }) => {
+            const medio = conHora ? MEDIO_CON_HORA : 5
+            const xc = x((Math.max(0, b.desdeMin) + Math.min(totalMin, b.hastaMin)) / 2)
+            return (
+              <text key={b.desdeMin} x={r1(Math.min(W - medio, Math.max(medio, xc)))} y={r1(d.p0!.y0 + d.p0!.h * (1 - b.p0 / p0.tope) - 3)} textAnchor="middle" fontSize={11} className="fill-muted-foreground tabular-nums" style={HALO} data-peor-p0="">
+                <tspan fontWeight={600} className="fill-foreground">{int(b.p0)}</tspan>{conHora && ` · ${relojDe(m.iniMs + Math.max(0, b.desdeMin) * 60_000)}`}
+              </text>
+            )
+          })}
         </g>
       )}
 
@@ -1807,6 +1816,11 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     const k = Math.floor(min) - modelo.offsetMin
     const b = filaP0(modelo, pxPorMinuto(W, modelo.totalMin))?.barras.find((q) => min >= q.desdeMin && min < q.hastaMin)
     if (!b || !ge.minutos[k]) return null
+    /* Con barras de 2 px se acierta de cerca: si ese minuto no tuvo Puerta 0, el más cercano que sí, a 5 px. */
+    if (b.p0 === 0) {
+      const radio = Math.floor(5 / pxPorMinuto(W, modelo.totalMin))
+      for (let r = 1; r <= radio; r++) for (const j of [k - r, k + r]) if ((ge.minutos[j]?.p0 ?? 0) > 0) return modelo.iniMs + (modelo.offsetMin + j) * 60_000
+    }
     let mejor = k
     for (let j = Math.max(0, b.desdeMin - modelo.offsetMin); j < b.hastaMin - modelo.offsetMin && j < ge.minutos.length; j++) if (ge.minutos[j]!.p0 > ge.minutos[mejor]!.p0) mejor = j
     return modelo.iniMs + (modelo.offsetMin + mejor) * 60_000

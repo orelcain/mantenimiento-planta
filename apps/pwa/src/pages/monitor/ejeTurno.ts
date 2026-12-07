@@ -719,9 +719,9 @@ export const tamanoGrafico = (w: number): TamanoGrafico => (w >= 1480 ? 'grande'
  * con cifras tabulares, y se ancla a 8 px del borde de la columna. Con 74 y 70 sobresalía por la izquierda (10,6 px en el celular).
  */
 const MEDIDAS: Record<TamanoGrafico, { lab: number; der: number; acum: number; barras: number; p0: number; ev: number; carril: number; tira: number; micro: number }> = {
-  grande: { lab: 88, der: 128, acum: 290, barras: 84, p0: 46, ev: 14, carril: 34, tira: 9, micro: 16 },
-  medio: { lab: 82, der: 120, acum: 150, barras: 50, p0: 40, ev: 11, carril: 26, tira: 8, micro: 12 },
-  chico: { lab: 82, der: 0, acum: 160, barras: 48, p0: 40, ev: 10, carril: 26, tira: 7, micro: 12 },
+  grande: { lab: 88, der: 128, acum: 290, barras: 84, p0: 64, ev: 14, carril: 34, tira: 9, micro: 16 },
+  medio: { lab: 82, der: 120, acum: 150, barras: 50, p0: 56, ev: 11, carril: 26, tira: 8, micro: 12 },
+  chico: { lab: 82, der: 0, acum: 160, barras: 48, p0: 56, ev: 10, carril: 26, tira: 7, micro: 12 },
 }
 
 export interface Diseno {
