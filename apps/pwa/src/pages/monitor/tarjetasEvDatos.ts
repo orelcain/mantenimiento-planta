@@ -1,0 +1,379 @@
+/**
+ * Cifras de las 4 tarjetas del monitor de Eviscerado (aprobadas por Orel el 06-12): Piezas del turno, Ritmo, Resultado del
+ * turno y Dónde se fueron las piezas. Cada dato vive en UNA sola tarjeta. Núcleo PURO (sin React), probado contra el turno
+ * del sábado 05-12 Turno 2 (`__tests__/fixtureEviscerado0512.json`).
+ *
+ * Convención de hora: wall-clock-as-UTC (Shoplogix y el espejo del Grader). Todo se agrupa por ms absolutos, así un turno
+ * de noche que cruza medianoche no se rompe.
+ */
+
+export const MIN_MS = 60_000
+export const HORA_MS = 3_600_000
+/** Lo que tarda una pieza de la Baader al Grader: el Grader cuenta cada hora de :04 a :04 («hora corregida»). */
+export const DESFASE_GRADER_MIN = 4
+/** Con menos minutos andando en la hora no se da ritmo de la línea ni de la manual (la hora de colación anduvo 8). */
+export const MIN_ANDANDO_HORA = 10
+
+// ── Entradas ────────────────────────────────────────────────────────────────
+
+/** Una detención del doc público (`live.stopEvents`): `r` índice en `stopReasons`, `m` índice de máquina, `s` segundos. */
+export interface StopEvent { r: number; f: string; s: number; m: number }
+
+/** Minuto a minuto de las Baader (`seriesMinuto` archivada o `eje.minuto` en vivo). */
+export interface SerieBaader {
+  desde: string
+  maquinas: Array<{ id: string; nombre: string; cycles: number[] }>
+}
+
+/** El Grader por minuto desde `t0` (resumen público v2 o armado en el cliente con sesión). */
+export interface GraderMinutos {
+  t0: string
+  /** Piezas (todas las gates), Puerta 0, piezas a gates 1-12 y sus kg en centésimas. */
+  n: number[]
+  p0: number[]
+  g: number[]
+  kg: number[]
+  /** P0 por Mantención (fotocélula) por minuto; ausente si no se pudo clasificar. */
+  pm?: number[]
+  /** Cada lote: primer y último minuto (`[desde, hasta)`, índices) y sus totales exactos (kg en centésimas). */
+  lotes?: Array<{ lote: string; desde: number; hasta: number; n: number; p0: number; g: number; kg: number }>
+}
+
+/** Un turno resumido de `shiftStats`. */
+export interface TurnoStat { dateKey: string; shiftId: string; total: number; producingMin: number }
+
+// ── Utilidades ──────────────────────────────────────────────────────────────
+
+const suma = (a: readonly number[]) => a.reduce((x, y) => x + y, 0)
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x))
+/** «HH:MM» de un ms wall-clock-as-UTC. */
+export function hhmm(ms: number): string {
+  const d = new Date(ms)
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
+}
+export function hhmmss(ms: number): string {
+  return `${hhmm(ms)}:${String(new Date(ms).getUTCSeconds()).padStart(2, '0')}`
+}
+
+type Intervalo = [number, number]
+
+/** Une intervalos que se tocan (ordena una copia). */
+export function unir(iv: readonly Intervalo[]): Intervalo[] {
+  const o = [...iv].filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0])
+  const out: Intervalo[] = []
+  for (const [a, b] of o) {
+    const u = out[out.length - 1]
+    if (u && a <= u[1]) u[1] = Math.max(u[1], b)
+    else out.push([a, b])
+  }
+  return out
+}
+
+/** Intersección de varias listas de intervalos (todas a la vez). */
+export function interseccion(listas: readonly Intervalo[][]): Intervalo[] {
+  if (listas.length === 0) return []
+  let acc = unir(listas[0]!)
+  for (const l of listas.slice(1)) {
+    const b = unir(l)
+    const out: Intervalo[] = []
+    let i = 0
+    let j = 0
+    while (i < acc.length && j < b.length) {
+      const lo = Math.max(acc[i]![0], b[j]![0])
+      const hi = Math.min(acc[i]![1], b[j]![1])
+      if (hi > lo) out.push([lo, hi])
+      if (acc[i]![1] < b[j]![1]) i++
+      else j++
+    }
+    acc = out
+  }
+  return acc
+}
+
+const largo = (iv: readonly Intervalo[]) => iv.reduce((s, [a, b]) => s + (b - a), 0)
+
+// ── Dónde se fueron las piezas (minutos) ────────────────────────────────────
+
+export type TipoParo = 'sinCausa' | 'micro' | 'programada'
+
+/** «Detencion» de Shoplogix = sin causa; «Micro Detencion» = micro; el resto con causa anotada = programada u otra causa. */
+export function tipoDeCausa(causa: string): TipoParo {
+  const c = causa.trim().toLowerCase()
+  if (c === 'detencion' || c === 'detención') return 'sinCausa'
+  if (c.startsWith('micro')) return 'micro'
+  return 'programada'
+}
+
+export interface Paro {
+  maquina: number
+  desdeMs: number
+  hastaMs: number
+  min: number
+  causa: string
+  tipo: TipoParo
+}
+
+export interface DondeSeFueron {
+  iniMs: number
+  finMs: number
+  paros: Paro[]
+  /** Minutos de Baader detenida (suma de las máquinas). */
+  totalMin: number
+  porTipo: Record<TipoParo, { n: number; min: number }>
+  porMaquina: Array<Record<TipoParo, { n: number; min: number }> & { min: number }>
+  /** Las Baader detenidas a la vez: con cualquier causa y solo sin causa (tramos y minutos de línea). */
+  lineaEntera: { tramos: Intervalo[]; min: number }
+  lineaSinCausa: { tramos: Intervalo[]; min: number }
+}
+
+const vacio = () => ({ sinCausa: { n: 0, min: 0 }, micro: { n: 0, min: 0 }, programada: { n: 0, min: 0 } })
+
+/**
+ * Los minutos detenidos tal como los registra Shoplogix, recortados a la ventana de su turno (`scheduledStart`–
+ * `scheduledEnd`, 07:15–15:00 el 05-12). Las micro que duran 0 s no cuentan (no tienen hora útil).
+ */
+export function dondeSeFueron(args: { stopEvents: readonly StopEvent[]; stopReasons: readonly string[]; nMaquinas: number; iniMs: number; finMs: number }): DondeSeFueron {
+  const { iniMs, finMs, nMaquinas } = args
+  const paros: Paro[] = []
+  for (const e of args.stopEvents) {
+    const a0 = Date.parse(e.f)
+    const desdeMs = Math.max(iniMs, a0)
+    // Shoplogix corta en el último segundo (14:59:59): un cierre a menos de 1 s del fin de la ventana llega al fin.
+    const b0 = a0 + e.s * 1000
+    const hastaMs = b0 >= finMs - 1000 ? finMs : b0
+    if (!(hastaMs > desdeMs) || e.m < 0 || e.m >= nMaquinas) continue
+    const causa = args.stopReasons[e.r] ?? 'Detencion'
+    paros.push({ maquina: e.m, desdeMs, hastaMs, min: (hastaMs - desdeMs) / MIN_MS, causa, tipo: tipoDeCausa(causa) })
+  }
+  paros.sort((x, y) => x.desdeMs - y.desdeMs || x.maquina - y.maquina)
+  const porTipo = vacio()
+  const porMaquina = Array.from({ length: nMaquinas }, () => ({ ...vacio(), min: 0 }))
+  for (const p of paros) {
+    porTipo[p.tipo].n++
+    porTipo[p.tipo].min += p.min
+    porMaquina[p.maquina]![p.tipo].n++
+    porMaquina[p.maquina]![p.tipo].min += p.min
+    porMaquina[p.maquina]!.min += p.min
+  }
+  const de = (f: (p: Paro) => boolean) => Array.from({ length: nMaquinas }, (_, m) => paros.filter((p) => p.maquina === m && f(p)).map((p): Intervalo => [p.desdeMs, p.hastaMs]))
+  const todas = interseccion(de(() => true))
+  const sc = interseccion(de((p) => p.tipo === 'sinCausa'))
+  return {
+    iniMs,
+    finMs,
+    paros,
+    totalMin: suma(paros.map((p) => p.min)),
+    porTipo,
+    porMaquina,
+    lineaEntera: { tramos: todas, min: largo(todas) / MIN_MS },
+    lineaSinCausa: { tramos: sc, min: largo(sc) / MIN_MS },
+  }
+}
+
+// ── Ritmo ───────────────────────────────────────────────────────────────────
+
+export interface Ritmo {
+  andandoMin: number
+  linea: number | null
+  baader: number | null
+  manual: number | null
+  porMaquina: Array<{ nombre: string; piezas: number; cpm: number | null }>
+}
+
+/** Piezas por minuto andando: Grader (la línea), Baader, manual (= Grader − Baader) y cada Baader, todos sobre los MISMOS minutos andando de la línea (`producingMin`). */
+export function ritmoTurno(args: { grader: number | null; baader: number; maquinas: ReadonlyArray<{ name: string; pieces: number }>; andandoMin: number }): Ritmo {
+  const m = args.andandoMin
+  const r = (n: number) => (m > 0 ? n / m : null)
+  return {
+    andandoMin: m,
+    linea: args.grader != null ? r(args.grader) : null,
+    baader: r(args.baader),
+    manual: args.grader != null ? r(args.grader - args.baader) : null,
+    porMaquina: args.maquinas.map((q) => ({ nombre: q.name, piezas: q.pieces, cpm: r(q.pieces) })),
+  }
+}
+
+/**
+ * «Mejor turno» y «normal» de las Baader en la MISMA base que el ritmo del turno: piezas ÷ minutos andando de los últimos `n`
+ * turnos con el mismo nombre (sin el actual). El doc trae `paceBestCpm`/`paceMedianCpm` de reloj, que no se comparan.
+ */
+export function referenciasRitmo(stats: readonly TurnoStat[], shiftId: string, excluir: string | null, n = 8): { mejor: number; normal: number; turnos: number } | null {
+  const r = stats
+    .filter((s) => s.shiftId === shiftId && s.dateKey !== excluir && s.producingMin > 0 && s.total > 0)
+    .slice(0, n)
+    .map((s) => s.total / s.producingMin)
+    .sort((a, b) => a - b)
+  if (r.length === 0) return null
+  const k = Math.floor(r.length / 2)
+  const normal = r.length % 2 ? r[k]! : (r[k - 1]! + r[k]!) / 2
+  return { mejor: r[r.length - 1]!, normal, turnos: r.length }
+}
+
+/** El ritmo del turno contra el último y el promedio de 5 del mismo nombre (base andando). */
+export function versusTurnos(stats: readonly TurnoStat[], shiftId: string, excluir: string | null, actual: number | null): { vsUltimo: number | null; vsProm5: number | null } {
+  const prev = stats.filter((s) => s.shiftId === shiftId && s.dateKey !== excluir && s.producingMin > 0)
+  if (actual == null || prev.length === 0) return { vsUltimo: null, vsProm5: null }
+  const cpm = prev.map((s) => s.total / s.producingMin)
+  const cinco = cpm.slice(0, 5)
+  return { vsUltimo: actual - cpm[0]!, vsProm5: actual - suma(cinco) / cinco.length }
+}
+
+// ── Hora a hora (hora corregida) ────────────────────────────────────────────
+
+export interface FilaHora {
+  /** Inicio de la hora (ms) y su hora del reloj. */
+  ms: number
+  h: number
+  /** Piezas de cada Baader en la hora y su suma. */
+  baader: number[]
+  baaderTotal: number
+  /** Piezas del Grader de :04 a :04 (null sin Grader por minuto). */
+  grader: number | null
+  p0: number | null
+  p0Mant: number | null
+  aGates: number | null
+  kg: number | null
+  /** Grader − Baader (puede salir negativa en una hora). */
+  manual: number | null
+  /** Minutos de la hora en que salió al menos una pieza de alguna Baader (los del mockup aprobado: 40, 60, 58… el 05-12). */
+  andandoMin: number
+}
+
+/** Índice de minuto absoluto de un ms. */
+const minAbs = (ms: number) => Math.floor(ms / MIN_MS)
+
+/**
+ * Las filas por hora del turno, de la primera a la última hora con minutos de Baader (`desde` de la serie hasta `finMs`).
+ * El Grader se cuenta 4 min después (`DESFASE_GRADER_MIN`); la primera y la última hora toman los bordes.
+ */
+export function horasDelTurno(args: { serie: SerieBaader; finMs: number; grader?: GraderMinutos | null }): FilaHora[] {
+  const iniMs = Date.parse(args.serie.desde)
+  const finMs = args.finMs
+  if (!(finMs > iniMs)) return []
+  const h0 = Math.floor(iniMs / HORA_MS)
+  const h1 = Math.floor((finMs - 1) / HORA_MS)
+  const filas: FilaHora[] = []
+  for (let hh = h0; hh <= h1; hh++) {
+    const lo = Math.max(iniMs, hh * HORA_MS)
+    const hi = Math.min(finMs, (hh + 1) * HORA_MS)
+    const baader = args.serie.maquinas.map(() => 0)
+    let andando = 0
+    for (let ms = lo; ms < hi; ms += MIN_MS) {
+      const i = Math.round((ms - iniMs) / MIN_MS)
+      let t = 0
+      args.serie.maquinas.forEach((m, k) => { const c = m.cycles[i] ?? 0; baader[k]! += c; t += c })
+      if (t > 0) andando++
+    }
+    filas.push({
+      ms: hh * HORA_MS,
+      h: new Date(hh * HORA_MS).getUTCHours(),
+      baader,
+      baaderTotal: suma(baader),
+      grader: null, p0: null, p0Mant: null, aGates: null, kg: null, manual: null,
+      andandoMin: andando,
+    })
+  }
+  const g = args.grader
+  if (g && filas.length > 0) {
+    for (const f of filas) { f.grader = 0; f.p0 = 0; f.aGates = 0; f.kg = 0; f.p0Mant = g.pm ? 0 : null }
+    const t0 = minAbs(Date.parse(g.t0))
+    for (let i = 0; i < g.n.length; i++) {
+      const hh = Math.floor((t0 + i - DESFASE_GRADER_MIN) * MIN_MS / HORA_MS)
+      const f = filas[clamp(hh - h0, 0, filas.length - 1)]!
+      f.grader! += g.n[i] ?? 0
+      f.p0! += g.p0[i] ?? 0
+      f.aGates! += g.g[i] ?? 0
+      f.kg! += (g.kg[i] ?? 0) / 100
+      if (g.pm && f.p0Mant != null) f.p0Mant += g.pm[i] ?? 0
+    }
+    for (const f of filas) f.manual = f.grader! - f.baaderTotal
+  }
+  return filas
+}
+
+/** Ritmo de una fila: pz/min andando de cada Baader, de la manual y de la línea (estos dos, solo con ≥ `MIN_ANDANDO_HORA`). */
+export function ritmoDeHora(f: FilaHora): { maquinas: Array<number | null>; baader: number | null; manual: number | null; linea: number | null } {
+  const m = f.andandoMin
+  const r = (n: number) => (m > 0 ? n / m : null)
+  const corta = m < MIN_ANDANDO_HORA
+  return {
+    maquinas: f.baader.map(r),
+    baader: r(f.baaderTotal),
+    manual: corta || f.manual == null ? null : r(f.manual),
+    linea: corta || f.grader == null ? null : r(f.grader),
+  }
+}
+
+// ── Resultado del turno ─────────────────────────────────────────────────────
+
+/** El minuto (ms) en que la suma de las Baader llegó a la meta; null si no llegó. */
+export function horaMetaCumplida(serie: SerieBaader, meta: number, finMs?: number): number | null {
+  if (!(meta > 0)) return null
+  const iniMs = Date.parse(serie.desde)
+  const n = Math.max(0, ...serie.maquinas.map((m) => m.cycles.length))
+  let acc = 0
+  for (let i = 0; i < n; i++) {
+    const ms = iniMs + i * MIN_MS
+    if (finMs != null && ms >= finMs) break
+    acc += suma(serie.maquinas.map((m) => m.cycles[i] ?? 0))
+    if (acc >= meta) return ms
+  }
+  return null
+}
+
+export interface OtroTurno { dateKey: string; total: number; llego: boolean; actual: boolean }
+
+/** Este turno y los `n` anteriores con el mismo nombre (más antiguo primero), contra la meta, con el lugar y el promedio. */
+export function contraOtrosTurnos(stats: readonly TurnoStat[], shiftId: string, actual: { dateKey: string; total: number }, meta: number | null, n = 10): { barras: OtroTurno[]; lugar: number; de: number; promedio: number | null; llegaron: number; mejor: TurnoStat | null } {
+  const prev = stats.filter((s) => s.shiftId === shiftId && s.dateKey !== actual.dateKey && s.total > 0).slice(0, n)
+  const llega = (t: number) => meta != null && meta > 0 && t >= meta
+  const barras: OtroTurno[] = [...prev].reverse().map((s) => ({ dateKey: s.dateKey, total: s.total, llego: llega(s.total), actual: false }))
+  barras.push({ dateKey: actual.dateKey, total: actual.total, llego: llega(actual.total), actual: true })
+  const lugar = 1 + prev.filter((s) => s.total > actual.total).length
+  const mejor = prev.reduce<TurnoStat | null>((b, s) => (!b || s.total > b.total ? s : b), null)
+  return { barras, lugar, de: prev.length + 1, promedio: prev.length ? suma(prev.map((s) => s.total)) / prev.length : null, llegaron: prev.filter((s) => llega(s.total)).length, mejor }
+}
+
+// ── Grader por minuto (desde piezas) ────────────────────────────────────────
+
+/** Una pieza mínima del espejo para agregar (la `PiezaEspejo` cumple). */
+export interface PiezaMin { ts: string; cantidad: number; gate: number; pesoKg: number | null; lote: string }
+
+/** Agrega piezas del espejo por minuto en `[iniMs, finMs)`; `mantTs` = marcas de tiempo de las P0 de Mantención. */
+export function graderPorMinuto(piezas: readonly PiezaMin[], iniMs: number, finMs: number, mant?: ReadonlyArray<{ ts: string; cantidad: number }>): GraderMinutos | null {
+  const t0 = minAbs(iniMs) * MIN_MS
+  const N = Math.ceil((finMs - t0) / MIN_MS)
+  if (!(finMs > iniMs) || !(N > 0)) return null
+  const z = () => new Array<number>(N).fill(0)
+  const out: GraderMinutos = { t0: new Date(t0).toISOString(), n: z(), p0: z(), g: z(), kg: z(), pm: mant ? z() : undefined, lotes: [] }
+  const lotes = new Map<string, NonNullable<GraderMinutos['lotes']>[number]>()
+  for (const p of piezas) {
+    const ms = Date.parse(p.ts)
+    if (!(ms >= iniMs && ms < finMs) || !(p.cantidad > 0)) continue
+    const i = Math.floor((ms - t0) / MIN_MS)
+    let l = lotes.get(p.lote)
+    if (!l) { l = { lote: p.lote, desde: i, hasta: i + 1, n: 0, p0: 0, g: 0, kg: 0 }; lotes.set(p.lote, l) }
+    l.desde = Math.min(l.desde, i)
+    l.hasta = Math.max(l.hasta, i + 1)
+    out.n[i]! += p.cantidad
+    l.n += p.cantidad
+    if (p.gate === 0) { out.p0[i]! += p.cantidad; l.p0 += p.cantidad }
+    else {
+      out.g[i]! += p.cantidad
+      l.g += p.cantidad
+      if (p.pesoKg != null) { const c = Math.round(p.pesoKg * 100); out.kg[i]! += c; l.kg += c }
+    }
+  }
+  out.lotes = [...lotes.values()].sort((a, b) => a.desde - b.desde)
+  if (mant && out.pm) for (const q of mant) {
+    const ms = Date.parse(q.ts)
+    if (ms >= iniMs && ms < finMs) out.pm[Math.floor((ms - t0) / MIN_MS)]! += q.cantidad
+  }
+  return out
+}
+
+/** Totales del Grader por lote, con su hora de inicio y de fin. */
+export function porLote(g: GraderMinutos): Array<{ lote: string; desdeMs: number; hastaMs: number; n: number; p0: number; aGates: number; kg: number }> {
+  const t0 = Date.parse(g.t0)
+  return (g.lotes ?? []).map((l) => ({ lote: l.lote, desdeMs: t0 + l.desde * MIN_MS, hastaMs: t0 + l.hasta * MIN_MS, n: l.n, p0: l.p0, aGates: l.g, kg: l.kg / 100 }))
+}
