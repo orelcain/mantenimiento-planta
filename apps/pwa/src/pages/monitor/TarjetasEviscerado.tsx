@@ -690,7 +690,7 @@ function Detalle({ d, raiz, abierto, onCerrar }: { d: Datos; raiz: string | null
   const nivel = actual.length + 1
   const cerrar = () => { setPila([]); onCerrar() }
   return (
-    <Sheet open={abierto && v != null} onClose={cerrar} title={v?.titulo} description={`Nivel ${nivel}${nivel >= 4 ? ' de 5' : ''}`} presentacionPC="ventana">
+    <Sheet open={abierto && v != null} onClose={cerrar} title={v?.titulo} description={`Nivel ${nivel}${nivel >= 4 ? ' de 5' : ''}`} presentacionPC="compacta">
       <div className="v2-vars lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       {ant && (
         <button type="button" onClick={() => setPila(actual.slice(0, -1))} className="-mt-2 flex min-h-[44px] flex-none items-center gap-1 text-[16px] text-primary">

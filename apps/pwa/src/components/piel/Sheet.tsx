@@ -56,11 +56,13 @@ export interface SheetProps {
    * `libre` = la misma ventana sin encabezado, sin pie y sin márgenes, del alto de su contenido: quien
    * la usa dibuja todo adentro, incluido el botón de cerrar. El título queda para lectores de pantalla.
    */
-  presentacionPC?: 'hoja' | 'ventana' | 'libre'
+  presentacionPC?: 'hoja' | 'ventana' | 'libre' | 'compacta'
 }
 
 export function Sheet({ open, onClose, title, description, actions, size = 'default', children, onKeyDown, surface = 'card', headerAction, toolbar, ocultarBarra = false, presentacionPC = 'hoja' }: SheetProps) {
-  const ventana = presentacionPC === 'ventana'
+  /** `compacta`: la misma ventana centrada, pero del alto de su contenido y de 720 px de ancho (detalles cortos en PC). */
+  const compacta = presentacionPC === 'compacta'
+  const ventana = presentacionPC === 'ventana' || compacta
   const libre = presentacionPC === 'libre'
   /** Con `grouped` o `toolbar` el panel es una columna: encabezado fijo y cuerpo que desplaza. */
   const estructurado = surface === 'grouped' || toolbar != null
@@ -161,7 +163,7 @@ export function Sheet({ open, onClose, title, description, actions, size = 'defa
           'shadow-[0_-10px_50px_rgba(0,0,0,0.3)] outline-none',
           'piel-sheet-in',
           ventana &&
-            'piel-ventana-in lg:flex lg:h-[min(844px,94dvh)] lg:w-[calc(100vw-48px)] min-[1440px]:w-[min(1560px,90vw)] lg:max-w-none lg:flex-col lg:rounded-panel lg:px-[44px] lg:pb-6 lg:pt-7 lg:shadow-[0_24px_80px_rgba(0,0,0,0.45)]',
+            (compacta ? 'piel-ventana-in lg:flex lg:max-h-[min(844px,90dvh)] lg:w-[min(720px,calc(100vw-48px))]' : 'piel-ventana-in lg:flex lg:h-[min(844px,94dvh)] lg:w-[calc(100vw-48px)] min-[1440px]:w-[min(1560px,90vw)]') + ' lg:max-w-none lg:flex-col lg:rounded-panel lg:px-[44px] lg:pb-6 lg:pt-7 lg:shadow-[0_24px_80px_rgba(0,0,0,0.45)]',
           libre &&
             'piel-ventana-in lg:flex lg:max-h-[min(1000px,94dvh)] lg:w-[calc(100vw-48px)] min-[1440px]:w-[min(1560px,90vw)] lg:max-w-none lg:flex-col lg:overflow-hidden lg:rounded-card lg:border lg:border-border lg:p-0 lg:shadow-[0_24px_80px_rgba(0,0,0,0.45)]',
         )}
