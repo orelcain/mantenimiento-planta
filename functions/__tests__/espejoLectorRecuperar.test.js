@@ -214,7 +214,7 @@ const veces = (variable, ...horas) =>
   `[IO.File]::WriteAllText(${variable}, ('{"veces":["' + ($v -join '","') + '"]}'), $UTF8)`
 
 test('la versión del lector es e1.16 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
-  assert.strictEqual(VERSION, 'e1.19')
+  assert.strictEqual(VERSION, 'e1.20')
   assert.ok(LECTOR.includes('function Elige-Periodo-Forzado('))
   const paso = funcion('Paso-Periodo')
   assert.ok(!paso.includes('forzar') && !paso.includes('Forzado'))
@@ -1431,3 +1431,31 @@ test('e1.19 · la lista es solo la ventana emergente de Qt de Matrix, y solo a e
   assert.strictEqual(LECTOR.split('Recup-Equipo-Lista $v').length, 2)
 })
 // ---- fin e1.19 ----
+
+// ---- e1.20: «Informes» no abre con el botón y la casilla de cerrar ----
+const CASILLA = [
+  "$script:desplegado = $false; $script:catClicFunciona = $false; $script:recuperarCerrar = $true; $script:recuperarPedido = '" + PEDIDO + "'; $script:sinUso = 5; $script:arregla = $true",
+  "function Existe-Archivo([string]$ruta) { return $true }",
+  "function Lanza-Minimizado([string]$ruta) { $script:bit.Add('abre'); Add-Proc 300 $ruta $true; $script:catClicFunciona = $script:arregla; return $true }",
+  "function B { [void](Atiende-Recuperar 'otro-informe'); return ('[' + (@($script:bit | Where-Object { $_ -match '^(cierra|abre)' }) -join ',') + '] ' + $script:matrixTexto.Split(' ')[3]) }",
+].join('\n')
+
+test('e1.20 · «Informes» no abre: con la casilla cierra y abre una vez (Baader detenidas y PC en uso) y completa; sin ella, no', { skip: !PS }, () => {
+  assert.deepStrictEqual(correr([CASILLA, 'B', 'B'].join('\n')), ['[cierra:100,abre] recuperado-reinicio', '[cierra:100,abre] recuperado-reinicio'])
+  assert.deepStrictEqual(correr([CASILLA, '$script:recuperarCerrar = $false', 'B'].join('\n')), ['[] detenido:informes-no-despliega'])
+})
+
+test('e1.20 · si tras reiniciar sigue sin abrir, se detiene y no repite el mismo pedido', { skip: !PS }, () => {
+  const r = '[cierra:100,abre] detenido:reinicio-informes-no-despliega'
+  assert.deepStrictEqual(correr([CASILLA, '$script:arregla = $false', 'B', 'B'].join('\n')), [r, r])
+})
+
+test('e1.20 · respeta el tope de cierres y la sesión bloqueada; otra falla no reinicia; si revienta a medias no se repite', { skip: !PS }, () => {
+  const gasta = "$l = New-Object System.Collections.Generic.List[datetime]; $l.Add((Get-Date).AddHours(-2)); $l.Add((Get-Date).AddHours(-1)); Anota-VecesDe $archivoCierres $l (Get-Date).AddMinutes(-30)"
+  assert.deepStrictEqual(correr([CASILLA, gasta, 'B'].join('\n')), ['[] tope-cierres'])
+  assert.deepStrictEqual(correr([CASILLA, 'function Sesion-Bloqueada { return $true }', 'B'].join('\n')), ['[] detenido:informes-no-despliega'])
+  assert.ok(correr([CASILLA, "function Recup-Asegura-Informes($v) { return 'detenido:sin-categoria-informes' }", 'B'].join('\n'))[0].startsWith('[] '))
+  const x = correr([CASILLA, "function Cierra-Matrix([string]$p) { throw 'x' }", 'B', "'' + ((Lee-EstadoRecuperar).ultimo -eq $script:recuperarPedido)"].join('\n'))
+  assert.strictEqual(x[x.length - 1], 'True')
+})
+// ---- fin e1.20 ----

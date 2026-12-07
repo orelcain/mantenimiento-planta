@@ -43,7 +43,7 @@ describe('Matrix en planta (ficha del lector)', () => {
     const { onRecuperar } = pintar()
     fireEvent.click(screen.getByRole('button', { name: 'Recuperar Matrix' }))
     expect(onRecuperar).toHaveBeenLastCalledWith(false)
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Si no responde, cerrarlo y abrirlo' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Si no responde o «Informes» no abre, cerrarlo y abrirlo' }))
     fireEvent.click(screen.getByRole('button', { name: 'Recuperar Matrix' }))
     expect(onRecuperar).toHaveBeenLastCalledWith(true)
   })
@@ -73,7 +73,7 @@ describe('Matrix en planta (ficha del lector)', () => {
   it('se detuvo: dice en qué paso y qué hacer', () => {
     pintar({ pedido: { pedidoEnMs: P, pedidoNombre: 'Orel', cerrar: false }, lector: lector(`recup ${ISO} paso=3/6 detenido:informes-no-despliega 06:33`) })
     expect(screen.getByText('Se detuvo en el paso 3: «Informes» no se desplegó')).toBeTruthy()
-    expect(screen.getByText(/abrir «Informes» a mano/)).toBeTruthy()
+    expect(screen.getByText(/Repite con la casilla de cerrarlo y abrirlo/)).toBeTruthy()
   })
 
   it('«Recuperar solo»: apagado por defecto; encenderlo guarda los minutos; apagarlo guarda 0', () => {

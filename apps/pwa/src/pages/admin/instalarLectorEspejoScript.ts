@@ -1,5 +1,5 @@
 /**
- * Instalador del lector del espejo del grader (e1.19) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
+ * Instalador del lector del espejo del grader (e1.20) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
  * Fuente: _HERRAMIENTAS/matrix-diagnostico/instalar-lector-espejo.ps1 (copiado TAL CUAL).
  * Si el .ps1 cambia, regenerar este archivo con generar-ts.mjs; no editarlo a mano.
  */
@@ -321,7 +321,12 @@ $ErrorActionPreference = 'Continue'
 #     esa ventana y comprueba el valor. La lista se cierra y se comprueba siempre. Cada paso queda en el log («recuperar:»).
 #   · Si falla: «detenido:otro-equipo|…,r=<rueda>+<no-abrio | opcion-no-visible | no-tomo-clic | no-persiste | lista-abierta…>».
 #   · Sin claves nuevas en el latido. Sin verificar en el Matrix de planta (Qt 5).
-$VERSION = 'e1.19'
+# e1.20 — «Informes» no abre con la Grader ya elegida (07-12 14:05: Matrix tenía otra ventana a la vista, sin título).
+#   · Con el botón «Recuperar» y la casilla de cerrar marcada, si «Informes» no abre: cierra y abre Matrix UNA vez y repite la
+#     escalera, con el mismo tope de 3 cierres en 24 h. Como pedido manual, no exige Baader produciendo ni el PC sin uso.
+#   · Antes de reiniciar deja en el log qué es cada ventana extra de Matrix (solo lectura: no pulsa nada en ella).
+#   · Sin claves nuevas en el latido. Sin verificar en el Matrix de planta.
+$VERSION = 'e1.20'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -3393,6 +3398,32 @@ function Recup-Log-Informes($v, $inf, [int]$clics) {
     Log ('recuperar: «Informes» no abrió; sin detalle: ' + $_.Exception.Message)
   }
 }
+# e1.20: qué es cada ventana extra de Matrix (las que no son $v) y qué acciones ofrece «Informes», al log. Solo lee.
+function Recup-Log-Extras($v, $cat) {
+  try {
+    $hv = [int64]$v.Current.NativeWindowHandle
+    # En dos pasos: @(Lista-Ventanas …) dejaría todas las ventanas en un solo elemento.
+    $vent = Lista-Ventanas $v
+    foreach ($t in @($vent)) {
+      $h = [int64]([string]$t -split ' ')[0]
+      if ($h -eq 0 -or $h -eq $hv) { continue }
+      try {
+        $w = $AE::FromHandle([IntPtr]$h)
+        $rw = (Info-Item $w).rect
+        $pos = $(if ($rw) { '' + [int]$rw.x + ',' + [int]$rw.y + ' ' + [int]$rw.w + 'x' + [int]$rw.h } else { 'sin-posicion' })
+        $modal = '?'
+        try { $modal = [string]$w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Current.IsModal } catch { }
+        $dentro = @()
+        foreach ($d in @($w.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Select-Object -First 40)) {
+          $dentro += (([string]$d.Current.ControlType.ProgrammaticName -replace '^ControlType\\.', '') + '/' + [string]$d.Current.ClassName + ' «' + [string]$d.Current.Name + '»')
+        }
+        $l = 'recuperar: ventana extra ' + $t + ' «' + [string]$w.Current.Name + '» ' + [string]$w.Current.ClassName + ' ' + $pos + ' modal=' + $modal + ' habilitada=' + [string]$w.Current.IsEnabled + ': ' + ($dentro -join '; ')
+        Log $l.Substring(0, [math]::Min(1400, $l.Length))
+      } catch { Log ('recuperar: ventana extra ' + $t + ' sin leer: ' + $_.Exception.Message) }
+    }
+    Log ('recuperar: principal habilitada=' + [string]$v.Current.IsEnabled + '; acciones de «Informes»: ' + (@($cat.GetSupportedPatterns() | ForEach-Object { [string]$_.ProgrammaticName }) -join ', '))
+  } catch { Log ('recuperar: extras sin leer: ' + $_.Exception.Message) }
+}
 # «Informes» a la vista. Si está plegado, clic a la categoría y hasta 5 s de espera; e1.18: si no abre, un segundo clic, pero
 # solo tras otra pausa, con Matrix respondiendo y comprobando que sigue plegado (el clic alterna: de más, lo cerraría).
 # '' = listo | detenido:<motivo>.
@@ -3418,6 +3449,7 @@ function Recup-Asegura-Informes($v) {
     for ($k = 0; $k -lt 5; $k++) { Espera 1; $inf = Recup-Informes $v; if (Recup-Desplegado $inf) { return '' } }
   }
   Recup-Log-Informes $v $inf $clics
+  Recup-Log-Extras $v $inf.cat
   return 'detenido:informes-no-despliega'
 }
 
@@ -3730,8 +3762,9 @@ function Existe-Archivo([string]$ruta) { return [bool](Test-Path -LiteralPath $r
 
 # e1.16: '' = se puede reiniciar Matrix ahora | por qué no. Se mira todo justo antes de cerrar: si no se podría reabrir,
 # no se cierra.
-function Motivo-No-Reinicia([datetime]$ahora) {
-  if (-not $script:baaderProduce) { return 'baader-sin-producir' }
+# e1.20: $manual = pedido con el botón y la casilla: no exige Baader produciendo ni el PC sin uso.
+function Motivo-No-Reinicia([datetime]$ahora, [bool]$manual = $false) {
+  if (-not $manual -and -not $script:baaderProduce) { return 'baader-sin-producir' }
   $mr = [string](Marca-Recarga)
   if ($script:recarga -or ($mr -and $mr -ne [string]$script:recargaHecha)) { return 'recarga' }
   if ($script:bloqueada -or (Sesion-Bloqueada)) { return 'bloqueada' }
@@ -3748,13 +3781,14 @@ function Motivo-No-Reinicia([datetime]$ahora) {
     $f = Foto
     if ($f.licencia -or $f.error -eq 'licencia-en-pantalla') { return 'licencia' }
   }
-  if ([int](Segundos-Sin-Uso) -lt $RECUP_USO_MIN_SEG) { return 'espera-uso' }
+  if (-not $manual -and [int](Segundos-Sin-Uso) -lt $RECUP_USO_MIN_SEG) { return 'espera-uso' }
   return ''
 }
 
 # e1.16: cierra y abre Matrix y completa la recuperación. $null = no correspondía (no se tocó nada).
-function Reinicia-Matrix {
-  $m = [string](Motivo-No-Reinicia (Get-Date))
+# e1.20: $pedido = ISO del pedido manual que lo permitió ('' = regla automática).
+function Reinicia-Matrix([string]$pedido = '') {
+  $m = [string](Motivo-No-Reinicia (Get-Date) ([bool]$pedido))
   if ($m) {
     Log ('recuperar: no reinicia Matrix: ' + $m)
     if ($m -eq 'tope-cierres') { return (Fin-Recup 2 'tope-cierres') }
@@ -3768,14 +3802,14 @@ function Reinicia-Matrix {
   Escribe-Latido $tipo
   [void](Avisa-Recup 2 'reiniciando')
   if ($script:recupFin) { return @{ resultado = 'fin'; paso = 2; fin = $true; atendido = $true; silencio = $false } }
-  $c = [string](Cierra-Matrix 'la recuperación automática falló dos veces')
+  $c = [string](Cierra-Matrix $(if ($pedido) { '«Informes» no abrió' } else { 'la recuperación automática falló dos veces' }))
   if ($c) { return (Fin-Recup 2 $c) }
   if (@(Pids-Matrix @(Procesos-Matrix) (Ruta-Guardada)).Count -gt 0) { return (Fin-Recup 2 'detenido:no-cerro') }
   $script:recupReinicio = $true
   # Se reabre siempre, aunque alguien acabe de tocar el PC: las barreras se miran después, antes de los clics.
   $r1 = [string](Recup-Abre-Y-Espera (Get-Date))
   if ($r1) { return (Fin-Recup 1 $r1) }
-  return (Recuperar-Matrix '' $false $false $true)
+  return (Recuperar-Matrix $pedido $false $false $true)
 }
 
 # La escalera. $pedido = ISO del pedido manual ('' = regla automática). Devuelve @{ resultado; paso; fin; atendido; silencio }.
@@ -4029,7 +4063,16 @@ function Atiende-Recuperar([string]$errC, [bool]$clasico = $false) {
     $st = Lee-EstadoRecuperar
     if ($pedido -ne [string]$st.ultimo) {
       $r = $null
-      try { $r = Recuperar-Matrix $pedido ([bool]$script:recuperarCerrar) }
+      $puedeCerrar = [bool]$script:recuperarCerrar
+      try {
+        $r = Recuperar-Matrix $pedido $puedeCerrar
+        # e1.20: «Informes» no abrió y la casilla lo permite: reinicia una vez. Atendido ANTES: un corte a medias no lo repite.
+        if ($puedeCerrar -and -not $r.fin -and [string]$r.resultado -eq 'detenido:informes-no-despliega') {
+          Guarda-EstadoRecuperar $pedido
+          $r2 = Reinicia-Matrix $pedido
+          if ($r2) { $r = $r2; $r.atendido = $true }
+        }
+      }
       catch {
         if ([string]$_.Exception.Message -eq 'DETENER') { throw }
         # Un pedido que reventó no se reintenta solo (una vez por pedido): queda atendido y el error al log.
