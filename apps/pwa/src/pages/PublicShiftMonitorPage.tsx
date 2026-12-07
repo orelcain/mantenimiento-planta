@@ -7156,6 +7156,8 @@ function MonitorDelToken() {
                 sinCierre,
                 minuto: barrasMinuto,
                 perillas: live.perillas ?? null,
+                /* El Grader por minuto (resumen público v2): líneas Grader y Manual y Puerta 0 por hora. Solo con las tarjetas de Eviscerado. */
+                grader: tarjetasEvEntrada ? (live.grader?.min ?? null) : null,
                 primeraPiezaMs,
                 /* Detenida por el estado que ya existe: todas las máquinas paradas (pulso fresco) o el estado del corte. Cerrado, nunca. */
                 detenidaEstado: esActual && !turnoTerminadoV2 && (vivoV2

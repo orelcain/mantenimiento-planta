@@ -56,6 +56,7 @@ import { etiquetaMaquina, paradasDetalle, type ParadaDetalle } from './ritmoVivo
 import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
 import { useZoomGesto, type Ventana } from './useZoomGesto'
 import { FranjaRango } from './FranjaRango'
+import { graderEnEje, type GraderEnEje, type GraderMinutos } from './tarjetasEvDatos'
 import type { MinutoTurno, MonitorV2Props } from './MonitorV2'
 
 // ── Datos que la página le pasa ──────────────────────────────────────────────
@@ -96,6 +97,8 @@ export interface EjeDatos {
   planta?: string | null
   /** Perillas de la línea (`live.perillas`): la vara de cada minuto es la perilla vigente o, si no hay, el esperado de Shoplogix. */
   perillas?: PerillasDeLinea | null
+  /** El Grader por minuto (`live.grader.min`, resumen público v2): suma las líneas Grader y Manual y la Puerta 0 por hora. Ausente (doc v1 u otra línea): el gráfico queda como siempre. */
+  grader?: GraderMinutos | null
 }
 
 // ── Utilidades ───────────────────────────────────────────────────────────────
@@ -167,6 +170,8 @@ interface Modelo {
   enCurso: { f0: number } | null
   cerrado: boolean
   unidad: 'carros' | 'silletas' | null
+  /** Las líneas Grader y Manual y la Puerta 0 por hora (`graderEnEje`), recortadas al eje. null sin Grader por minuto. */
+  graderEje: GraderEnEje | null
 }
 
 /** Una Baader en un minuto de la serie: sus tramos de parada, los segundos que anduvo y su ritmo mientras anduvo (null = sin dato). */
@@ -575,6 +580,26 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
         {m.objetivo.length > 1 && (
           <polyline points={puntos(m.objetivo)} fill="none" stroke="rgb(var(--muted-foreground))" strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="5 4" />
         )}
+
+        {/* El Grader (06-12): Puerta 0 por hora en barras bajas al pie, el acumulado del Grader (sólido) y la manual (raya 6-3). */}
+        {m.graderEje && (() => {
+          const ge = m.graderEje
+          const tope = Math.max(1, ...ge.p0Hora.map((h) => h.p0))
+          const altoP0 = chico ? 16 : 22
+          const pie = d.acum.y0 + d.acum.h
+          const anchoH = x(60)
+          return (
+            <g data-grader="">
+              {ge.p0Hora.map((h) => h.p0 > 0 && (
+                <rect key={h.min} x={r1(x(h.min) + anchoH * 0.3)} y={r1(pie - (h.p0 / tope) * altoP0)} width={r1(anchoH * 0.4)} height={r1((h.p0 / tope) * altoP0)} rx={2} fill="var(--v2-atento)" fillOpacity={0.6}>
+                  <title>{`Puerta 0 ${relojDe(m.iniMs + h.min * 60_000)}: ${int(h.p0)} pz`}</title>
+                </rect>
+              ))}
+              <polyline points={puntos(ge.manual.map((q) => ({ min: q.min, v: Math.max(0, q.v) })))} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.7} strokeWidth={1.5} strokeDasharray="6 3" strokeLinejoin="round" />
+              <polyline points={puntos(ge.grader)} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.85} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+            </g>
+          )
+        })()}
 
         {/* Hoy: área y trazo, revelados por el clip que avanza con el reloj de datos */}
         <g clipPath={`url(#${idClip})`}>
@@ -1324,8 +1349,8 @@ function MarcaMicroSvg({ m, W, q }: { m: Modelo; W: number; q: MicroClasificada 
 // ── Leyenda de 4 y su globo ⓘ ────────────────────────────────────────────────
 
 /** La muestra de cada trazo: IGUAL al que se dibuja (grosor, trazo y opacidad), para que la leyenda no mienta. */
-function Muestra({ trazo, color, opacidad, rotulo }: { trazo: 'hoy' | 'meta' | 'proy' | 'previo' | 'curva'; color: string; opacidad?: number; rotulo: ReactNode }) {
-  const d = { hoy: { w: 2.5, da: undefined, cap: 'round' }, meta: { w: 1.5, da: '5 4', cap: 'butt' }, proy: { w: 2, da: '1.5 3', cap: 'round' }, previo: { w: 1.5, da: undefined, cap: 'butt' }, curva: { w: 1.4, da: undefined, cap: 'round' } }[trazo]
+function Muestra({ trazo, color, opacidad, rotulo }: { trazo: 'hoy' | 'meta' | 'proy' | 'previo' | 'curva' | 'grader' | 'manual'; color: string; opacidad?: number; rotulo: ReactNode }) {
+  const d = { hoy: { w: 2.5, da: undefined, cap: 'round' }, meta: { w: 1.5, da: '5 4', cap: 'butt' }, proy: { w: 2, da: '1.5 3', cap: 'round' }, previo: { w: 1.5, da: undefined, cap: 'butt' }, curva: { w: 1.4, da: undefined, cap: 'round' }, grader: { w: 2, da: undefined, cap: 'round' }, manual: { w: 1.5, da: '6 3', cap: 'butt' } }[trazo]
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
       <svg width={18} height={8} aria-hidden><path d="M1 4H17" fill="none" stroke={color} strokeWidth={d.w} strokeDasharray={d.da} strokeLinecap={d.cap as 'round' | 'butt'} opacity={opacidad} /></svg>
@@ -1511,7 +1536,10 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
     const previoCifra = previoPts.length > 1 ? cifraTurnoAnterior({ curva: p.curva?.previo?.curve, cerrado: p.cerrado, ultimaMin: ultima.min, baseMin: base }) : null
 
     // Escala Y: lo mayor de lo que se dibuja (meta, proyección, hoy, ritmo de la meta, turno anterior hasta el fin del eje).
-    const tope = Math.max(p.meta ?? 0, proy?.hasta.v ?? 0, ultima.v, maxV(objetivo), maxV(previoPts))
+    /* El Grader (06-12): sus piezas acumuladas (incluye la manual), la manual (Grader − Baader) y la Puerta 0 por hora. */
+    const ge = conSerie && e.grader ? graderEnEje({ grader: e.grader, serie: minuto, iniMs: e.iniMs, finMs: Date.parse(minuto.desde) + n * 60_000, cerrado: p.cerrado }) : null
+    const graderEje = ge ? { ...ge, grader: recortarCurva(ge.grader, totalMin), manual: recortarCurva(ge.manual, totalMin) } : null
+    const tope = Math.max(p.meta ?? 0, proy?.hasta.v ?? 0, ultima.v, maxV(objetivo), maxV(previoPts), graderEje ? maxV(graderEje.grader) : 0)
     const { max: yMax, rejilla } = escalaAcumulado(tope)
 
     const filas = conSerie ? filasBaader({ desde: minuto.desde, maquinas: minuto.maquinas }, n, e.paradasMaquina, e.perillas) : []
@@ -1545,7 +1573,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
       w, d, iniMs: e.iniMs, totalMin, yMin: 0, yMax, rejilla, vent: null, n, offsetMin, suma, completos: conSerie ? minutosCompletos(minuto.maquinas) : 0,
       esperadoMin: conSerie ? esperadoPorMinuto(minuto.maquinas, n, { desde: minuto.desde, perillas: e.perillas }) : [], esperadoLinea, topBarra: Math.ceil((Math.max(esperadoLinea ?? 0, ...suma, 10) * 1.15) / 10) * 10, maquinas, trazo, previa, ultima, proy, detenida,
       meta: p.meta, objetivo, previoPts, previoLabel: p.curva?.previo?.label ?? null, previoCifra, finReal: finReal != null, cuota: p.cuota ?? null, aHora, cuotaEn, paradas: e.paradas,
-      enCurso, cerrado: p.cerrado, unidad: e.unidad, micros, conMicro, microTotal: e.microTotal ?? null, detalle,
+      enCurso, cerrado: p.cerrado, unidad: e.unidad, micros, conMicro, microTotal: e.microTotal ?? null, detalle, graderEje,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se rehace con cada lectura (`reloj.version`) y con los datos del turno
   }, [w, e, totalMin, finReal, p.piezas, p.proyeccion, p.meta, p.cuota, p.curva, p.cerrado, detenida, aHora, cuotaEn, reloj.version])
@@ -1554,7 +1582,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
      se recalcula cuando el hook publica la ventana (al frenar el paneo), no en cada píxel. En «Turno», igual que siempre. */
   const modelo = useMemo<Modelo | null>(() => {
     if (!modeloBase || !ventana) return modeloBase
-    const vis = dominioVisible([modeloBase.trazo, modeloBase.objetivo, modeloBase.previoPts, modeloBase.proy ? [modeloBase.proy.desde, modeloBase.proy.hasta] : []], ventana.desdeMin, ventana.hastaMin)
+    const vis = dominioVisible([modeloBase.trazo, modeloBase.objetivo, modeloBase.previoPts, modeloBase.graderEje?.grader ?? [], modeloBase.proy ? [modeloBase.proy.desde, modeloBase.proy.hasta] : []], ventana.desdeMin, ventana.hastaMin)
     if (!vis) return { ...modeloBase, vent: ventana }
     const esc = escalaVentana(vis.min, vis.max)
     return { ...modeloBase, vent: ventana, yMin: esc.yMin, yMax: esc.yMax, rejilla: esc.rejilla }
@@ -1784,6 +1812,13 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
       <Muestra trazo="hoy" color="var(--v2-acento)" rotulo={p.cerrado ? 'este turno' : 'hoy'} />
       {modelo && modelo.objetivo.length > 1 && <Muestra trazo="meta" color="rgb(var(--muted-foreground))" opacidad={0.8} rotulo="ritmo de la meta" />}
       {hayProy && <Muestra trazo="proy" color="var(--v2-acento)" rotulo="proyección" />}
+      {modelo?.graderEje && (
+        <>
+          <Muestra trazo="grader" color="rgb(var(--foreground))" opacidad={0.85} rotulo={<>Grader <b className="font-semibold text-foreground tabular-nums">{int(modelo.graderEje.total)}</b></>} />
+          <Muestra trazo="manual" color="rgb(var(--foreground))" opacidad={0.7} rotulo={<>Manual <b className="font-semibold text-foreground tabular-nums">{int(modelo.graderEje.manualFinal)}</b></>} />
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><svg width={10} height={10} aria-hidden><rect y={2} width={10} height={8} rx={2} fill="var(--v2-atento)" fillOpacity={0.6} /></svg>Puerta 0 por hora <b className="font-semibold text-foreground tabular-nums">{int(modelo.graderEje.p0Hora.reduce((a, h) => a + h.p0, 0))}</b></span>
+        </>
+      )}
       {modelo && pc && modelo.previoLabel && (
         <Muestra
           trazo="previo" color="rgb(var(--muted-foreground))" opacidad={0.65}

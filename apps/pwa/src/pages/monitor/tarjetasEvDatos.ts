@@ -388,3 +388,67 @@ export function porLote(g: GraderMinutos): Array<{ lote: string; desdeMs: number
   const t0 = g.t0Min * MIN_MS
   return (g.lotes ?? []).map((l) => ({ lote: l.lote, desdeMs: t0 + l.desde * MIN_MS, hastaMs: t0 + l.hasta * MIN_MS, n: l.n, p0: l.p0, aGates: l.g, kg: l.kg / 100 }))
 }
+
+// ── El Grader en «Ritmo en vivo» ────────────────────────────────────────────
+
+/** Un punto del acumulado del gráfico: minutos desde el inicio del eje y piezas. */
+export interface PuntoEje { min: number; v: number }
+
+export interface GraderEnEje {
+  /** Acumulado del Grader en la hora de la Baader (corrida `DESFASE_GRADER_MIN`), hasta su último minuto con piezas. */
+  grader: PuntoEje[]
+  /** Grader − Baader en cada uno de esos minutos (la línea manual; puede salir negativa en los primeros minutos). */
+  manual: PuntoEje[]
+  /** Puerta 0 por hora, la misma de la tabla del detalle (`horasDelTurno`): inicio de la hora en minutos del eje. */
+  p0Hora: Array<{ min: number; p0: number }>
+  total: number
+  manualFinal: number
+}
+
+/**
+ * Las líneas Grader y Manual y la Puerta 0 por hora para «Ritmo en vivo». `iniMs` es el inicio del eje. El Grader se
+ * corre `DESFASE_GRADER_MIN` atrás (lo que tarda una pieza de la Baader al Grader) y los minutos que caen antes de la
+ * serie de las Baader se cuentan en su primer minuto, igual que `horasDelTurno`. Se corta en el último minuto con piezas
+ * del Grader: en vivo llega atrasado y alargarlo plano haría caer la manual en falso. Con el turno `cerrado`, el último punto
+ * de la manual es Grader − Baader del turno entero (las últimas piezas de la Baader llegan al Grader antes de los 4 min).
+ * Sin Grader por minuto: null.
+ */
+export function graderEnEje(args: { grader: GraderMinutos | null | undefined; serie: SerieBaader; iniMs: number; finMs: number; cerrado?: boolean }): GraderEnEje | null {
+  const g = args.grader
+  if (!g || g.n.length === 0) return null
+  let ult = -1
+  for (let i = g.n.length - 1; i >= 0; i--) if ((g.n[i] ?? 0) > 0) { ult = i; break }
+  if (ult < 0) return null
+  const desde = Date.parse(args.serie.desde)
+  // Acumulado de las Baader al final de cada minuto de la serie.
+  const nSerie = Math.max(0, ...args.serie.maquinas.map((m) => m.cycles.length))
+  const bAcum: number[] = []
+  let b = 0
+  for (let j = 0; j < nSerie; j++) {
+    for (const m of args.serie.maquinas) b += m.cycles[j] ?? 0
+    bAcum.push(b)
+  }
+  const baaderHasta = (j: number) => (j < 0 || bAcum.length === 0 ? 0 : bAcum[Math.min(j, bAcum.length - 1)]!)
+  const aMin = (ms: number) => (ms - args.iniMs) / MIN_MS
+  const grader: PuntoEje[] = [{ min: aMin(desde), v: 0 }]
+  const manual: PuntoEje[] = [{ min: aMin(desde), v: 0 }]
+  let acc = 0
+  for (let i = 0; i <= ult; i++) {
+    acc += g.n[i] ?? 0
+    const ms = Math.max(desde, (g.t0Min + i - DESFASE_GRADER_MIN) * MIN_MS)
+    const j = Math.round((ms - desde) / MIN_MS)
+    const min = aMin(ms + MIN_MS)
+    const ultP = grader[grader.length - 1]!
+    if (ultP.min === min) { ultP.v = acc; manual[manual.length - 1]!.v = acc - baaderHasta(j) }
+    else { grader.push({ min, v: acc }); manual.push({ min, v: acc - baaderHasta(j) }) }
+  }
+  if (args.cerrado) manual[manual.length - 1]!.v = acc - b
+  const horas = horasDelTurno({ serie: args.serie, finMs: args.finMs, grader: g })
+  return {
+    grader,
+    manual,
+    p0Hora: horas.map((f) => ({ min: aMin(f.ms), p0: f.p0 ?? 0 })),
+    total: acc,
+    manualFinal: manual[manual.length - 1]!.v,
+  }
+}
