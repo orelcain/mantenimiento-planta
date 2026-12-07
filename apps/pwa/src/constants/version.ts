@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.56.0' as const
+export const APP_VERSION = '4.57.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-07' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'feat(monitor): gates del mismo ancho y subtarjetas de P0, cierres y lote' as const
+export const VERSION_NAME = 'feat(monitor): «Gates y P0» sigue visible con el turno cerrado' as const
 
 /**
  * Nota:

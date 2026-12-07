@@ -14,7 +14,7 @@ import { coma1, milesPunto } from '@/services/grader/espejo/alertasGrader'
 import { cn } from '@/lib/utils'
 import { useMovimientoReducido, useSistemaReducido } from './ampliarHooks'
 import { traerALaVista } from './bordeLibre'
-import { BIN_SUPUESTO, altoGates, dibujarGates, esAnchoPc, filasTotales, suavizarGates, type ColoresGates } from './gatesCanvas'
+import { BIN_SUPUESTO, altoGates, calibreCorto, calidadLarga, dibujarGates, esAnchoPc, filasTotales, suavizarGates, type ColoresGates } from './gatesCanvas'
 import type { DuenoCausa, GatesPublico } from './gatesPublicar'
 import { abrirGates, estadoGates, gatesAtrasadas, haceTexto, instanteGates, lotesLeidos, type EstadoGates, type GatesAbierto } from './gatesVivo'
 import { tDelCuadro } from './graderReloj'
@@ -62,7 +62,85 @@ function Dato({ k, v, nota }: { k: string; v: string; nota?: string }) {
 }
 const p0DeLote = (l: { piezas: number; p0: number }) => `${milesPunto(l.p0)}${l.piezas > 0 ? ` · ${coma1((l.p0 / l.piezas) * 100)} %` : ''}`
 
-export default function GatesP0({ gates, turno, p0 }: { gates: GatesPublico | null; turno: string; p0: P0Turno | null }) {
+function P0DelTurno({ p0 }: { p0: P0Turno }) {
+  const sinClasificar = p0.g0 - p0.seteoPz - p0.mantencionPz
+  return (
+    <>
+      <Dato k="Seteo" v={milesPunto(p0.seteoPz)} />
+      <Dato k="Fotocélula" v={milesPunto(p0.mantencionPz)} />
+      {sinClasificar > 0 && <Dato k="Sin clasificar" v={milesPunto(sinClasificar)} />}
+    </>
+  )
+}
+
+function SubLotes({ pub }: { pub: GatesPublico }) {
+  const lotes = lotesLeidos(pub)
+  const uno = lotes[0]
+  if (!uno) return null
+  return lotes.length === 1 ? (
+    <Sub titulo={`Lote ${uno.lote || 'sin nombre'}`}>
+      <Dato k="Piezas" v={milesPunto(uno.piezas)} />
+      <Dato k="A gates" v={milesPunto(uno.piezas - uno.p0)} />
+      <Dato k="A P0" v={p0DeLote(uno)} />
+    </Sub>
+  ) : (
+    <Sub titulo="Lotes" nota="piezas y P0">
+      {lotes.slice(0, 3).map((l) => <Dato key={l.lote} k={l.lote || 'sin nombre'} v={milesPunto(l.piezas)} nota={p0DeLote(l)} />)}
+    </Sub>
+  )
+}
+
+/** Con el turno cerrado (Orel, 07-12): los totales finales, quietos, hasta que empiece el turno siguiente. */
+function GatesCierre({ a, p0 }: { a: GatesAbierto; p0: P0Turno | null }) {
+  const gates = a.pub.g.slice(1)
+  const mayor = Math.max(1, ...gates.map((q) => q.tot))
+  return (
+    <div role="region" className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_260px]" aria-label="Gates y P0 del turno cerrado">
+      <div className="v2-tarjeta min-w-0 rounded-card px-2.5 py-3.5 lg:px-5 lg:py-4">
+        <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
+          <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates</h3>
+          <p>Turno cerrado</p>
+          <p className="ml-auto">{milesPunto(gates.reduce((t, q) => t + q.tot, 0))} pz a gates</p>
+        </div>
+        <ul className="mt-3 grid grid-cols-6 gap-x-1.5 gap-y-3 lg:grid-cols-12 lg:gap-x-2">
+          {gates.map((q, i) => (
+            <li key={i} className={cn('min-w-0 text-center text-[11px] leading-[14px] lg:text-[13px] lg:leading-[18px]', q.tot ? 'text-foreground' : 'text-muted-foreground')}>
+              <p className="text-[13px] font-semibold leading-[18px] lg:text-[15px]"><span className="sr-only">Gate {i + 1}</span><span aria-hidden>G{i + 1}</span></p>
+              <div className="relative my-1 h-20 overflow-hidden rounded-[10px] lg:h-28" style={{ background: 'var(--v2-reja)' }} aria-hidden>
+                <div className="absolute inset-x-0 bottom-0 h-full origin-bottom" style={{ background: 'var(--v2-acento)', opacity: 0.6, transform: `scaleY(${q.tot / mayor})` }} />
+              </div>
+              <p className="font-semibold">{milesPunto(q.tot)}</p>
+              {q.cal && (
+                <p className="whitespace-nowrap text-muted-foreground">{calibreCorto(q.cal)} lb<br />{calidadLarga(q.q)}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[13px] leading-[18px] text-muted-foreground">Piezas del turno por gate, con el último calibre y calidad de cada una.</p>
+      </div>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-1 xl:content-start">
+        {p0 && (
+          <Sub titulo="P0" nota="turno">
+            <p className="text-[22px] font-semibold leading-7 text-foreground">{p0.p0Pct == null ? '—' : `${coma1(p0.p0Pct)} %`}</p>
+            <p>{milesPunto(p0.g0)} pz</p>
+            <div className="mt-1.5 border-t border-border pt-1.5"><P0DelTurno p0={p0} /></div>
+          </Sub>
+        )}
+        <SubLotes pub={a.pub} />
+      </div>
+    </div>
+  )
+}
+
+interface Props { gates: GatesPublico | null; turno: string; p0: P0Turno | null }
+
+export default function GatesP0({ cerrado, ...p }: Props & { cerrado: boolean }) {
+  const a = useMemo(() => (cerrado ? abrirGates(p.gates) : null), [cerrado, p.gates])
+  if (!cerrado) return <GatesEnVivo {...p} />
+  return a ? <GatesCierre a={a} p0={p.p0} /> : null
+}
+
+function GatesEnVivo({ gates, turno, p0 }: Props) {
   const a = useGatesAcumuladas(gates, turno)
   const rep = useReproduccion()
   const reloj = rep?.activa ? rep.reloj : null
@@ -156,8 +234,6 @@ export default function GatesP0({ gates, turno, p0 }: { gates: GatesPublico | nu
   const Icono = aviso?.nivel === 'mal' ? TriangleAlert : CircleAlert
   const colorAviso = aviso?.nivel === 'mal' ? 'var(--v2-mal-texto)' : 'var(--v2-atento-texto)'
   const estimado = e?.gates.some((q, g) => g > 0 && q.meta == null && q.bin > 0)
-  const lotes = lotesLeidos(a.pub)
-  const sinClasificar = p0 ? p0.g0 - p0.seteoPz - p0.mantencionPz : 0
   return (
     <>
       {aviso && lugarAviso && createPortal(
@@ -221,9 +297,7 @@ export default function GatesP0({ gates, turno, p0 }: { gates: GatesPublico | nu
             {p0 && (
               <div className="mt-1.5 border-t border-border pt-1.5">
                 <Dato k="Turno" v={`${milesPunto(p0.g0)}${p0.p0Pct == null ? '' : ` · ${coma1(p0.p0Pct)} %`}`} />
-                <Dato k="Seteo" v={milesPunto(p0.seteoPz)} />
-                <Dato k="Fotocélula" v={milesPunto(p0.mantencionPz)} />
-                {sinClasificar > 0 && <Dato k="Sin clasificar" v={milesPunto(sinClasificar)} />}
+                <P0DelTurno p0={p0} />
               </div>
             )}
           </Sub>
@@ -232,17 +306,7 @@ export default function GatesP0({ gates, turno, p0 }: { gates: GatesPublico | nu
               ? e.prox.slice(0, 3).map((p) => <Dato key={p.g} k={`G${p.g}`} v={p.min < 1 ? 'menos de 1 min' : `~${Math.round(p.min)} min`} />)
               : <p>Sin estimación</p>}
           </Sub>
-          {lotes.length === 1 ? (
-            <Sub titulo={`Lote ${lotes[0]!.lote || 'sin nombre'}`}>
-              <Dato k="Piezas" v={milesPunto(lotes[0]!.piezas)} />
-              <Dato k="A gates" v={milesPunto(lotes[0]!.piezas - lotes[0]!.p0)} />
-              <Dato k="A P0" v={p0DeLote(lotes[0]!)} />
-            </Sub>
-          ) : lotes.length > 1 && (
-            <Sub titulo="Lotes" nota="piezas y P0">
-              {lotes.slice(0, 3).map((l) => <Dato key={l.lote} k={l.lote || 'sin nombre'} v={milesPunto(l.piezas)} nota={p0DeLote(l)} />)}
-            </Sub>
-          )}
+          <SubLotes pub={a.pub} />
         </div>
       </div>
     </>
