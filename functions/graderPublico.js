@@ -115,4 +115,16 @@ async function conGrader(db, ref, live) {
   return { ...live, grader: grader ?? null }
 }
 
-module.exports = { conGrader, resumenGraderDeLive, lineaDelEspejo, ventanaDeLive, horasDeVentana, leerFilas }
+/**
+ * El historial con el Grader de cada turno pasado. El más reciente se recalcula siempre (el lector o el Excel pueden llegar tarde);
+ * los demás, una sola vez: la clave `grader` (aunque sea `null`) dice que ya se leyó y viaja con la entrada reusada.
+ */
+async function historialConGrader(db, { plantSlug, plantLineId }, history) {
+  if (!Array.isArray(history) || !lineaDelEspejo(plantSlug, plantLineId)) return history
+  return Promise.all(history.map(async (h, i) => {
+    if (!h?.live || (i > 0 && 'grader' in h.live)) return h
+    return { ...h, live: await conGrader(db, { plantSlug, plantLineId, shiftDocId: h.shiftDocId }, h.live) }
+  }))
+}
+
+module.exports = { conGrader, historialConGrader, resumenGraderDeLive, lineaDelEspejo, ventanaDeLive, horasDeVentana, leerFilas }

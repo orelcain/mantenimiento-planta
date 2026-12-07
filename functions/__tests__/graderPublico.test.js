@@ -87,6 +87,21 @@ test('sin lector o sin piezas: grader null (con merge una clave omitida dejaba l
   assert.equal(await G.conGrader(dbFalso(), ref, null), null)
 })
 
+test('historial: agrega el Grader a los turnos que no lo traen, no relee los ya leídos y recalcula el más reciente', async () => {
+  const h = (grader) => ({ shiftDocId: ref.shiftDocId, live: { ...live, ...(grader === undefined ? {} : { grader }) } })
+  const out = await G.historialConGrader(dbFalso(), ref, [h(null), h(undefined), h(null), h({ piezas: 5 })])
+  assert.ok(out[0].live.grader.piezas > 0, 'el más reciente se recalcula')
+  assert.ok(out[1].live.grader.piezas > 0, 'sin la clave: se lee')
+  assert.equal(out[2].live.grader, null)
+  assert.equal(out[3].live.grader.piezas, 5)
+  const db = dbFalso()
+  const yal = [h(undefined)]
+  assert.equal(await G.historialConGrader(db, { plantSlug: 'yal', plantLineId: 'yal-eviscerado' }, yal), yal)
+  assert.equal(db.pedidos.length, 0)
+  const falla = await G.historialConGrader(dbFalso({ falla: true }), ref, [h(undefined), h(undefined)])
+  assert.equal('grader' in falla[1].live, false, 'con error queda sin la clave y se reintenta')
+})
+
 test('error de lectura: se omite la clave grader (el merge conserva la publicada) y el resto queda igual', async () => {
   const conFallo = await G.conGrader(dbFalso({ falla: true }), ref, live)
   assert.equal('grader' in conFallo, false)
