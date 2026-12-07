@@ -59,18 +59,19 @@ interface VentanaLive {
   plannedEnd?: string | null
   effectiveEnd?: string | null
   shiftClosed?: boolean | null
+  finGrader?: string | null
 }
 
 const HORA_MS = 3_600_000
 
 /**
  * La ventana con que el servidor arma el resumen del Grader (`ventanaDeLive` de `functions/graderPublico.js`; mantener iguales): el inicio
- * programado, y el fin real si cerró, o el planificado, o el programado. Sin fin válido, 13 h. `null` sin inicio.
+ * programado, y `finGrader`; en un turno publicado antes del 07-12, el fin real si cerró, o el planificado, o el programado. Sin fin válido, 13 h. `null` sin inicio.
  */
 function ventanaDeLive(live: VentanaLive): { startMs: number; endMs: number } | null {
   const startMs = Date.parse(live.scheduledStart ?? '')
   if (Number.isNaN(startMs)) return null
-  const endMs = Date.parse((live.shiftClosed ? live.effectiveEnd : null) ?? live.plannedEnd ?? live.scheduledEnd ?? '')
+  const endMs = Date.parse(live.finGrader ?? (live.shiftClosed ? live.effectiveEnd : null) ?? live.plannedEnd ?? live.scheduledEnd ?? '')
   return { startMs, endMs: Number.isNaN(endMs) || endMs <= startMs ? startMs + 13 * HORA_MS : endMs }
 }
 
@@ -123,7 +124,8 @@ export function entradaDesdeLive(args: {
     finMs,
     finPiezasMs,
     cerrado,
-    baader: live.shiftPieces ?? live.totalPieces ?? maquinas.reduce((s, m) => s + m.pieces, 0),
+    // Con la hora extra, igual que el Grader (`finGrader`) y cada máquina: con `shiftPieces`, la hora extra salía como línea manual (07-12).
+    baader: live.totalPieces ?? live.shiftPieces ?? maquinas.reduce((s, m) => s + m.pieces, 0),
     maquinas: maquinas.map((m) => ({ id: m.id, name: m.name, pieces: m.pieces })),
     andandoMin: live.timeBreakdown?.producingMin ?? 0,
     meta: args.meta,
