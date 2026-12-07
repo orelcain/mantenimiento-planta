@@ -30,8 +30,10 @@ import { Activity, AlertCircle, CalendarDays, Check, ChevronLeft, ChevronRight, 
 import { copiarCorreo, descargarPdf, pedirInformeCorreo, type InformeCorreo } from '@/services/shoplogix/informeTurnoCorreo'
 import { useTheme } from '@/hooks/useTheme'
 import {
+  subscribeGraderVivo,
   subscribePublicShiftMonitor,
   trackMonitorUsage,
+  type GraderVivoDoc,
   type PublicShiftMonitorDoc,
   type PublicMonitorLive,
 } from '@/services/shoplogix/publicShiftMonitor.service'
@@ -42,7 +44,7 @@ import { refrescarPulso, type PulsoMonitor } from '@/services/shoplogix/publicSh
 import { TarjetaGraderTurno } from './monitor/TarjetaGraderTurno'
 import { TarjetasEviscerado } from './monitor/TarjetasEviscerado'
 import type { PedidoEv } from './monitor/tarjetasEvDatos'
-import { entradaDesdeLive, graderDelTurno } from './monitor/tarjetasEvEntrada'
+import { entradaDesdeLive, graderDelTurno, graderMasNuevo } from './monitor/tarjetasEvEntrada'
 import { aWallClockMs, elegirContador, pulsoVivo } from './monitor/contadorCrudo'
 import type { PulsoVivoElegido } from './monitor/contadorCrudo'
 import { horaExtraDelTurno } from './monitor/horaExtra'
@@ -4629,6 +4631,15 @@ function MonitorDelToken() {
     )
   }, [token])
 
+  /* El Grader de la última lectura del PC de planta (doc chico, ~100 s): el del monitor se refresca cada 5 min. */
+  const [graderVivo, setGraderVivo] = useState<GraderVivoDoc | null>(null)
+  const oyeGrader = data?.plantLineId === 'chonchi-eviscerado'
+  useEffect(() => {
+    if (!token || !oyeGrader) return
+    const baja = subscribeGraderVivo(token, setGraderVivo)
+    return () => { baja(); setGraderVivo(null) }
+  }, [token, oyeGrader])
+
   /**
    * Turno que se está mirando, EN LA URL (`?turno=<shiftDocId>`). Sin él, el
    * vigente.
@@ -6233,10 +6244,10 @@ function MonitorDelToken() {
   /* Las 4 tarjetas de Eviscerado (06-12): solo con Grader. La meta se edita en «Resultado del turno» con el MISMO editor y
      guardado del clásico (admin, turno vigente). */
   /* El Grader solo si es de este turno: el doc llegó a traer el del turno anterior (07-12). */
-  const graderVigente = graderDelTurno(live.grader, live)
+  const graderVigente = graderDelTurno(graderMasNuevo(live.grader, esActual && !turnoCerrado ? graderVivo : null, vista?.shiftDocId), live)
   const tarjetasEvEntrada = conGrader && graderVigente && vista?.dateKey && vista.shiftId
     ? entradaDesdeLive({
-      live,
+      live: { ...live, grader: graderVigente },
       dateKey: vista.dateKey,
       shiftId: vista.shiftId,
       serie: serieMinutoVista,

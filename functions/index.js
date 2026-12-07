@@ -1851,7 +1851,20 @@ exports.espejoGraderIngesta = onRequest(
       const campos = espejoGraderMod.camposEstado({ equipo, linea, informe, leidoEn, estado, prefijo })
       if (informe === 'p0') campos.p0.recibido = FieldValue.serverTimestamp()
       else campos.ultimoLatido = FieldValue.serverTimestamp()
-      batch.set(db.collection('graderEspejoEstado').doc(equipo), campos, { merge: true })
+      // 07-12: lectura en vivo sola mientras el grader pasa piezas. Un fallo acá no puede tumbar la ingesta: queda sin vivo.
+      const estadoRef = db.collection('graderEspejoEstado').doc(equipo)
+      let vivoAuto = null
+      try {
+        const prev = await estadoRef.get()
+        vivoAuto = espejoGraderMod.vivoAutomatico({
+          informe, estado, previo: prev.exists ? prev.data() : null,
+          ahoraMs: Date.now(), ahoraWallMs: shoplogixPolling.toChileWall(new Date()).getTime(),
+        })
+        campos.vivoAuto = { ventanaMs: vivoAuto.ventanaMs, vivo: vivoAuto.vivo }
+      } catch (e) {
+        logger.warn('espejoGraderIngesta: vivo automático sin decidir', e?.code || e?.name || 'desconocido')
+      }
+      batch.set(estadoRef, campos, { merge: true })
       batch.update(llaveRef, { ultimoUso: FieldValue.serverTimestamp() })
       await batch.commit()
       let actualizar = null
@@ -1910,12 +1923,32 @@ exports.espejoGraderIngesta = onRequest(
       } catch (e) {
         logger.warn('espejoGraderIngesta: pedido de log ilegible', e?.code || e?.name || 'desconocido')
       }
-      return res.status(200).json({ ok: true, guardadas: filas.length, detener: false, ...(actualizar ? { actualizar } : {}), ...(vivo || {}), ...(pedidoP0 || {}), ...(logPedido || {}), ...(recuperar || {}), ...(recuperarAuto || {}), ...(produce || {}) })
+      return res.status(200).json({ ok: true, guardadas: filas.length, detener: false, ...(actualizar ? { actualizar } : {}), ...(espejoGraderMod.respuestaVivo(vivo, vivoAuto, Date.now()) || {}), ...(pedidoP0 || {}), ...(logPedido || {}), ...(recuperar || {}), ...(recuperarAuto || {}), ...(produce || {}) })
     } catch (e) {
       logger.error('espejoGraderIngesta error', prefijo, e?.code || e?.name || 'desconocido')
       return res.status(500).json({ ok: false, error: 'interno' })
     }
   }
+)
+
+/**
+ * Grader en vivo del monitor público (07-12): cada lectura del PC de planta publica el resumen del turno en
+ * `publicShiftMonitors/{token}/vivo/grader`, sin esperar el sync de Shoplogix (5 min). Es un documento chico aparte porque
+ * el del monitor pesa ~400 KB y cada escritura lo baja entero a cada pantalla. Va como trigger del latido, no dentro de la
+ * ingesta: una falla o demora acá no toca el envío del lector.
+ */
+const { publicarGraderVivo } = require('./graderPublico')
+exports.espejoGraderPublicarVivo = onDocumentWritten(
+  { document: 'graderEspejoEstado/{equipo}', region: 'us-central1', memory: '512MiB', maxInstances: 1 },
+  async (event) => {
+    try {
+      await publicarGraderVivo(db, event.data?.before?.data() ?? null, event.data?.after?.data() ?? null, {
+        ahoraWallMs: shoplogixPolling.toChileWall(new Date()).getTime(), sello: FieldValue.serverTimestamp(),
+      })
+    } catch (e) {
+      logger.warn('[espejoGraderPublicarVivo] sin publicar', e?.message ?? e)
+    }
+  },
 )
 
 // ==================== CLIMA PUERTO — ALERTAS AUTOMÁTICAS ====================
