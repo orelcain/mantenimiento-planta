@@ -744,10 +744,10 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                 {paros.map(({ p, i }) => <Fila key={i} k={hhmmss(p.desdeMs)} nota={`${corto(nombres[p.maquina]!)} · ${causaTxt(p)}`} v={p.min < 1 ? `${Math.round(p.min * 60)} s` : `${minTxt(p.min)} min`} onIr={() => ir(`paro:${i}`)} />)}
               </Sec>
             )}
-            <Sec t={`En el Grader, unos ${DESFASE_GRADER_MIN} min después`}>
+            <Sec t="En el Grader, en este minuto">
               {!gmin ? sinGrader : !mg ? <Nota>El Grader todavía no entrega este minuto.</Nota> : (
                 <>
-                  <Fila k={`Piezas a las ${hhmm(ms + DESFASE_GRADER_MIN * MIN_MS)}`} nota="de las Baader y la manual" v={`${int(mg.n)} pz`} />
+                  <Fila k="Piezas" nota={`salieron de las Baader unos ${DESFASE_GRADER_MIN} min antes`} v={`${int(mg.n)} pz`} />
                   <Fila k="Puerta 0" nota="ver todo el turno" v={textoP0(mg)} onIr={() => ir('p0')} />
                   {mg.pm != null && mg.p0 > 0 && <Fila k={<Punto color="var(--v2-mant)" t="Fotocélula" />} nota="de Mantención" v={`${int(mg.pm)} pz`} />}
                   {mg.pm != null && mg.p0 > 0 && <Fila k={<Punto color="var(--v2-ext)" t="Seteo" />} nota="de Control de Producción" v={`${int(p0Seteo(mg)!)} pz`} />}

@@ -425,12 +425,12 @@ export function porLote(g: GraderMinutos): Array<{ lote: string; desdeMs: number
 
 // ── El Grader en «Ritmo en vivo» ────────────────────────────────────────────
 
-/** Un minuto de la serie de las Baader visto en el Grader. `pm` = Puerta 0 de Mantención (fotocélula); null sin clasificar. */
+/** Un minuto del Grader, a su hora real. `pm` = Puerta 0 de Mantención (fotocélula); null sin clasificar. */
 export interface MinutoGrader { n: number; p0: number; pm: number | null; g: number; kg: number }
 
 /**
- * El Grader en la hora de la Baader, la ÚNICA convención del gráfico, su globo y el detalle del minuto: el índice es el minuto desde `desdeMs`
- * (inicio de la serie), corrido `DESFASE_GRADER_MIN`; lo que cae antes de la serie se cuenta en su primer minuto (como `horasDelTurno`). Llega
+ * El Grader a su hora real (Orel, 07-12), la ÚNICA convención del gráfico, su globo y el detalle del minuto: el índice es el minuto desde
+ * `desdeMs` (inicio de la serie de las Baader); lo que cae antes de la serie se cuenta en su primer minuto. Llega
  * hasta el último minuto con piezas del Grader: más allá no hay dato, no es cero.
  */
 export function graderAlineado(g: GraderMinutos, desdeMs: number): MinutoGrader[] {
@@ -438,7 +438,7 @@ export function graderAlineado(g: GraderMinutos, desdeMs: number): MinutoGrader[
   while (ult >= 0 && !((g.n[ult] ?? 0) > 0)) ult--
   const out: MinutoGrader[] = []
   for (let i = 0; i <= ult; i++) {
-    const k = Math.max(0, Math.round(((g.t0Min + i - DESFASE_GRADER_MIN) * MIN_MS - desdeMs) / MIN_MS))
+    const k = Math.max(0, Math.round(((g.t0Min + i) * MIN_MS - desdeMs) / MIN_MS))
     while (out.length <= k) out.push({ n: 0, p0: 0, pm: g.pm ? 0 : null, g: 0, kg: 0 })
     const m = out[k]!
     m.n += g.n[i] ?? 0
@@ -505,20 +505,20 @@ export const topeP0 = (max: number) => [2, 4, 6, 8, 10, 15, 20, 30, 40, 60, 80, 
 export interface PuntoEje { min: number; v: number }
 
 export interface GraderEnEje {
-  /** Acumulado del Grader en la hora de la Baader (corrida `DESFASE_GRADER_MIN`), hasta su último minuto con piezas. */
+  /** Acumulado del Grader a su hora real, hasta su último minuto con piezas. */
   grader: PuntoEje[]
-  /** Grader − Baader en cada uno de esos minutos (la línea manual; puede salir negativa en los primeros minutos). */
+  /** Grader − Baader de `DESFASE_GRADER_MIN` antes, en cada uno de esos minutos (la línea manual; puede salir negativa en los primeros minutos). */
   manual: PuntoEje[]
-  /** Lo que contó el Grader en cada minuto de la serie de las Baader (`graderAlineado`): de aquí sale la fila «Puerta 0». */
+  /** Lo que contó el Grader en cada minuto, a su hora real (`graderAlineado`): de aquí sale la fila «Puerta 0». */
   minutos: MinutoGrader[]
   total: number
   manualFinal: number
 }
 
 /**
- * Las líneas Grader y Manual y la Puerta 0 por minuto para «Ritmo en vivo». `iniMs` es el inicio del eje. El Grader se
- * corre `DESFASE_GRADER_MIN` atrás (lo que tarda una pieza de la Baader al Grader) y los minutos que caen antes de la
- * serie de las Baader se cuentan en su primer minuto, igual que `horasDelTurno`. Se corta en el último minuto con piezas
+ * Las líneas Grader y Manual y la Puerta 0 por minuto para «Ritmo en vivo». `iniMs` es el inicio del eje. El Grader va
+ * a su hora real y sigue contando cuando paran las Baader (Orel, 07-12); la manual resta las Baader de `DESFASE_GRADER_MIN` antes (lo que
+ * tarda una pieza en llegar). Lo que cae antes de la serie se cuenta en su primer minuto. Se corta en el último minuto con piezas
  * del Grader: en vivo llega atrasado y alargarlo plano haría caer la manual en falso. Con el turno `cerrado`, el último punto
  * de la manual es Grader − Baader del turno entero (las últimas piezas de la Baader llegan al Grader antes de los 4 min).
  * Sin Grader por minuto: null.
@@ -545,8 +545,8 @@ export function graderEnEje(args: { grader: GraderMinutos | null | undefined; se
   let acc = 0
   for (let i = 0; i <= ult; i++) {
     acc += g.n[i] ?? 0
-    const ms = Math.max(desde, (g.t0Min + i - DESFASE_GRADER_MIN) * MIN_MS)
-    const j = Math.round((ms - desde) / MIN_MS)
+    const ms = Math.max(desde, (g.t0Min + i) * MIN_MS)
+    const j = Math.round((ms - desde) / MIN_MS) - DESFASE_GRADER_MIN
     const min = aMin(ms + MIN_MS)
     const ultP = grader[grader.length - 1]!
     if (ultP.min === min) { ultP.v = acc; manual[manual.length - 1]!.v = acc - baaderHasta(j) }
