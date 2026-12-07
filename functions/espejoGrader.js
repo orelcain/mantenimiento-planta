@@ -302,7 +302,7 @@ function recuperarAutoDeConfig(doc) {
   return { recuperarAuto: m }
 }
 
-// e1.15: ¿las Baader de la línea producen ahora? El lector lo exige antes de cerrar y abrir Matrix solo. Sale del pulso de
+// e1.16: ¿las Baader de la línea producen ahora? El lector lo exige antes de cerrar y abrir Matrix solo. Sale del pulso de
 // Shoplogix (contador leído cada minuto en los monitores de línea): lecturas `{ at, totalCycles }` en hora real.
 const PULSO_MAX_EDAD_MS = 5 * 60 * 1000
 const PULSO_VENTANA_MS = 15 * 60 * 1000

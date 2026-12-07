@@ -207,8 +207,8 @@ const veces = (variable, ...horas) =>
   `$v = @(${horas.map((h) => `(Get-Date).AddHours(${-h}).ToString('yyyy-MM-ddTHH:mm:ss')`).join(', ')}); ` +
   `[IO.File]::WriteAllText(${variable}, ('{"veces":["' + ($v -join '","') + '"]}'), $UTF8)`
 
-test('la versión del lector es e1.15 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
-  assert.strictEqual(VERSION, 'e1.15')
+test('la versión del lector es e1.16 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
+  assert.strictEqual(VERSION, 'e1.16')
   assert.ok(LECTOR.includes('function Elige-Periodo-Forzado('))
   const paso = funcion('Paso-Periodo')
   assert.ok(!paso.includes('forzar') && !paso.includes('Forzado'))
@@ -1007,7 +1007,7 @@ test('e1.14.1 · con e1.14: el fusionado por nombre y la tabla vacía (aún tras
   assert.ok(FORMATO_MATRIX.test(salida[2]) && salida[2].length <= 200, salida[2])
 })
 // ---- fin e1.14.1 ----
-// ---- e1.15: reinicio de Matrix, recién abierto y «sin-filas» ----
+// ---- e1.16: reinicio de Matrix, recién abierto y «sin-filas» ----
 // La escalera nunca carga el fusionado salvo en el Matrix reabierto; cada A es un intento automático (con su espacio ya cumplido).
 const REINICIO = [
   "$script:informe = 'otro'; $script:cargaFusion = $false; $script:recuperarAuto = 15; $script:baaderProduce = $true; $script:sirveReabrir = $true",
@@ -1017,27 +1017,27 @@ const REINICIO = [
   "function Cierres { return (Lee-VecesDe $archivoCierres (Get-Date)).Count }",
 ].join('\n')
 
-test('e1.15 · una falla no cierra; la segunda seguida cierra UNA vez, reabre y completa; el contador vuelve a cero', { skip: !PS }, () => {
+test('e1.16 · una falla no cierra; la segunda seguida cierra UNA vez, reabre y completa; el contador vuelve a cero', { skip: !PS }, () => {
   const salida = correr([REINICIO, 'A', 'A', "'cierres=' + (Cierres) + ' marca=[' + $script:matrixAbierto + ']'", "'dijo=' + [bool]($script:textos | Where-Object { $_ -like '*paso=2/6 reiniciando *' })"].join('\n'))
   assert.deepStrictEqual(salida, ['[] f=1 detenido:no-cargo-fusionado', '[cierra:100,abre] f=0 recuperado-reinicio', 'cierres=1 marca=[]', 'dijo=True'])
 })
 
-test('e1.15 · el contador vive en disco: con una falla anotada antes de arrancar, la siguiente ya reinicia', { skip: !PS }, () => {
+test('e1.16 · el contador vive en disco: con una falla anotada antes de arrancar, la siguiente ya reinicia', { skip: !PS }, () => {
   const salida = correr([REINICIO, "[IO.File]::WriteAllText($archivoFallas, '1', $UTF8)", 'A'].join('\n'))
   assert.strictEqual(salida[0], '[cierra:100,abre] f=0 recuperado-reinicio')
 })
 
-test('e1.15 · Matrix colgado dos veces: cierra y reabre; solo el PID de la ruta guardada', { skip: !PS }, () => {
+test('e1.16 · Matrix colgado dos veces: cierra y reabre; solo el PID de la ruta guardada', { skip: !PS }, () => {
   const salida = correr([REINICIO, '$script:procs.Clear()', `Add-Proc 100 '${RUTA}' $false`, `Add-Proc 200 '${OTRA}' $true`, "A 'excepcion'", "A 'excepcion'", "($script:procs | ForEach-Object { $_.Id }) -join ','"].join('\n'))
   assert.deepStrictEqual(salida, ['[] f=1 detenido:no-responde', '[cierra:100,abre] f=0 recuperado-reinicio', '200,300'])
 })
 
-test('e1.15 · si tras reabrir tampoco carga: sin bucle (espera los 30 min), el texto lo dice y el cierre siguiente pide otra falla', { skip: !PS }, () => {
+test('e1.16 · si tras reabrir tampoco carga: sin bucle (espera los 30 min), el texto lo dice y el cierre siguiente pide otra falla', { skip: !PS }, () => {
   const salida = correr([REINICIO, '$script:sirveReabrir = $false', 'A', 'A', "$script:bit.Clear(); $script:errDesde = (Get-Date).AddMinutes(-60); [void](Atiende-Recuperar 'otro-informe'); 'ya: [' + ($script:bit -join ',') + ']'", 'A', "'cierres=' + (Cierres)"].join('\n'))
   assert.deepStrictEqual(salida, ['[] f=1 detenido:no-cargo-fusionado', '[cierra:100,abre] f=1 detenido:reinicio-no-cargo-fusionado', 'ya: []', '[cierra:300,abre] f=1 detenido:reinicio-no-cargo-fusionado', 'cierres=2'])
 })
 
-test('e1.15 · no cierra: sin producción, PC en uso, licencia, bloqueada, RECARGA, sin ruta con qué reabrir, sin cupo de apertura o abrir apagado', { skip: !PS }, () => {
+test('e1.16 · no cierra: sin producción, PC en uso, licencia, bloqueada, RECARGA, sin ruta con qué reabrir, sin cupo de apertura o abrir apagado', { skip: !PS }, () => {
   const salida = correr([
     REINICIO, veces('$archivoAbrir', 1),
     'function M { return (Motivo-No-Reinicia (Get-Date)) }',
@@ -1056,12 +1056,12 @@ test('e1.15 · no cierra: sin producción, PC en uso, licencia, bloqueada, RECAR
   assert.deepStrictEqual(salida, ['[]', 'baader-sin-producir', 'espera-uso', 'espera-uso', 'licencia', 'bloqueada', 'recarga', '[]', 'sin-ruta', 'no-abre-apagado', 'tope-aperturas', 'tope-cierres', 'sin-ruta'])
 })
 
-test('e1.15 · regla entera: sin producción no cierra por más que falle; al producir, la falla siguiente reinicia', { skip: !PS }, () => {
+test('e1.16 · regla entera: sin producción no cierra por más que falle; al producir, la falla siguiente reinicia', { skip: !PS }, () => {
   const salida = correr([REINICIO, '$script:baaderProduce = $false', 'A', 'A', 'A', '$script:baaderProduce = $true', 'A'].join('\n'))
   assert.deepStrictEqual(salida, ['[] f=1 detenido:no-cargo-fusionado', '[] f=2 detenido:no-cargo-fusionado', '[] f=3 detenido:no-cargo-fusionado', '[cierra:100,abre] f=0 recuperado-reinicio'])
 })
 
-test('e1.15 · regla entera: PC en uso entre la falla y el cierre, y tope de 3 cierres compartido: no cierra', { skip: !PS }, () => {
+test('e1.16 · regla entera: PC en uso entre la falla y el cierre, y tope de 3 cierres compartido: no cierra', { skip: !PS }, () => {
   const salida = correr([
     REINICIO, "[IO.File]::WriteAllText($archivoFallas, '1', $UTF8)",
     // Libre al empezar la escalera y en uso al ir a cerrar.
@@ -1072,12 +1072,12 @@ test('e1.15 · regla entera: PC en uso entre la falla y el cierre, y tope de 3 c
   assert.deepStrictEqual(salida, ['[] f=2 detenido:no-cargo-fusionado', '[] f=3 tope-cierres'])
 })
 
-test('e1.15 · si el cierre no se puede anotar, no cierra', { skip: !PS }, () => {
+test('e1.16 · si el cierre no se puede anotar, no cierra', { skip: !PS }, () => {
   const salida = correr([REINICIO, "$archivoCierres = Join-Path $dir 'no-existe\\c.json'", "[IO.File]::WriteAllText($archivoFallas, '1', $UTF8)", 'A'].join('\n'))
   assert.strictEqual(salida[0], '[] f=0 detenido:sin-registro')
 })
 
-test('e1.15 · si alguien toca el PC durante el reinicio, Matrix queda abierto igual y sin clics; la marca sigue para después', { skip: !PS }, () => {
+test('e1.16 · si alguien toca el PC durante el reinicio, Matrix queda abierto igual y sin clics; la marca sigue para después', { skip: !PS }, () => {
   const salida = correr([
     REINICIO, "[IO.File]::WriteAllText($archivoFallas, '1', $UTF8)",
     '$script:usos = 0; function Segundos-Sin-Uso { $script:usos++; if ($script:usos -gt 2) { return 5 }; return 900 }',
@@ -1087,7 +1087,7 @@ test('e1.15 · si alguien toca el PC durante el reinicio, Matrix queda abierto i
   assert.deepStrictEqual(salida, ['[cierra:100,abre] f=0 espera-uso', 'marca=True', 'clic:i3,periodo:Últimas 24 horas'])
 })
 
-test('e1.15 · el contador vuelve a cero con una lectura sana, al recuperar (solo o a mano) y con otra clase de falla; una barrera no lo toca', { skip: !PS }, () => {
+test('e1.16 · el contador vuelve a cero con una lectura sana, al recuperar (solo o a mano) y con otra clase de falla; una barrera no lo toca', { skip: !PS }, () => {
   const salida = correr([
     REINICIO,
     'function P { [void](Guarda-Fallas 1) }',
@@ -1101,14 +1101,14 @@ test('e1.15 · el contador vuelve a cero con una lectura sana, al recuperar (sol
   assert.deepStrictEqual(salida, ['sana=0', '[] f=0 recuperado', 'mano=0', '[] f=0 detenido:informes-no-despliega', '[] f=1 espera-uso', 'otro-error=1'])
 })
 
-test('e1.15 · el pedido manual fallido no cuenta ni reinicia', { skip: !PS }, () => {
+test('e1.16 · el pedido manual fallido no cuenta ni reinicia', { skip: !PS }, () => {
   const salida = correr([REINICIO, '[void](Guarda-Fallas 1)', `$script:recuperarPedido = '${PEDIDO}'`, "[void](Atiende-Recuperar 'otro-informe')", "'[' + (Corta) + '] f=' + (Lee-Fallas)"].join('\n'))
   assert.strictEqual(salida[0], '[] f=1')
 })
 
 // Abre-Matrix real (lanzamiento simulado) y después el informe queda en otro.
 const ABRE = "$script:informe = 'otro'; $script:recuperarAuto = 15; [void](Abre-Matrix (Get-Date)); $script:bit.Clear(); function B([string]$e = 'otro-informe') { $script:bit.Clear(); [void](Atiende-Recuperar $e); return ('[' + ($script:bit -join ',') + ']') }"
-test('e1.15 · recién abierto por el lector y en otro informe: UN intento inmediato (sin N min ni los 30 de espacio) que cuenta en el tope', { skip: !PS }, () => {
+test('e1.16 · recién abierto por el lector y en otro informe: UN intento inmediato (sin N min ni los 30 de espacio) que cuenta en el tope', { skip: !PS }, () => {
   const salida = correr([
     ABRE, '$script:cargaFusion = $false; $script:hayBoton = $false', veces('$archivoRecuperaciones', 0.1),
     "B 'sin-tabla'", 'B', 'B', "'rec=' + (Lee-VecesDe $archivoRecuperaciones (Get-Date)).Count",
@@ -1116,7 +1116,7 @@ test('e1.15 · recién abierto por el lector y en otro informe: UN intento inmed
   assert.deepStrictEqual(salida, ['[]', '[clic:i3,clic:i2,clic:i1,clic:i3]', '[]', 'rec=2'])
 })
 
-test('e1.15 · recién abierto: respeta «Recuperar solo» apagado, el PC en uso (espera y actúa después), el tope diario, la caducidad y la lectura sana', { skip: !PS }, () => {
+test('e1.16 · recién abierto: respeta «Recuperar solo» apagado, el PC en uso (espera y actúa después), el tope diario, la caducidad y la lectura sana', { skip: !PS }, () => {
   const salida = correr([
     ABRE,
     '$script:recuperarAuto = 0; B; $script:recuperarAuto = 15',
@@ -1136,7 +1136,7 @@ const SINFILAS = [
   "function Lanza-Minimizado([string]$ruta) { $script:bit.Add('abre'); Add-Proc 300 $ruta $true; $script:informe = 'otro'; $script:nFilas = 5; return $true }",
   "function S([int]$min) { Remove-Item $archivoRecuperaciones -ErrorAction SilentlyContinue; $script:bit.Clear(); $script:sinFilasDesde = (Get-Date).AddMinutes(-$min); [void](Atiende-Recuperar 'sin-filas'); return ('[' + ($script:bit -join ',') + '] f=' + (Lee-Fallas) + ' ' + $script:matrixTexto.Split(' ')[3]) }",
 ].join('\n')
-test('e1.15 · «sin-filas» produciendo ≥30 min: cuenta como falla (no «recuperado»); a la segunda reinicia', { skip: !PS }, () => {
+test('e1.16 · «sin-filas» produciendo ≥30 min: cuenta como falla (no «recuperado»); a la segunda reinicia', { skip: !PS }, () => {
   const salida = correr([SINFILAS, 'S 29', 'S 31', 'S 31'].join('\n'))
   assert.deepStrictEqual(salida.map((l) => l.trim()), [
     '[] f=0',
@@ -1145,12 +1145,12 @@ test('e1.15 · «sin-filas» produciendo ≥30 min: cuenta como falla (no «recu
   ])
 })
 
-test('e1.15 · «sin-filas» sin producción: ni clics ni cierres, y los minutos detenida no cuentan', { skip: !PS }, () => {
+test('e1.16 · «sin-filas» sin producción: ni clics ni cierres, y los minutos detenida no cuentan', { skip: !PS }, () => {
   const salida = correr([SINFILAS, '$script:baaderProduce = $false', 'S 300', 'S 300', "$script:baaderProduce = $true; [void](Atiende-Recuperar 'sin-filas'); '[' + ($script:bit -join ',') + '] recien=' + (((Get-Date) - $script:sinFilasDesde).TotalMinutes -lt 1)"].join('\n'))
   assert.deepStrictEqual(salida.map((l) => l.trim()), ['[] f=0', '[] f=0', '[] recien=True'])
 })
 
-test('e1.15 · Envia: `baaderProduce` vale solo en la respuesta de ese envío; sin campo o con el envío fallido = no produce', { skip: !PS }, () => {
+test('e1.16 · Envia: `baaderProduce` vale solo en la respuesta de ese envío; sin campo o con el envío fallido = no produce', { skip: !PS }, () => {
   const salida = correr([
     funcion('Envia'), funcion('Fin-Vivo'), funcion('Marca-Revocada'),
     "$ESPERA_VIVO = 60; $VIVO_TOPE_SEG = 1800; $equipo = 'PC'; $url = 'http://x'; $script:llave = 'k'; $script:vivoFin = $null; $cada = 300",
@@ -1159,4 +1159,4 @@ test('e1.15 · Envia: `baaderProduce` vale solo en la respuesta de ese envío; s
   ].join('\n'), { finas: false, procs: false })
   assert.deepStrictEqual(salida, ['True', 'False', 'True', 'False'])
 })
-// ---- fin e1.15 ----
+// ---- fin e1.16 ----

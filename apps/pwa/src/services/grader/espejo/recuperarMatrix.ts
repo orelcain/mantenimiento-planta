@@ -161,7 +161,7 @@ function motivoDetenido(motivo: string): { causa: string; consejo: string } {
 function desdeLectura(r: RecuperacionLeida, pedidoPor: string | null): EstadoRecuperar {
   const por = r.auto ? 'Recuperar solo' : pedidoPor ? `Pedida por ${pedidoPor}` : 'Pedida desde la app'
   const base = { auto: r.auto }
-  // e1.15: «recuperado-reinicio…» es el mismo resultado, pero antes cerró y abrió Matrix.
+  // e1.16: «recuperado-reinicio…» es el mismo resultado, pero antes cerró y abrió Matrix.
   if (r.resultado.startsWith('recuperado-reinicio')) {
     const e = desdeLectura({ ...r, resultado: r.resultado.replace('recuperado-reinicio', 'recuperado') }, pedidoPor)
     return { ...e, detalle: `Cerró y abrió Matrix.${e.detalle ? ` ${e.detalle}` : ''}` }
@@ -210,7 +210,7 @@ function desdeLectura(r: RecuperacionLeida, pedidoPor: string | null): EstadoRec
       // Desde e1.12.1 el lector agrega «|<diagnóstico>» (ítem pulsado, encabezados que vio…) tras el motivo.
       const corte = crudo.indexOf('|')
       const motivoLeido = corte < 0 ? crudo : crudo.slice(0, corte)
-      // e1.15: «reinicio-<motivo>»: se detuvo después de cerrar y abrir Matrix.
+      // e1.16: «reinicio-<motivo>»: se detuvo después de cerrar y abrir Matrix.
       const reinicio = motivoLeido.startsWith('reinicio-')
       const motivo = reinicio ? motivoLeido.slice('reinicio-'.length) : motivoLeido
       const diagnostico = corte < 0 ? '' : crudo.slice(corte + 1)

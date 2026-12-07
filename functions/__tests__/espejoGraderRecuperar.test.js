@@ -47,7 +47,7 @@ test('la ingesta lee los dos documentos sin caché, con try/catch, y los suma a 
   assert.ok(src.includes('...(recuperar || {}), ...(recuperarAuto || {})'))
 })
 
-// e1.15: pulso con lecturas cada minuto que terminan hace `hace` min; `cuentas` = acumulado de cada una.
+// e1.16: pulso con lecturas cada minuto que terminan hace `hace` min; `cuentas` = acumulado de cada una.
 const pulso = (hace, cuentas) => {
   const lecturas = cuentas.map((totalCycles, i) => ({ at: new Date(AHORA - (hace + cuentas.length - 1 - i) * 60_000).toISOString(), totalCycles }))
   return { at: lecturas[lecturas.length - 1].at, lecturas }

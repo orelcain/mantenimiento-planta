@@ -99,8 +99,8 @@ describe('estadoRecuperar', () => {
     expect(v.detalle).toContain('al empezar a producir el lector lee solo')
     expect(v.detalle).toContain('Diagnóstico: it=21/23,pr=1,hab=22,min=1,act=1,enc=+0,nom=21/23,fg=1,vis=21:puerta_0_+_pie')
   })
-  it('e1.15: reinicio de Matrix (en curso, recuperado y detenido) y el informe que sigue vacío', () => {
-    const auto = (r: string, paso = 6) => base(`recup auto paso=${paso}/6 ${r} 01:42`, null, 'e1.15')
+  it('e1.16: reinicio de Matrix (en curso, recuperado y detenido) y el informe que sigue vacío', () => {
+    const auto = (r: string, paso = 6) => base(`recup auto paso=${paso}/6 ${r} 01:42`, null, 'e1.16')
     expect([auto('reiniciando', 2).modo, auto('reiniciando', 2).titulo]).toEqual(['en-curso', 'Cerrando y abriendo Matrix'])
     for (const [r, frase] of [['', 'Últimas 24 horas'], ['-periodo-amplio', 'Última semana'], ['-periodo-a-mano', 'a mano']] as const) {
       const e = auto(`recuperado-reinicio${r}`)

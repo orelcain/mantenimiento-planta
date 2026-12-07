@@ -1705,7 +1705,7 @@ async function espejoVersionPublicada() {
   espejoVersionCache = { en: Date.now(), doc: snap.exists ? snap.data() : null }
   return espejoVersionCache.doc
 }
-// e1.15: pulso de Shoplogix de los monitores de la línea (id de línea = plantSlug), con caché de 1 min.
+// e1.16: pulso de Shoplogix de los monitores de la línea (id de línea = plantSlug), con caché de 1 min.
 const espejoPulsoCache = new Map()
 async function espejoPulsos(linea) {
   const c = espejoPulsoCache.get(linea)
@@ -1876,7 +1876,7 @@ exports.espejoGraderIngesta = onRequest(
       } catch (e) {
         logger.warn('espejoGraderIngesta: regla de recuperar Matrix ilegible', e?.code || e?.name || 'desconocido')
       }
-      // e1.15: solo con «Recuperar solo» encendido. Sin dato o con error = no producen (el lector no cierra Matrix).
+      // e1.16: solo con «Recuperar solo» encendido. Sin dato o con error = no producen (el lector no cierra Matrix).
       let produce = null
       if (recuperarAuto) {
         try { produce = espejoGraderMod.baaderProduce(await espejoPulsos(linea), Date.now()) } catch (e) {

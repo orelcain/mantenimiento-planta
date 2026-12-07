@@ -265,7 +265,16 @@ $ErrorActionPreference = 'Continue'
 #   · El diagnóstico de la clave «matrix» suma nom=<ítem hallado>/<ítems con nombre>, fg=<ventana al frente> y los nombres
 #     de los ítems vistos, recortados (pulsados primero, luego los de puerta/pieza/extra, luego los últimos), sin pasar
 #     de 200. La lista entera va a lector.log. Sin claves nuevas en el latido (ya son 24).
-# e1.15 — «Recuperar solo» reinicia Matrix y actúa enseguida tras abrirlo (07-12: dos escaleras fallidas en el paso 4).
+# e1.15 — por qué se bloqueó la sesión (07-12: el sábado 05-12 a las 16:10 quedó bloqueada hasta el lunes).
+#   · Microsoft documenta que SetThreadExecutionState «no impide que se ejecute el protector de pantalla»: el pedido de
+#     pantalla despierta de e1.7/e1.8 no frena un protector con contraseña (la política de TI de 300 s).
+#   · Con la sesión abierta, cada ciclo guarda una muestra: segundos sin uso (GetLastInputInfo) y si corre un «.scr». Al
+#     ver un bloqueo nuevo lo clasifica (Motivo-Bloqueo) con esa muestra, la inactividad de ahora y, si se puede leer sin
+#     ser administrador, los eventos 4802/4800 del registro Security (si no se puede, se ignora sin ruido).
+#   · Resultado en la clave «pantalla», sin clave nueva: 'motivo=protector|manual|incierto(scr,inact=Ns,previa=Ns,ev=N)'
+#     justo después de la fecha del bloqueo. La evidencia cruda queda en lector.log. Sin administrador, solo lecturas.
+#   · Va sobre e1.14 y e1.14.1: se construyó en paralelo y se unió encima.
+# e1.16 — «Recuperar solo» reinicia Matrix y actúa enseguida tras abrirlo (07-12: dos escaleras fallidas en el paso 4).
 #   · Reinicio: si la recuperación AUTOMÁTICA falla 2 veces seguidas porque el fusionado no carga o Matrix no responde, la
 #     cierra (CloseMainWindow; Kill solo si sigue viva a los 20 s), la abre y completa la escalera. Solo si las Baader
 #     producen, nadie usa el PC hace 10 min, sin licencia, sin bloqueo, sin RECARGA, con la ruta guardada y con cupo para
@@ -279,7 +288,7 @@ $ErrorActionPreference = 'Continue'
 #   · Textos nuevos de «matrix»: reiniciando, recuperado-reinicio…, detenido:reinicio-…, detenido:sin-filas, no-cerro y
 #     sin-registro. Sin claves nuevas en el latido.
 #   · Plomería probada con arnés; sin verificar en el Matrix de planta.
-$VERSION = 'e1.15'
+$VERSION = 'e1.16'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -374,7 +383,7 @@ $archivoFusion = Join-Path $dir 'fusion-al-dia.txt'
 $archivoRecuperar = Join-Path $dir 'recuperar.json'
 $archivoCierres = Join-Path $dir 'cierres.json'
 $archivoRecuperaciones = Join-Path $dir 'recuperaciones.json'
-# e1.15: fallas seguidas de la recuperación automática.
+# e1.16: fallas seguidas de la recuperación automática.
 $archivoFallas = Join-Path $dir 'recuperar-fallas.txt'
 # e1.13: intentos de elegir el periodo en el ciclo normal (últimas 24 h).
 $archivoPeriodoRueda = Join-Path $dir 'periodo-rueda.json'
@@ -1204,7 +1213,7 @@ function Envia($filas, $estC, [string]$informe = 'pieza') {
   $bytes = $UTF8.GetBytes($json)
   $code = -1
   $cuerpoResp = ''
-  # e1.15: vale solo lo que diga la respuesta de ESTE envío; si falla, se toma como «no producen».
+  # e1.16: vale solo lo que diga la respuesta de ESTE envío; si falla, se toma como «no producen».
   $script:baaderProduce = $false
   try {
     $r = Invoke-WebRequest -Uri $url -Method Post -Headers @{ Authorization = ('Bearer ' + $script:llave) } -ContentType 'application/json; charset=utf-8' -Body $bytes -UseBasicParsing -TimeoutSec 60
@@ -1671,8 +1680,92 @@ function Politicas-Bloqueo {
   return ($p -join ' ')
 }
 
-# Clave «pantalla» del latido: '<pedida|no-pedida> <sin-bloqueo|bloqueada-desde F H|ultimo-bloqueo F H>[ políticas]'.
+# ---- e1.15: por qué se bloqueó la sesión ----
+# Segundos del bloqueo automático más corto que se leyó en las políticas (protector con contraseña o inactividad de TI);
+# -1 si no hay ninguno con número.
+function Umbral-Bloqueo([string]$politicas) {
+  $u = -1
+  foreach ($m in [regex]::Matches([string]$politicas, '(?:protector|inactividad)=(\\d+)s')) {
+    $s = [int]$m.Groups[1].Value
+    if ($s -gt 0 -and ($u -lt 0 -or $s -lt $u)) { $u = $s }
+  }
+  return $u
+}
+
+# Token del motivo, sin espacios: 'motivo=<protector|manual|incierto>(<datos>)'. Datos: scr (se vio correr el
+# protector), inact (segundos sin uso al ver el bloqueo), previa (sin uso al ciclo anterior + lo que pasó desde él),
+# ev (evento 4802 «protector invocado» o 4800 «equipo bloqueado» del registro Security, si se pudo leer).
+# protector: se vio el .scr, el evento 4802, o la inactividad (ahora o previa) llegó al umbral. manual: las dos medidas
+# existen y ninguna llegó (indicio, no prueba: en planta GetLastInputInfo ya marcó uso sin nadie, e1.12.2). incierto: sin umbral leído o sin muestra anterior (el lector arrancó con la sesión bloqueada).
+function Motivo-Bloqueo([int]$inact, [int]$previa, [bool]$scr, [int]$umbral, [string]$evento) {
+  $d = New-Object System.Collections.Generic.List[string]
+  if ($scr) { $d.Add('scr') }
+  if ($inact -ge 0) { $d.Add('inact=' + $inact + 's') }
+  if ($previa -ge 0) { $d.Add('previa=' + $previa + 's') }
+  if ($evento) { $d.Add('ev=' + $evento) }
+  $c = 'incierto'
+  if ($scr -or $evento -eq '4802') { $c = 'protector' }
+  elseif ($umbral -lt 0) { $c = 'incierto' }
+  elseif ($inact -ge $umbral -or $previa -ge $umbral) { $c = 'protector' }
+  elseif ($inact -ge 0 -and $previa -ge 0) { $c = 'manual' }
+  return ('motivo=' + $c + $(if ($d.Count) { '(' + ($d -join ',') + ')' } else { '' }))
+}
+
+# Nombre del protector de pantalla que corre ('' si ninguno). Get-Process solo quita «.exe»: un protector sale «X.scr».
+function Protector-Activo {
+  try { $p = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '(?i)\\.scr$' } | Select-Object -First 1) } catch { return '' }
+  if ($p.Count) { return [string]$p[0].ProcessName }
+  return ''
+}
+
+# Evento de bloqueo del registro Security desde $desde: '4802' (protector invocado), '4800' (equipo bloqueado) o ''.
+# Sin administrador o sin la auditoría «Otros eventos de inicio y cierre de sesión» no se puede leer: no es un error.
+function Eventos-Bloqueo([datetime]$desde) {
+  try { $e = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4800, 4802; StartTime = $desde } -MaxEvents 10 -ErrorAction Stop) } catch { return '' }
+  if (@($e | Where-Object { $_.Id -eq 4802 }).Count) { return '4802' }
+  if ($e.Count) { return '4800' }
+  return ''
+}
+
+# Se llama en cada ciclo antes de Texto-Pantalla. Con la sesión abierta guarda una muestra (segundos sin uso y protector
+# a la vista); al ver un bloqueo nuevo lo clasifica con esa muestra y lo de ahora, y deja la evidencia cruda en el log.
+# El pedido de pantalla despierta (SetThreadExecutionState) no frena el protector: Microsoft lo dice en su documentación.
+function Anota-Uso([bool]$bloqueada, [datetime]$ahora) {
+  if (-not $bloqueada) {
+    $scr = Protector-Activo
+    if ($scr -and -not $script:protectorVisto) { Log ('pantalla: corre el protector de pantalla (' + $scr + ').') }
+    $script:protectorVisto = $scr
+    $script:muestraUso = @{ inact = [int](Segundos-Sin-Uso); t = $ahora; scr = [bool]$scr }
+    $script:motivoListo = $false
+    return
+  }
+  # Marca propia: si un ciclo no llega al latido (Texto-Pantalla), el bloqueo no se vuelve a clasificar sin muestra.
+  if ($script:motivoListo -or $script:bloqueoDesde) { return }
+  $m = $script:muestraUso
+  $previa = -1
+  $scrPrev = $false
+  $desdeEv = $ahora.AddMinutes(-15)
+  if ($m) {
+    $seg = ($ahora - [datetime]$m.t).TotalSeconds
+    if ($seg -ge 0 -and $seg -le 900) {
+      $scrPrev = [bool]$m.scr
+      $desdeEv = ([datetime]$m.t).AddSeconds(-60)
+      if ([int]$m.inact -ge 0) { $previa = [int]$m.inact + [int][math]::Floor($seg) }
+    }
+  }
+  $inact = [int](Segundos-Sin-Uso)
+  $scrAhora = Protector-Activo
+  $umbral = Umbral-Bloqueo $script:politicas
+  $ev = Eventos-Bloqueo $desdeEv
+  $script:motivoBloqueo = Motivo-Bloqueo $inact $previa ($scrPrev -or [bool]$scrAhora) $umbral $ev
+  Log ('pantalla: ' + $script:motivoBloqueo + ' (sin uso ahora ' + $inact + ' s, previa ' + $previa + ' s, protector antes=' + $scrPrev + ' ahora=[' + $scrAhora + '], umbral ' + $umbral + ' s, pedido de pantalla=' + [bool]$script:pantallaPedida + ', evento=[' + $ev + ']).')
+  $script:muestraUso = $null
+  $script:motivoListo = $true
+}
+
+# Clave «pantalla» del latido: '<pedida|no-pedida> <sin-bloqueo|bloqueada-desde F H|ultimo-bloqueo F H>[ motivo][ políticas]'.
 # Si la sesión se bloquea con la pantalla pedida, la causa es una política (TI o usuario) o alguien la bloqueó a mano.
+# e1.15: el motivo (Anota-Uso) va justo después de la fecha, como un solo token, para que el corte a 200 no lo pierda.
 function Texto-Pantalla([bool]$pedida, [bool]$bloqueada, [datetime]$ahora) {
   if ($bloqueada) {
     if (-not $script:bloqueoDesde) { $script:bloqueoDesde = $ahora; Log ('pantalla: la sesión se bloqueó (' + $(if ($script:politicas) { $script:politicas } else { 'sin política de bloqueo leída' }) + ').') }
@@ -1684,6 +1777,7 @@ function Texto-Pantalla([bool]$pedida, [bool]$bloqueada, [datetime]$ahora) {
   $b = 'sin-bloqueo'
   if ($script:bloqueoDesde) { $b = 'bloqueada-desde ' + $script:bloqueoDesde.ToString('yyyy-MM-dd HH:mm') }
   elseif ($script:ultimoBloqueo) { $b = 'ultimo-bloqueo ' + $script:ultimoBloqueo.ToString('yyyy-MM-dd HH:mm') }
+  if ($script:motivoBloqueo -and ($script:bloqueoDesde -or $script:ultimoBloqueo)) { $b += ' ' + $script:motivoBloqueo }
   $t = $(if ($pedida) { 'pedida' } elseif ($script:pantallaMotivo) { 'no-pedida:' + $script:pantallaMotivo } else { 'no-pedida' }) + ' ' + $b
   if ($script:politicas) { $t += ' ' + $script:politicas }
   if ($t.Length -gt 200) { $t = $t.Substring(0, 200) }
@@ -1758,7 +1852,7 @@ function Abre-Matrix([datetime]$ahora, [bool]$sinEspera = $false) {
   if (-not (Lanza-Minimizado $ruta)) { Log ('matrix: no se pudo abrir ' + $ruta); return 'no-abre fallo' }
   # e1.10: tras el latido, 60 s minimizando las ventanas que abra (Qt suele ignorar el minimizado del arranque).
   $script:minimizar = @{ desde = $ahora; hasta = (Get-Date).AddSeconds(60) }
-  # e1.15: si queda en otro informe, «Recuperar solo» actúa enseguida, una vez por apertura.
+  # e1.16: si queda en otro informe, «Recuperar solo» actúa enseguida, una vez por apertura.
   $script:matrixAbierto = $ahora
   Log ('matrix: no corría; el lector lo abrió minimizado (' + $ruta + ', vez ' + $veces.Count + ' en 24 h). No toca nada más de Matrix.')
   return ('abierto-por-lector ' + $ahora.ToString('yyyy-MM-dd HH:mm'))
@@ -2523,7 +2617,7 @@ $RECUP_COLUMNAS_SEG = 10
 # Errores que, sostenidos, disparan la regla automática. «Sin filas nuevas» NO está: puede ser colación o planta parada.
 $RECUP_ERRORES_AUTO = @('sin-matrix', 'sin-tabla', 'tabla-vacia', 'otro-informe', 'excepcion', 'tope-10-min', 'tabla-inestable')
 
-# e1.15: fallas seguidas que llevan a reiniciar Matrix, minutos de «sin-filas» con las Baader produciendo y cuánto vale
+# e1.16: fallas seguidas que llevan a reiniciar Matrix, minutos de «sin-filas» con las Baader produciendo y cuánto vale
 # la marca de «recién abierto».
 $RECUP_FALLAS_REINICIO = 2
 $RECUP_SIN_FILAS_MIN = 30
@@ -2639,7 +2733,7 @@ function Guarda-EstadoRecuperar([string]$ultimo) {
   } catch { Log ('recuperar.json no guardado: ' + $_.Exception.Message) }
 }
 
-# e1.15: fallas seguidas de la recuperación automática (0 sin archivo o ilegible). Guarda-Fallas dice si quedó guardado.
+# e1.16: fallas seguidas de la recuperación automática (0 sin archivo o ilegible). Guarda-Fallas dice si quedó guardado.
 function Lee-Fallas {
   try {
     $s = ([IO.File]::ReadAllText($archivoFallas)).Trim()
@@ -2954,7 +3048,7 @@ function Avisa-Recup([int]$paso, [string]$resultado) {
   return $resp
 }
 function Fin-Recup([int]$paso, [string]$resultado, [bool]$atendido = $true) {
-  # e1.15: si en esta recuperación se reinició Matrix, el texto lo dice (el resultado que se devuelve no cambia).
+  # e1.16: si en esta recuperación se reinició Matrix, el texto lo dice (el resultado que se devuelve no cambia).
   $t = $resultado
   if ($script:recupReinicio) {
     if ($t -like 'recuperado*') { $t = 'recuperado-reinicio' + $t.Substring(10) }
@@ -3220,7 +3314,7 @@ function Cierra-Matrix([string]$porque) {
   $pids = @(Pids-Matrix @(Procesos-Matrix) (Ruta-Guardada))
   if ($pids.Count -eq 0) { return 'detenido:sin-pid' }
   Anota-VecesDe $archivoCierres $cierres (Get-Date)
-  # e1.15: si el cierre no quedó anotado no hay tope que valga: no se cierra.
+  # e1.16: si el cierre no quedó anotado no hay tope que valga: no se cierra.
   if ((Lee-VecesDe $archivoCierres (Get-Date)).Count -lt $cierres.Count) { return 'detenido:sin-registro' }
   foreach ($id in $pids) {
     $c = [string](Cierra-Pid ([int]$id) $RECUP_CIERRE_ESPERA_SEG)
@@ -3230,7 +3324,7 @@ function Cierra-Matrix([string]$porque) {
   return ''
 }
 
-# e1.15: «Actualizar» y mirar si el fusionado trae filas.
+# e1.16: «Actualizar» y mirar si el fusionado trae filas.
 function Recup-Hay-Filas($v) {
   $b = Boton-Actualizar $v
   if ($b -and (Invoca-Boton $b)) { Espera $RECUP_ACTUALIZA_SEG }
@@ -3239,7 +3333,7 @@ function Recup-Hay-Filas($v) {
 }
 function Existe-Archivo([string]$ruta) { return [bool](Test-Path -LiteralPath $ruta -PathType Leaf) }
 
-# e1.15: '' = se puede reiniciar Matrix ahora | por qué no. Se mira todo justo antes de cerrar: si no se podría reabrir,
+# e1.16: '' = se puede reiniciar Matrix ahora | por qué no. Se mira todo justo antes de cerrar: si no se podría reabrir,
 # no se cierra.
 function Motivo-No-Reinicia([datetime]$ahora) {
   if (-not $script:baaderProduce) { return 'baader-sin-producir' }
@@ -3263,7 +3357,7 @@ function Motivo-No-Reinicia([datetime]$ahora) {
   return ''
 }
 
-# e1.15: cierra y abre Matrix y completa la recuperación. $null = no correspondía (no se tocó nada).
+# e1.16: cierra y abre Matrix y completa la recuperación. $null = no correspondía (no se tocó nada).
 function Reinicia-Matrix {
   $m = [string](Motivo-No-Reinicia (Get-Date))
   if ($m) {
@@ -3290,7 +3384,7 @@ function Reinicia-Matrix {
 }
 
 # La escalera. $pedido = ISO del pedido manual ('' = regla automática). Devuelve @{ resultado; paso; fin; atendido; silencio }.
-# e1.15: $inmediato = sin los 30 min de espacio (Matrix recién abierto); $sigue = completa un reinicio (no cuenta otra vez).
+# e1.16: $inmediato = sin los 30 min de espacio (Matrix recién abierto); $sigue = completa un reinicio (no cuenta otra vez).
 function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $false, [bool]$sigue = $false) {
   $script:recupPedido = $pedido
   if (-not $sigue) { $script:recupReinicio = $false }
@@ -3476,7 +3570,7 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $fa
   # Peldaño 6: el ciclo siguiente pulsa Actualizar, re-ancla por contenido y lee.
   $script:reanclar = $true
   $script:refrescarYa = $true
-  # e1.15: si lo que fallaba era el fusionado sin filas, tenerlo a la vista no basta.
+  # e1.16: si lo que fallaba era el fusionado sin filas, tenerlo a la vista no basta.
   if ($script:recupExigeFilas -and -not (Recup-Hay-Filas $v)) { return (Fin-Recup 6 'detenido:sin-filas') }
   $script:errDesde = $null
   return (Fin-Recup 6 $(if ($aMano) { 'recuperado-periodo-a-mano' } elseif ($amplio) { 'recuperado-periodo-amplio' } else { 'recuperado' }))
@@ -3492,7 +3586,7 @@ function Atiende-Recuperar([string]$errC, [bool]$clasico = $false) {
   $errAuto = $errC
   if (-not $errAuto -and $clasico) { $errAuto = 'otro-informe' }
   if (@($RECUP_ERRORES_AUTO) -contains $errAuto) { if (-not $script:errDesde) { $script:errDesde = $ahora } } else { $script:errDesde = $null }
-  # e1.15: el fusionado vacío cuenta solo mientras las Baader producen. Una lectura sana borra las fallas seguidas.
+  # e1.16: el fusionado vacío cuenta solo mientras las Baader producen. Una lectura sana borra las fallas seguidas.
   $script:recupExigeFilas = $false
   if ($errAuto -eq 'sin-filas' -and $script:baaderProduce) { if (-not $script:sinFilasDesde) { $script:sinFilasDesde = $ahora } } else { $script:sinFilasDesde = $null }
   if (-not $errAuto) { [void](Guarda-Fallas 0) }
@@ -3524,7 +3618,7 @@ function Atiende-Recuperar([string]$errC, [bool]$clasico = $false) {
   if ($n -lt 10) { return $out }
   $porError = [bool]($script:errDesde -and ($ahora - $script:errDesde).TotalMinutes -ge $n)
   $porVacia = [bool]($script:sinFilasDesde -and ($ahora - $script:sinFilasDesde).TotalMinutes -ge [math]::Max($n, $RECUP_SIN_FILAS_MIN))
-  # e1.15: el lector acaba de abrir Matrix y quedó en otro informe.
+  # e1.16: el lector acaba de abrir Matrix y quedó en otro informe.
   $abierto = $script:matrixAbierto
   $yaMismo = [bool]($abierto -and $errAuto -eq 'otro-informe' -and ($ahora - $abierto).TotalMinutes -lt $RECUP_ABIERTO_MIN)
   if (-not ($porError -or $porVacia -or $yaMismo)) { return $out }
@@ -3662,6 +3756,11 @@ $script:pantallaPedida = Pide-Pantalla
 $script:politicas = Politicas-Bloqueo
 $script:bloqueoDesde = $null
 $script:ultimoBloqueo = $null
+# e1.15: motivo del último bloqueo, muestra de uso del ciclo anterior y protector visto (solo en memoria; el log guarda la evidencia).
+$script:motivoBloqueo = $null
+$script:muestraUso = $null
+$script:motivoListo = $false
+$script:protectorVisto = ''
 # e1.7: Matrix (ruta vista, abrir si no corre) y huecos (conteos del espejo, hora a medias, ronda en curso).
 $script:abrirMatrix = $abrirMatrix
 $script:carpetaMatrix = $carpetaMatrix
@@ -3709,7 +3808,7 @@ $script:recupHasta = $null
 $script:recupFin = $false
 $script:estCActual = $null
 $script:refrescarYa = $false
-# e1.15: si las Baader producen (último envío), desde cuándo el fusionado está vacío produciendo, última apertura de Matrix
+# e1.16: si las Baader producen (último envío), desde cuándo el fusionado está vacío produciendo, última apertura de Matrix
 # por el lector aún sin atender, si se reinició Matrix en esta recuperación y si la escalera debe ver filas.
 $script:baaderProduce = $false
 $script:sinFilasDesde = $null
@@ -3728,7 +3827,9 @@ Log ('Arranque ' + $VERSION + ' (' + $script:arranque + '): equipo=' + $equipo +
 $estado = Carga-Estado
 $terminar = $false
 # Latido inmediato: Matrix queda visible como «vivo» sin esperar el primer ciclo.
-$estIni = @{ version = $VERSION; arranque = $script:arranque; actualiz = [string]$script:actualiz; ajuste = [string]$script:ajuste; filasTabla = 0; piezas = [int]$estado.piezas; primera = [string]$estado.primera; ultima = [string]$estado.ultima; rango = [string[]]@(); limite = $false; gate0 = 0; relectura = $false; vivo = ''; recarga = ''; pantalla = (Texto-Pantalla $script:pantallaPedida (Sesion-Bloqueada) (Get-Date)); matrix = ''; huecos = ''; periodo = ''; error = 'iniciando' }
+$bloqIni = Sesion-Bloqueada
+Anota-Uso $bloqIni (Get-Date)
+$estIni = @{ version = $VERSION; arranque = $script:arranque; actualiz = [string]$script:actualiz; ajuste = [string]$script:ajuste; filasTabla = 0; piezas = [int]$estado.piezas; primera = [string]$estado.primera; ultima = [string]$estado.ultima; rango = [string[]]@(); limite = $false; gate0 = 0; relectura = $false; vivo = ''; recarga = ''; pantalla = (Texto-Pantalla $script:pantallaPedida $bloqIni (Get-Date)); matrix = ''; huecos = ''; periodo = ''; error = 'iniciando' }
 $respIni = Envia @() $estIni
 if ($respIni -eq 'fin') { $terminar = $true }
 Escribe-Latido 'inicio'
@@ -3750,6 +3851,8 @@ while (-not $terminar) {
   # e1.7: el pedido de pantalla se renueva y las políticas se vuelven a leer en cada ciclo (son lecturas de registro).
   $script:pantallaPedida = Pide-Pantalla
   $script:politicas = Politicas-Bloqueo
+  # e1.15: muestra de uso con la sesión abierta; al bloquearse, el motivo (va en «pantalla» y en el log).
+  Anota-Uso $script:bloqueada (Get-Date)
   # e1.6: empieza, sigue o se cancela la recarga de historia según el archivo RECARGA.
   $marcaRec = Marca-Recarga
   if ($marcaRec -and -not $script:recarga -and $marcaRec -ne $script:recargaHecha) {
@@ -3969,7 +4072,7 @@ while (-not $terminar) {
     $espera = 5
     $refrescar = (((Get-Date) - $script:ultRefresco).TotalSeconds -ge $cada)
   }
-  # e1.15: recién abierto Matrix, 5 min mirando cada minuto para recuperar apenas quede en otro informe.
+  # e1.16: recién abierto Matrix, 5 min mirando cada minuto para recuperar apenas quede en otro informe.
   if ([int]$script:recuperarAuto -ge 10 -and $script:matrixAbierto -and ((Get-Date) - $script:matrixAbierto).TotalMinutes -lt 5) { $espera = [math]::Min($espera, $ESPERA_VIVO) }
   # e1.12: tras recuperar, el ciclo siguiente va ya: pulsa «Actualizar» y re-ancla.
   if ($script:refrescarYa) { $script:refrescarYa = $false; $espera = 5; $refrescar = $true }
