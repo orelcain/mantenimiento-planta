@@ -107,7 +107,9 @@ async function resumenGraderDeLive(db, { plantSlug, plantLineId, shiftDocId }, l
     const linea = lineaDelEspejo(plantSlug, plantLineId)
     const ventana = ventanaDeLive(live)
     if (!linea || !ventana || !shiftDocId) return null
-    const horas = horasDeVentana(ventana.startMs, ventana.endMs)
+    // Las horas que aún no empiezan no tienen nada que leer (una de holgura).
+    const { ahoraWallMs = NaN } = opciones
+    const horas = horasDeVentana(ventana.startMs, ahoraWallMs + HORA_MS < ventana.endMs ? ahoraWallMs + HORA_MS : ventana.endMs)
     const [filasPiezas, filasP0, p0Excel] = await Promise.all([
       leerFilas(db, linea, horas, 'horas', opciones),
       leerFilas(db, linea, horas, 'p0', opciones),
