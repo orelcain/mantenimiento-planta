@@ -894,6 +894,69 @@ function publicarGates(piezas, p0) {
   };
 }
 
+// apps/pwa/src/pages/monitor/p0Grader.ts
+var PAUSA_LARGA_MS = 25 * 6e4;
+var PAUSA_PZ_DESPUES = 30;
+var FUERA = "Fuera de l\xEDmites";
+var FOTO = "No le\xEDdo por fotoc\xE9lula";
+var JUNTA = "Muy junta o muy larga";
+var PUERTA = "Puerta no preparada";
+var SIN_PESO = "Sin peso";
+function motivoDe(q) {
+  const n = normMotivo(q.motivo ?? "");
+  if (n.startsWith("too close")) return JUNTA;
+  if (n) return MOTIVO_CANONICO[n] ?? q.motivo.trim();
+  return q.dueno === "mantencion" ? FOTO : q.dueno === "seteo" ? FUERA : SIN_PESO;
+}
+function detalleDe(q) {
+  if (/^calidad d$/i.test(q.calidad) || q.causa === "calidad-d") return "Calidad D";
+  const calidad = /^(todas)?$/i.test(q.calidad) ? "Otras" : q.calidad;
+  if (q.causa === "sin-gate-peso") return `${calidad}, sin gate para su peso`;
+  if (q.causa === "calidad-sin-gate") return `${calidad}, sin gate para su calidad`;
+  return `${calidad}, con gate de su calibre`;
+}
+function trasPausaLarga(ms2) {
+  for (let i = ms2.length - PAUSA_PZ_DESPUES; i > 0; i--) if (ms2[i] - ms2[i - 1] >= PAUSA_LARGA_MS) return i;
+  return 0;
+}
+function p0ComoGrader(piezas, p0) {
+  const reales = piezas.filter((p) => p.cantidad > 0);
+  const i = trasPausaLarga(reales.map((p) => Date.parse(p.ts)));
+  const desde = reales[i]?.ts ?? "";
+  const out = { pausa: i > 0 ? reales[i - 1].ts.slice(11, 16) : null, pz: { t: 0, p: 0 }, kg: { t: 0, p: 0 }, motivos: [], est: 0 };
+  for (const p of reales) {
+    const tras = p.ts >= desde;
+    const kg2 = p.gate > 0 ? p.pesoKg ?? 0 : 0;
+    out.pz.t += p.cantidad;
+    out.kg.t += kg2;
+    if (tras) {
+      out.pz.p += p.cantidad;
+      out.kg.p += kg2;
+    }
+  }
+  out.kg = { t: Math.round(out.kg.t), p: Math.round(out.kg.p) };
+  const sumar2 = (l, r, q) => {
+    let x = l.find((y) => y.r === r);
+    if (!x) {
+      x = { r, t: 0, p: 0 };
+      l.push(x);
+    }
+    x.t += q.cantidad;
+    if (q.ts >= desde) x.p += q.cantidad;
+  };
+  const det = [];
+  for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, t: 0, p: 0 });
+  for (const q of p0) {
+    if (!(q.cantidad > 0)) continue;
+    const r = motivoDe(q);
+    sumar2(out.motivos, r, q);
+    if (r === FUERA) sumar2(det, detalleDe(q), q);
+    if (!q.motivo) out.est += q.cantidad;
+  }
+  if (det.length > 0) out.motivos[0].det = det.sort((a, b) => b.t - a.t);
+  return out;
+}
+
 // apps/pwa/src/pages/monitor/tarjetasEvDatos.ts
 var MIN_MS = 6e4;
 var minAbs = (ms2) => Math.floor(ms2 / MIN_MS);
@@ -996,6 +1059,7 @@ function resumirGraderPublico(args) {
     otrosPct: pct2(orden.slice(CALIBRES_PUBLICADOS).reduce((s, [, n]) => s + n, 0)),
     lote: lote && lote !== "" ? lote : null,
     min: graderPorMinuto(pz, startMs, endMs, reparto.porPieza.filter((q) => q.dueno === "mantencion")),
+    p0Grader: p0ComoGrader(pz, reparto.porPieza),
     ...gates ? { gates } : {}
   };
 }
