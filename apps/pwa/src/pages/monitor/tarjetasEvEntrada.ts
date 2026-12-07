@@ -31,6 +31,8 @@ export interface EntradaTarjetasEv {
   imputadas: Array<{ maquinaId: string; desdeMs: number; min: number; causa: string }>
   /** Total de micro del turno con las de 0 s (`microN` de mantención); null sin dato. */
   microTotal?: number | null
+  /** Piezas por minuto del último minuto del pulso de Shoplogix; solo en vivo. */
+  ahoraCpm?: number | null
 }
 
 // ── Desde el documento del monitor ──────────────────────────────────────────
@@ -102,6 +104,7 @@ export function entradaDesdeLive(args: {
   meta: number | null
   editorMeta?: ReactNode
   planta?: string | null
+  ahoraCpm?: number | null
   lineaId?: string | null
 }): EntradaTarjetasEv | null {
   const { live } = args
@@ -133,6 +136,7 @@ export function entradaDesdeLive(args: {
     mantencion: live.mantencion?.porMaquina?.map((m) => ({ nombre: m.name, disp: m.dispTecnicaPct, fallas: m.eventosFalla })) ?? null,
     editorMeta: args.editorMeta,
     planta: args.planta ?? null,
+    ahoraCpm: cerrado ? null : args.ahoraCpm ?? null,
     lineaId: args.lineaId ?? null,
     imputadas: (live.imputadas ?? []).map((i) => ({ maquinaId: live.stopMachines?.[i.m] ?? '', desdeMs: Date.parse(i.f), min: i.s / 60, causa: i.c })),
     microTotal: live.mantencion?.porMaquina && live.mantencion.porMaquina.length > 0 ? live.mantencion.porMaquina.reduce((a, x) => a + (x.microN ?? 0), 0) : null,
