@@ -21,10 +21,10 @@ const DUENO_DE_MOTIVO: Record<string, DuenoP0> = {
   'fuera de limites': 'seteo',
 }
 
-const norm = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+export const normMotivo = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
 
 /** Nombre canónico (con tildes) de cada motivo conocido: así el detalle no depende de cómo venga escrito. */
-const MOTIVO_CANONICO: Record<string, string> = {
+export const MOTIVO_CANONICO: Record<string, string> = {
   'no leido por fotocelula': 'No leído por fotocélula',
   'puerta no preparada': 'Puerta no preparada',
   'fuera de limites': 'Fuera de límites',
@@ -127,7 +127,7 @@ export function clasificarP0(piezas: readonly PiezaEspejo[], registros: readonly
     const der = derivarP0(p, seteo, gates)
     const causa = der?.causa ?? null
     const motivo = motivos[i] ?? null
-    const duenoExacto = motivo !== null ? DUENO_DE_MOTIVO[norm(motivo)] : undefined
+    const duenoExacto = motivo !== null ? DUENO_DE_MOTIVO[normMotivo(motivo)] : undefined
     let dueno: PiezaP0['dueno']
     let exacto = false
     if (duenoExacto) {
@@ -144,7 +144,7 @@ export function clasificarP0(piezas: readonly PiezaEspejo[], registros: readonly
     out.kg += kg
     sumar(dueno === 'mantencion' ? out.mantencion : dueno === 'seteo' ? out.seteo : out.sinReparto, pieza)
     if (motivo !== null) {
-      const clave = MOTIVO_CANONICO[norm(motivo)] ?? motivo
+      const clave = MOTIVO_CANONICO[normMotivo(motivo)] ?? motivo
       const m = out.motivos[clave] ?? { pz: 0, kg: 0 }
       m.pz += p.cantidad
       m.kg += kg
@@ -241,7 +241,8 @@ export interface LineaDesglose {
   pz: number
 }
 
-const ROTULO_ESTIMADO: Partial<Record<CausaP0, string>> = {
+/** Rótulo de una causa estimada (pieza sin motivo exacto de Puerta 0). */
+export const ROTULO_ESTIMADO: Partial<Record<CausaP0, string>> = {
   'tenia-gate': 'Fotocélula o puerta (estimado)',
   'calidad-sin-gate': 'Sin gate para su calidad (estimado)',
   'sin-gate-peso': 'Sin gate para su peso (estimado)',
@@ -262,7 +263,7 @@ export function desgloseP0(r: ResumenP0): { mantencion: LineaDesglose[]; seteo: 
   for (const p of r.porPieza) {
     if (p.dueno === 'sin-reparto') continue
     const conocida = p.exacto && p.motivo !== null
-      ? MOTIVO_CANONICO[norm(p.motivo)] ?? null
+      ? MOTIVO_CANONICO[normMotivo(p.motivo)] ?? null
       : p.causa !== null ? ROTULO_ESTIMADO[p.causa] ?? null : null
     const k = conocida && orden[p.dueno].includes(conocida) ? conocida : 'Otros'
     cuenta[p.dueno].set(k, (cuenta[p.dueno].get(k) ?? 0) + p.cantidad)

@@ -71,6 +71,9 @@ test('publica el resumen sellado con el turno, una cuenta para dos monitores', a
   assert.equal(db.escritos[0].datos.graderTurno, `${FECHA}_Turno 2`)
   assert.ok(db.escritos[0].datos.grader.piezas > 0)
   assert.equal(db.pedidos.length, 16)
+  // «Gates y P0» (07-12): viaja solo acá.
+  assert.equal(db.escritos[0].datos.grader.gates.g.length, 13)
+  assert.match(db.escritos[0].datos.grader.gates.pz.s, /^(?:[0-9a-z]{2}(?:[1-9abc]|[A-L]|0[0-9a-z]))+$/)
 })
 test('la segunda lectura solo baja la hora en curso y la anterior', async () => {
   const cache = new Map()

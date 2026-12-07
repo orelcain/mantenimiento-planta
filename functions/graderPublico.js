@@ -3,6 +3,8 @@
  *
  * Las reglas de `graderEspejo*` exigen sesión y el monitor se abre sin ella, así que el servidor copia al documento
  * público del turno SOLO los totales (P0 %, Mantención/seteo, peso medio, toneladas, calibre, lote): nunca piezas.
+ * Única excepción (Orel, 07-12-2026): `vivo/grader.grader.gates.pz`, las piezas de los últimos 4 min con SOLO segundo + gate y, en Gate 0,
+ * el código de la causa. Sin peso, lote, calibre ni calidad por pieza; nunca en el documento grande ni en el historial (`conGates`).
  * La cuenta es la de la pestaña Grader: `lib/resumenGraderPublico.cjs` es la misma regla empaquetada desde la PWA
  * (`scripts/build-resumen-grader.mjs`).
  *
@@ -134,14 +136,14 @@ async function resumenGraderDeLive(db, { plantSlug, plantLineId, shiftDocId }, l
     const ventana = ventanaDeLive(live)
     if (!linea || !ventana || !shiftDocId) return null
     // Las horas que aún no empiezan no tienen nada que leer (una de holgura).
-    const { ahoraWallMs = NaN } = opciones
+    const { ahoraWallMs = NaN, conGates = false } = opciones
     const horas = horasDeVentana(ventana.startMs, ahoraWallMs + HORA_MS < ventana.endMs ? ahoraWallMs + HORA_MS : ventana.endMs)
     const [filasPiezas, filasP0, p0Excel] = await Promise.all([
       leerFilas(db, linea, horas, 'horas', opciones),
       leerFilas(db, linea, horas, 'p0', opciones),
       live.shiftClosed ? leerP0Excel(db, shiftDocId) : Promise.resolve(null),
     ])
-    return resumirGraderPublico({ filasPiezas, filasP0, p0Excel, ...ventana })
+    return resumirGraderPublico({ filasPiezas, filasP0, p0Excel, ...ventana, conGates })
   } catch (err) {
     console.warn('[graderPublico] sin resumen del grader:', err?.message ?? err)
     return undefined
@@ -201,7 +203,7 @@ async function publicarGraderVivo(db, before, after, { ahoraWallMs, sello, cache
     const ref = db.doc(`publicShiftMonitors/${d.id}/vivo/grader`)
     const base = { shiftDocId: m.shiftDocId, leidoEn: after.leidoEn ?? null, at: sello }
     if (!porTurno.has(m.shiftDocId)) {
-      porTurno.set(m.shiftDocId, Number(after.estado?.leidas) > 0 ? await resumenGraderDeLive(db, m, m.live, { cache, ahoraWallMs }) : null)
+      porTurno.set(m.shiftDocId, Number(after.estado?.leidas) > 0 ? await resumenGraderDeLive(db, m, m.live, { cache, ahoraWallMs, conGates: true }) : null)
     }
     const grader = porTurno.get(m.shiftDocId)
     // Con resumen se reemplaza el documento; sin él se conserva el de antes (si es de otro turno, `graderTurno` lo dice).

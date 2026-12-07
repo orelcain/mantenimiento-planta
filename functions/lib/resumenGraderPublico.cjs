@@ -471,7 +471,7 @@ function calibrePorPeso(g) {
 function perfil(piezas) {
   let n = 0;
   let prem = 0;
-  let kg = 0;
+  let kg2 = 0;
   const cal = {};
   const calPeso = {};
   const cali = {};
@@ -479,7 +479,7 @@ function perfil(piezas) {
     const g = gramos(p);
     if (p.gate <= 0 || !(g > 10)) continue;
     n += p.cantidad;
-    kg += p.pesoKg ?? 0;
+    kg2 += p.pesoKg ?? 0;
     if (p.calidad === "Premium") prem += p.cantidad;
     cal[p.calibre] = (cal[p.calibre] ?? 0) + p.cantidad;
     const cp = calibrePorPeso(g);
@@ -501,8 +501,8 @@ function perfil(piezas) {
     dominantePeso: domPeso,
     calidadPct: pcts(cali),
     premiumPct: n > 0 ? prem / n * 100 : null,
-    pesoMedioKg: n > 0 ? kg / n : null,
-    kg
+    pesoMedioKg: n > 0 ? kg2 / n : null,
+    kg: kg2
   };
 }
 var LOTE_MIN_PIEZAS = 30;
@@ -545,13 +545,13 @@ var DUENO_DE_MOTIVO = {
   "puerta no preparada": "seteo",
   "fuera de limites": "seteo"
 };
-var norm2 = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
+var normMotivo = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 var MOTIVO_CANONICO = {
   "no leido por fotocelula": "No le\xEDdo por fotoc\xE9lula",
   "puerta no preparada": "Puerta no preparada",
   "fuera de limites": "Fuera de l\xEDmites"
 };
-var claveCruce = (ts, kg) => `${ts.slice(0, 19)}|${kg.toFixed(2)}`;
+var claveCruce = (ts, kg2) => `${ts.slice(0, 19)}|${kg2.toFixed(2)}`;
 function cruzarPuerta0(piezas, registros) {
   const cola = /* @__PURE__ */ new Map();
   for (const r of registros) {
@@ -592,11 +592,11 @@ function clasificarP0(piezas, registros) {
     porPieza: []
   };
   g0.forEach((p, i) => {
-    const kg = p.pesoKg ?? 0;
+    const kg2 = p.pesoKg ?? 0;
     const der = derivarP0(p, seteo, gates);
     const causa = der?.causa ?? null;
     const motivo = motivos[i] ?? null;
-    const duenoExacto = motivo !== null ? DUENO_DE_MOTIVO[norm2(motivo)] : void 0;
+    const duenoExacto = motivo !== null ? DUENO_DE_MOTIVO[normMotivo(motivo)] : void 0;
     let dueno;
     let exacto = false;
     if (duenoExacto) {
@@ -607,16 +607,16 @@ function clasificarP0(piezas, registros) {
     } else {
       dueno = causa === "tenia-gate" ? "mantencion" : "seteo";
     }
-    const pieza = { ts: p.ts, cantidad: p.cantidad, kg, dueno, motivo, exacto, causa, calidad: p.calidad, calibres: der?.calibres ?? [], gatesCalibre: der?.gatesCalibre ?? {} };
+    const pieza = { ts: p.ts, cantidad: p.cantidad, kg: kg2, dueno, motivo, exacto, causa, calidad: p.calidad, calibres: der?.calibres ?? [], gatesCalibre: der?.gatesCalibre ?? {} };
     out.porPieza.push(pieza);
     out.pz += p.cantidad;
-    out.kg += kg;
+    out.kg += kg2;
     sumar(dueno === "mantencion" ? out.mantencion : dueno === "seteo" ? out.seteo : out.sinReparto, pieza);
     if (motivo !== null) {
-      const clave = MOTIVO_CANONICO[norm2(motivo)] ?? motivo;
+      const clave = MOTIVO_CANONICO[normMotivo(motivo)] ?? motivo;
       const m = out.motivos[clave] ?? { pz: 0, kg: 0 };
       m.pz += p.cantidad;
-      m.kg += kg;
+      m.kg += kg2;
       out.motivos[clave] = m;
     }
   });
@@ -628,6 +628,12 @@ function clasificarP0(piezas, registros) {
   return out;
 }
 var RAFAGA_VENTANA_MS = 15 * 6e4;
+var ROTULO_ESTIMADO = {
+  "tenia-gate": "Fotoc\xE9lula o puerta (estimado)",
+  "calidad-sin-gate": "Sin gate para su calidad (estimado)",
+  "sin-gate-peso": "Sin gate para su peso (estimado)",
+  "calidad-d": "Calidad D (estimado)"
+};
 
 // apps/pwa/src/services/grader/espejo/espejoP0.ts
 var RX_FECHA2 = /^\d{4}-\d{2}-\d{2}$/;
@@ -688,6 +694,194 @@ function elegirFuenteP0(excel, espejo, ventana) {
   if (nx === 0 && ne === 0) return null;
   if (ne > nx && espejo) return { registros: espejo, fuente: "espejo" };
   return { registros: excel, fuente: "excel" };
+}
+
+// apps/pwa/src/pages/monitor/gatesPublicar.ts
+var MIN = 6e4;
+var N_GATES = 13;
+var META_CIERRES = 4;
+var META_MIN_PIEZAS = 30;
+var GATE_FUERA_MIN = 30;
+var EVIDENCIA_PZ = 30;
+var PUB_MIN = 60;
+var PUB_P0_MIN = 20;
+var PUB_PIEZAS_S = 240;
+var esCierre = (p) => p.cantidad === 0 && p.gate >= 1 && p.gate < N_GATES && /^no aplicable$/i.test((p.cadena.split("	")[2] ?? "").trim());
+function eventosDe(piezas, p0) {
+  const out = [];
+  let k = 0;
+  for (const p of piezas) {
+    const q = p.gate === 0 ? p0[k++] : void 0;
+    const cierre = esCierre(p);
+    if (p.gate < 0 || p.gate >= N_GATES || !cierre && !(p.cantidad > 0)) continue;
+    out.push({
+      t: Date.parse(p.ts),
+      g: p.gate,
+      n: p.cantidad,
+      cierre,
+      cg: p.pesoKg != null && p.cantidad > 0 ? Math.round(p.pesoKg * 100 / p.cantidad) : null,
+      calibre: p.calibre,
+      calidad: p.calidad,
+      firma: `${p.calibre}|${p.calidad}|${p.conservacion}|${p.producto}`,
+      ...q ? { p0: q } : {}
+    });
+  }
+  return out;
+}
+function programaVigente(ps) {
+  if (ps.length === 0) return null;
+  const racha = (j2) => j2 >= 2 && ps[j2].firma === ps[j2 - 1].firma && ps[j2].firma === ps[j2 - 2].firma;
+  let j = ps.length - 1;
+  while (j >= 2 && !racha(j)) j--;
+  if (!racha(j)) return { i: ps.length - 1, e: ps[ps.length - 1] };
+  const e = ps[j];
+  let i = j;
+  for (let x = j; x >= 0; x--) {
+    if (ps[x].firma === e.firma) i = x;
+    else if (racha(x)) break;
+  }
+  return { i, e };
+}
+function limitesDe(porGate, t, primeraMs) {
+  const desdeMs = t - GATE_FUERA_MIN * MIN;
+  const vistas = /* @__PURE__ */ new Set();
+  const grupos = /* @__PURE__ */ new Map();
+  for (let g = 1; g < N_GATES; g++) {
+    const ps = porGate[g];
+    for (let j = ps.length - 1; j >= 0 && ps[j].t > desdeMs; j--) vistas.add(ps[j].calidad);
+    const v = programaVigente(ps);
+    if (!v || ps[ps.length - 1].t <= desdeMs) continue;
+    const delQ = grupos.get(v.e.calidad) ?? /* @__PURE__ */ new Map();
+    grupos.set(v.e.calidad, delQ);
+    const x = delQ.get(v.e.calibre) ?? { min: Infinity, max: -Infinity, n: 0, desde: 0, gates: [] };
+    delQ.set(v.e.calibre, x);
+    x.gates.push(g);
+    x.desde = Math.max(x.desde, ps[v.i].t);
+    for (let j = v.i; j < ps.length; j++) {
+      const p = ps[j];
+      if (p.firma !== v.e.firma || p.cg == null) continue;
+      x.min = Math.min(x.min, p.cg);
+      x.max = Math.max(x.max, p.cg);
+      x.n += p.n;
+    }
+  }
+  const porCalidad = /* @__PURE__ */ new Map();
+  for (const [calidad, m] of grupos) {
+    const o = [...m.values()].filter((x) => x.n > 0).sort((a, b) => a.min - b.min);
+    const huecos = [];
+    for (let i = 1; i < o.length; i++) {
+      const a = o[i - 1];
+      const b = o[i];
+      const tope = Math.max(...o.slice(0, i).map((x) => x.max));
+      if (a.n >= EVIDENCIA_PZ && b.n >= EVIDENCIA_PZ && tope === a.max && b.min - a.max > 1) huecos.push({ calidad, lo: a.max, hi: b.min, desde: Math.max(a.desde, b.desde), baja: a.gates, alta: b.gates });
+    }
+    const p = o[0];
+    porCalidad.set(calidad, { minimo: p && p.n >= EVIDENCIA_PZ ? { cg: p.min, desde: p.desde } : null, huecos });
+  }
+  return { vistas: t - primeraMs >= GATE_FUERA_MIN * MIN ? vistas : null, porCalidad };
+}
+function nombreGates(gs) {
+  if (gs.length > 2 && gs.every((g, i) => i === 0 || g === gs[i - 1] + 1)) return `G${gs[0]}\u2013G${gs[gs.length - 1]}`;
+  const n = gs.map((g) => `G${g}`);
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} y ${n[n.length - 1]}` : n.join("");
+}
+var kg = (cg) => `${Math.floor(cg / 100)},${String(cg % 100).padStart(2, "0")}`;
+var nombreCalidad = (c) => /^(premium|industrial)$/i.test(c) ? c : `Calidad ${c.replace(/^calidad\s*/i, "")}`;
+function causaDe(e, lim) {
+  const q = e.p0;
+  const d = q?.dueno ?? "sin-reparto";
+  if (!q || d === "sin-reparto") return { r: "Sin peso, no se puede clasificar", d };
+  if (!q.exacto) return { r: q.causa && ROTULO_ESTIMADO[q.causa] || "Sin motivo de Matrix (estimado)", d };
+  const motivo = MOTIVO_CANONICO[normMotivo(q.motivo ?? "")] ?? q.motivo ?? "";
+  if (motivo !== "Fuera de l\xEDmites") return { r: motivo, d };
+  if (lim.vistas && e.calidad && !lim.vistas.has(e.calidad)) return { r: `${nombreCalidad(e.calidad)}, ninguna gate la recibe`, d };
+  const l = lim.porCalidad.get(e.calidad);
+  if (l && e.cg != null) {
+    const h = l.huecos.find((x) => e.cg > x.lo && e.cg < x.hi && e.t >= x.desde);
+    if (h) {
+      return {
+        r: `${nombreCalidad(h.calidad)} de ${kg(h.lo + 1)} a ${kg(h.hi - 1)} kg`,
+        d,
+        h: true,
+        x: `${nombreGates(h.baja)} ${h.baja.length > 1 ? "reciben" : "recibe"} hasta ${kg(h.lo)} y ${nombreGates(h.alta)} desde ${kg(h.hi)}.`
+      };
+    }
+    if (l.minimo && e.cg < l.minimo.cg && e.t >= l.minimo.desde) return { r: "Livianas, ninguna gate recibe ese peso", d };
+  }
+  return { r: "Fuera de l\xEDmites", d };
+}
+function bines(eventos, hastaMs) {
+  const bin = new Array(N_GATES).fill(0);
+  const cierres = Array.from({ length: N_GATES }, () => []);
+  for (const e of eventos) {
+    if (e.t >= hastaMs) break;
+    if (e.cierre) {
+      cierres[e.g].push(bin[e.g]);
+      bin[e.g] = 0;
+    } else bin[e.g] += e.n;
+  }
+  return { bin, cierres };
+}
+function publicarGates(piezas, p0) {
+  const eventos = eventosDe(piezas, p0);
+  const porGate = Array.from({ length: N_GATES }, () => []);
+  for (const e of eventos) if (!e.cierre) porGate[e.g].push(e);
+  const reales = eventos.filter((e) => !e.cierre);
+  if (reales.length === 0) return null;
+  const primeraMs = reales[0].t;
+  const ultimaMs = reales[reales.length - 1].t;
+  const finMin = Math.floor(ultimaMs / MIN) + 1;
+  const t0Min = Math.max(Math.floor(primeraMs / MIN), finMin - PUB_MIN);
+  const min = finMin - t0Min;
+  const antes = bines(eventos, t0Min * MIN);
+  const lim = limitesDe(porGate, ultimaMs, primeraMs);
+  const n = Array.from({ length: N_GATES }, () => new Array(min).fill(0));
+  const cierres = Array.from({ length: N_GATES }, () => []);
+  const causas = [];
+  const porCausa = /* @__PURE__ */ new Map();
+  const d = ultimaMs / 1e3 - PUB_PIEZAS_S;
+  let s = "";
+  for (const e of eventos) {
+    const i = Math.floor(e.t / MIN) - t0Min;
+    if (i < 0 || i >= min) continue;
+    const seg = e.t / 1e3 - d;
+    const suelta = seg >= 0 && seg <= PUB_PIEZAS_S;
+    const ss = seg.toString(36).padStart(2, "0");
+    if (e.cierre) {
+      cierres[e.g].push(`${i}:${n[e.g][i]}`);
+      if (suelta) s += ss + String.fromCharCode(64 + e.g);
+      continue;
+    }
+    n[e.g][i] += e.n;
+    let que = e.g.toString(36);
+    if (e.g === 0 && i >= min - PUB_P0_MIN) {
+      const c = causaDe(e, lim);
+      let j = causas.findIndex((x) => x.r === c.r && x.d === c.d);
+      if (j < 0) j = causas.push(c) - 1;
+      porCausa.set(`${i}:${j}`, (porCausa.get(`${i}:${j}`) ?? 0) + e.n);
+      que += j.toString(36);
+    }
+    if (suelta) s += (ss + que).repeat(e.n);
+  }
+  return {
+    t0Min,
+    min,
+    g: porGate.map((ps, g) => {
+      const v = g ? programaVigente(ps)?.e : void 0;
+      return {
+        n: n[g].map((x) => x || "").join(","),
+        tot: ps.reduce((a, e) => a + e.n, 0),
+        cal: v?.calibre ?? "",
+        q: v?.calidad ?? "",
+        b: g ? antes.bin[g] : 0,
+        cs: antes.cierres[g].filter((x) => x >= META_MIN_PIEZAS).slice(-META_CIERRES),
+        c: cierres[g].join(",")
+      };
+    }),
+    p0: [...porCausa].map(([k, x]) => `${k}:${x}`).join(","),
+    causas,
+    pz: { d, s }
+  };
 }
 
 // apps/pwa/src/pages/monitor/tarjetasEvDatos.ts
@@ -773,6 +967,7 @@ function resumirGraderPublico(args) {
   const pct2 = (n) => piezasSalida > 0 ? n / piezasSalida * 100 : 0;
   const principales = orden.slice(0, CALIBRES_PUBLICADOS);
   const lote = loteVivo(pz)?.lote ?? null;
+  const gates = args.conGates ? publicarGates(pz, reparto.porPieza) : null;
   return {
     v: VERSION_RESUMEN_GRADER,
     ultima: pz[pz.length - 1].ts.slice(11, 16),
@@ -790,7 +985,8 @@ function resumirGraderPublico(args) {
     calibres: principales.map(([calibre, n]) => ({ calibre, pct: pct2(n) })),
     otrosPct: pct2(orden.slice(CALIBRES_PUBLICADOS).reduce((s, [, n]) => s + n, 0)),
     lote: lote && lote !== "" ? lote : null,
-    min: graderPorMinuto(pz, startMs, endMs, reparto.porPieza.filter((q) => q.dueno === "mantencion"))
+    min: graderPorMinuto(pz, startMs, endMs, reparto.porPieza.filter((q) => q.dueno === "mantencion")),
+    ...gates ? { gates } : {}
   };
 }
 // Annotate the CommonJS export names for ESM import in node:
