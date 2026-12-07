@@ -918,3 +918,9 @@ export function separarRotulos(yBrecha: number, yCierre: number, yMax: number, m
   if (yCierre + minDist <= yMax) return { yBrecha: yCierre + minDist, yCierre }
   return { yBrecha, yCierre: yBrecha - minDist }
 }
+
+/** true si un rótulo alineado a la izquierda de su punta taparía la curva de hoy y cabe a la derecha del «ahora» (turno recién empezado, celular). */
+export function rotuloALaDerecha(r: { curva: { x: number; y: number }[]; xFin: number; ancho: number; yTexto: number; xAhora: number; visDer: number }): boolean {
+  if (r.xAhora + 8 + r.ancho > r.visDer) return false
+  return r.curva.some((p) => p.x >= r.xFin - r.ancho - 4 && p.x <= r.xFin + 4 && p.y >= r.yTexto - 14 && p.y <= r.yTexto + 4)
+}
