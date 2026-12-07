@@ -46,7 +46,7 @@ function correr(guion) {
 }
 
 test('la versión es e1.16 y el ciclo anota el uso tras leer las políticas (y al arrancar, con el mismo bloqueo)', () => {
-  assert.match(LECTOR, /^\$VERSION = 'e1\.20'$/m)
+  assert.match(LECTOR, /^\$VERSION = 'e1\.21'$/m)
   assert.ok(LECTOR.includes('  $script:politicas = Politicas-Bloqueo\n  # e1.15: muestra de uso con la sesión abierta; al bloquearse, el motivo (va en «pantalla» y en el log).\n  Anota-Uso $script:bloqueada (Get-Date)\n'))
   assert.ok(LECTOR.includes('$bloqIni = Sesion-Bloqueada\nAnota-Uso $bloqIni (Get-Date)\n$estIni = @{'))
   // Solo lecturas: ni cambia el registro ni el protector, ni pide permisos.
