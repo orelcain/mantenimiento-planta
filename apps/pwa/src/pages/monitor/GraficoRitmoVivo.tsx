@@ -596,6 +596,10 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
               ))}
               <polyline points={puntos(ge.manual.map((q) => ({ min: q.min, v: Math.max(0, q.v) })))} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.7} strokeWidth={1.5} strokeDasharray="6 3" strokeLinejoin="round" />
               <polyline points={puntos(ge.grader)} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.85} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+              {/* Rótulo en la punta de cada línea (06-12): reemplaza su ítem en la leyenda. */}
+              {([['Grader', ge.grader[ge.grader.length - 1], ge.total, -6], ['Manual', ge.manual[ge.manual.length - 1], ge.manualFinal, -6]] as const).map(([t, q, v, dy]) => q && (
+                <text key={t} x={r1(x(q.min) - 6)} y={r1(y(Math.max(0, q.v)) + dy)} textAnchor="end" fontSize={12} className="fill-foreground tabular-nums" style={HALO} data-rotulo-linea={t}>{t} <tspan fontWeight={600}>{int(v)}</tspan></text>
+              ))}
             </g>
           )
         })()}
@@ -1656,8 +1660,6 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
   const [fijo, setFijo] = useState(false)
   /** PC: un clic con el mouse sobre la marca deja FIJO el globo de la micro y recibe el mouse (para abrir «Ver detalle»); otro clic en el gráfico lo suelta. */
   const [microFija, setMicroFija] = useState(false)
-  /* Leyenda (06-12): a la vista solo las líneas; los símbolos de los carriles detrás de «Más». */
-  const [leyendaMas, setLeyendaMas] = useState(false)
   const tipoRef = useRef('mouse')
   /* Tras un toque, WebKit inventa eventos de mouse: al desplazar la página para traer el globo a la vista, un `pointerleave` de tipo
      'mouse' lo cerraba a los ~0,3 s (medido el 02-11 en WebKit con toque, 375 px). Si lo último en el gráfico fue un dedo, el mouse no
@@ -1844,8 +1846,6 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
       {hayProy && <Muestra trazo="proy" color="var(--v2-acento)" rotulo="proyección" />}
       {modelo?.graderEje && (
         <>
-          <Muestra trazo="grader" color="rgb(var(--foreground))" opacidad={0.85} rotulo={<>Grader <b className="font-semibold text-foreground tabular-nums">{int(modelo.graderEje.total)}</b></>} />
-          <Muestra trazo="manual" color="rgb(var(--foreground))" opacidad={0.7} rotulo={<>Manual <b className="font-semibold text-foreground tabular-nums">{int(modelo.graderEje.manualFinal)}</b></>} />
           <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><svg width={10} height={10} aria-hidden><rect y={2} width={10} height={8} rx={2} fill="var(--v2-atento)" fillOpacity={0.6} /></svg>Puerta 0 por hora <b className="font-semibold text-foreground tabular-nums">{int(modelo.graderEje.p0Hora.reduce((a, h) => a + h.p0, 0))}</b></span>
         </>
       )}
@@ -1860,8 +1860,12 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
           )}
         />
       )}
-      {(
-        <span className={leyendaMas ? 'contents' : 'hidden'}>
+      <InfoLeyenda ayuda={tactil ? AYUDA_TACTIL : AYUDA_PC} />
+    </div>
+  )
+  /* Los símbolos de los carriles (06-12): en una fila justo bajo el gráfico, al lado de los carriles que explican. */
+  const leyendaCarriles = (
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-[14px] gap-y-1.5 text-[12px] leading-4 text-muted-foreground" data-leyenda-carriles="">
       {modelo && modelo.maquinas.some((q) => q.esperado != null) && (conEscalon
         ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><svg width={18} height={10} aria-hidden><path d="M0 7H8V2H18" fill="none" stroke="var(--rv-escalon)" strokeWidth={1.6} /></svg>{`ritmo andando de ${varias ? 'cada Baader' : 'la máquina'} (calculado: piezas del minuto ÷ segundos andando)`}</span>
         : <Muestra trazo="curva" color="rgb(var(--foreground))" opacidad={0.85} rotulo={`piezas por minuto de ${varias ? 'cada Baader' : 'la máquina'}`} />)}
@@ -1884,10 +1888,6 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
           {TXT_RESUMEN.marcaALaVez}
         </span>
       )}
-        </span>
-      )}
-      <button type="button" onClick={() => setLeyendaMas((v) => !v)} aria-expanded={leyendaMas} className="min-h-[28px] rounded-full bg-muted px-2.5 text-[12px] text-primary">{leyendaMas ? 'Menos' : 'Más símbolos'}</button>
-      <InfoLeyenda ayuda={tactil ? AYUDA_TACTIL : AYUDA_PC} />
     </div>
   )
   /* Bajo el gráfico: el resumen de las causas de las micro (cifra, barra, leyenda y chips). Las de 0 s no llegan con hora: solo se sabe cuántas son. */
@@ -1992,6 +1992,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
         </div>
       )}
       {/* La franja de rango (spec §6): la ventana compartida del gráfico con sus dos asas; moverla acerca o aleja. */}
+      {modeloBase && leyendaCarriles}
       {modeloBase && (
         <div className="rv-rango-caja">
           <FranjaRango totalMin={totalMin} ventana={ventana} onVentana={alVentana} puntos={modeloBase.trazo} yMax={modeloBase.yMax} />
