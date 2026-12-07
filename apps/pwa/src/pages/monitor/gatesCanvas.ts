@@ -36,9 +36,9 @@ export const BIN_SUPUESTO = 130
 const FUENTE = '-apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif'
 
 /** «8-10 lb» → «8-10»; «12-UP lb» → «12+». */
-const calibreCorto = (c: string) => c.replace(/\s*lb$/i, '').replace(/-UP$/i, '+')
+export const calibreCorto = (c: string) => c.replace(/\s*lb$/i, '').replace(/-UP$/i, '+')
 const calidadCorta = (q: string) => q.replace(/^calidad\s*/i, '').charAt(0).toUpperCase()
-const calidadLarga = (q: string) => q.replace(/^CALIDAD\s*/i, 'Calidad ')
+export const calidadLarga = (q: string) => q.replace(/^CALIDAD\s*/i, 'Calidad ')
 
 /** Sin piezas en la huella (3 min) y sin aviso: sus cifras van en gris. */
 export const gateSinPiezas = (s: EstadoGates, g: number): boolean => g > 0 && s.gates[g]!.pzMin === 0 && !s.mudas.some((m) => m.g === g)
