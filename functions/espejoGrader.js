@@ -384,7 +384,67 @@ function camposEstado({ equipo, linea, informe, leidoEn, estado, prefijo }) {
   return { equipo, linea, leidoEn, informe, estado, llave: prefijo }
 }
 
+// e1.16.1: log del lector a distancia. La PWA escribe graderEspejoPedidoLog/{linea} (pedidoEn = hora del servidor y
+// `hasta` opcional, 'AAAA-MM-DD HH:MM' en hora de planta); la ingesta lo devuelve como `logPedido` (+ `logHasta`) y el
+// lector contesta UNA vez con un envío aparte `{ v: 1, equipo, log: { pedido, hasta, lineas } }`, que va a
+// graderEspejoLog/{linea}. No es latido: no toca graderEspejoEstado.
+const PEDIDO_LOG_MAX_MS = 60 * 60 * 1000
+const RE_HASTA_LOG = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/
+const MAX_LOG_LINEAS = 150
+const MAX_LOG_LARGO = 1500
+
+/**
+ * Pedido de log vigente (1 h, como Puerta 0). `hasta` solo sale si tiene la forma 'AAAA-MM-DD HH:MM'.
+ * @returns {{logPedido: string, logHasta?: string} | null}
+ */
+function logPedidoVigente(pedidoEnMs, hasta, ahoraMs) {
+  if (typeof pedidoEnMs !== 'number' || !Number.isFinite(pedidoEnMs)) return null
+  if (typeof ahoraMs !== 'number' || !Number.isFinite(ahoraMs)) return null
+  const edad = ahoraMs - pedidoEnMs
+  if (edad < -60 * 1000 || edad > PEDIDO_LOG_MAX_MS) return null
+  const out = { logPedido: new Date(pedidoEnMs).toISOString() }
+  if (typeof hasta === 'string' && RE_HASTA_LOG.test(hasta)) out.logHasta = hasta
+  return out
+}
+
+/** Segunda limpieza (el lector ya limpia): rutas de perfil de Windows y cualquier «Bearer <llave>». */
+function limpiaLineaLog(s) {
+  return String(s)
+    .replace(/[A-Za-z]:\\(users|usuarios)\\[^\\\s"'«»]+/gi, '%USERPROFILE%')
+    .replace(/Bearer [A-Za-z0-9_-]{20,}/g, 'Bearer ***')
+    .slice(0, MAX_LOG_LARGO)
+}
+
+/**
+ * Cuerpo de la respuesta a un pedido de log.
+ * @returns {{ok: true, datos: {equipo: string, pedido: string, hasta: string, lineas: string[]}} | {ok: false, error: string}}
+ */
+function validarLog(body) {
+  if (!esObjetoPlano(body)) return { ok: false, error: 'cuerpo no es objeto' }
+  if (body.v !== VERSION_CUERPO) return { ok: false, error: 'versión no soportada' }
+  if (typeof body.equipo !== 'string' || !RE_EQUIPO.test(body.equipo)) return { ok: false, error: 'equipo no válido' }
+  const log = body.log
+  if (!esObjetoPlano(log)) return { ok: false, error: 'log no es objeto' }
+  if (typeof log.pedido !== 'string' || !RE_ISO.test(log.pedido) || Number.isNaN(Date.parse(log.pedido))) {
+    return { ok: false, error: 'pedido no válido' }
+  }
+  const hasta = log.hasta === undefined || log.hasta === null ? '' : log.hasta
+  if (typeof hasta !== 'string' || (hasta !== '' && !RE_HASTA_LOG.test(hasta))) return { ok: false, error: 'hasta no válido' }
+  if (!Array.isArray(log.lineas)) return { ok: false, error: 'lineas no es lista' }
+  if (log.lineas.length > MAX_LOG_LINEAS) return { ok: false, error: 'demasiadas líneas' }
+  for (const l of log.lineas) {
+    if (typeof l !== 'string' || l.length > MAX_LOG_LARGO) return { ok: false, error: 'línea no válida' }
+  }
+  return { ok: true, datos: { equipo: body.equipo, pedido: log.pedido, hasta, lineas: log.lineas.map(limpiaLineaLog) } }
+}
+
 module.exports = {
+  PEDIDO_LOG_MAX_MS,
+  MAX_LOG_LINEAS,
+  MAX_LOG_LARGO,
+  logPedidoVigente,
+  limpiaLineaLog,
+  validarLog,
   PEDIDO_P0_MAX_MS,
   pedidoP0Vigente,
   RECUPERAR_MAX_MS,
