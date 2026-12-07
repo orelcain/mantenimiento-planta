@@ -179,6 +179,7 @@ function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; lo
         <button type="button" aria-label="Alejar" onClick={() => zoom(1.5)} className="min-h-[44px] min-w-[44px] rounded-full bg-muted text-[16px]">−</button>
         <button type="button" aria-label="Acercar" onClick={() => zoom(0.67)} className="min-h-[44px] min-w-[44px] rounded-full bg-muted text-[16px]">+</button>
       </div>
+      <div className="relative">
       <div
         ref={ref}
         className="relative mt-3 h-[160px] cursor-pointer active:cursor-grabbing touch-pan-y select-none overflow-hidden border-b border-border"
@@ -191,15 +192,15 @@ function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; lo
         aria-label="Piezas de las Baader por minuto. Toca un minuto para abrirlo."
       >
         {barras}
+      </div>
         {hov != null && (() => {
           const ms = loMs + hov * MIN_MS
           const q = val(ms)
           const izq = ((hov - vista.a + 0.5) / vista.n) * 100
           return (
-            <div className="pointer-events-none absolute top-1 z-10 min-w-[120px] rounded-[10px] border border-border bg-card px-2.5 py-1.5 text-[12px] tabular-nums shadow-lg" style={izq > 60 ? { right: `${100 - izq + 1}%` } : { left: `${izq + 1}%` }}>
-              <b className="block text-[13px]">{hhmm(ms)} · {q.reduce((s, v) => s + v, 0)} pz</b>
-              {q.map((v, k) => <span key={k} className="block text-muted-foreground">{corto(serie.maquinas[k]?.nombre ?? `Ev ${k + 1}`)} {v} pz</span>)}
-              <span className="block text-primary">Toca para abrir</span>
+            <div className="pointer-events-none absolute bottom-[calc(100%+4px)] z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-card px-3 py-1 text-[12px] tabular-nums shadow-lg" style={{ left: `${Math.min(85, Math.max(15, izq))}%` }}>
+              <b className="text-[13px]">{hhmm(ms)} · {q.reduce((s, v) => s + v, 0)} pz</b>
+              {q.map((v, k) => <span key={k} className="ml-2 text-muted-foreground">{corto(serie.maquinas[k]?.nombre ?? `Ev ${k + 1}`)} {v}</span>)}
             </div>
           )
         })()}
