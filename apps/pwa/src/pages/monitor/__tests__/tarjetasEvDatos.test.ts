@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import fx from './fixtureEviscerado0512.json'
 import {
   barrasP0, contraOtrosTurnos, dondeSeFueron, graderPorMinuto, horaMetaCumplida, horasDelTurno, hhmm, hhmmss, interseccion, porLote,
-  graderAlineado, graderEnEje, minutosPorBarraP0, p0Seteo, textoP0, topeP0, referenciasRitmo, ritmoDeHora, ritmoTurno, tipoDeCausa, versusMaquina, versusTurnos, type GraderMinutos,
+  graderAlineado, graderEnEje, minutosPorBarraP0, peoresP0, p0Seteo, textoP0, topeP0, referenciasRitmo, ritmoDeHora, ritmoTurno, tipoDeCausa, versusMaquina, versusTurnos, type GraderMinutos,
 } from '../tarjetasEvDatos'
 
 const L = fx.live
@@ -262,7 +262,12 @@ describe('Puerta 0 por minuto', () => {
   it('sin piezas del Grader, vacío; el tope y el agrupado según el ancho', () => {
     expect(graderAlineado(g({ n: [0, 0], p0: [0, 0] }), T0 * 60_000)).toEqual([])
     expect([0, 3, 9, 12, 101].map(topeP0)).toEqual([2, 4, 10, 15, 150])
-    expect([12, 2, 0.46].map(minutosPorBarraP0)).toEqual([1, 5, 10])
+    expect([12, 2, 1.5, 1.2, 0.46].map(minutosPorBarraP0)).toEqual([1, 1, 1, 5, 10])
+  })
+  it('lleva cifra en las 3 peores barras; la que se pisa no se reemplaza por una más baja ni se marcan las de 1 pieza', () => {
+    const b = (desdeMin: number, p0: number) => ({ desdeMin, hastaMin: desdeMin + 1, n: 40, p0, pm: 0 })
+    expect(peoresP0([b(0, 2), b(20, 5), b(25, 4), b(60, 3), b(90, 3), b(120, 3)], 2).map((q) => q.desdeMin)).toEqual([20, 60])
+    expect(peoresP0([b(0, 1), b(50, 1)], 2)).toEqual([])
   })
   it('lo que cae fuera del eje va al último minuto', () => {
     const b = barrasP0({ minutos: [{ n: 2, p0: 1, pm: 1, g: 1, kg: 0 }, { n: 2, p0: 1, pm: 0, g: 1, kg: 0 }], offsetMin: 9, iniMs: T0 * 60_000, totalMin: 10, cada: 1 })

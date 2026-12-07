@@ -439,8 +439,8 @@ export function textoP0(m: { n: number; p0: number }): string {
   return `${m.p0.toLocaleString('es-CL')} pz de ${m.n.toLocaleString('es-CL')} (${((m.p0 / m.n) * 100).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %)`
 }
 
-/** Minutos por barra de la fila «Puerta 0»: los que hagan falta para que mida 4 px o más (1 con zoom; 5 en «Turno» en el PC; 10 en el celular). */
-export const minutosPorBarraP0 = (pxPorMin: number) => [1, 5, 10, 15, 30].find((c) => c * pxPorMin >= 4) ?? 60
+/** Minutos por barra de la fila «Puerta 0»: 1 desde 1,5 px por minuto (en el PC, también con el turno completo); si no, los que hagan falta para que mida 4 px (10 en el celular). */
+export const minutosPorBarraP0 = (pxPorMin: number) => (pxPorMin >= 1.5 ? 1 : [5, 10, 15, 30].find((c) => c * pxPorMin >= 4) ?? 60)
 
 /** Una barra de la fila «Puerta 0»: `[desdeMin, hastaMin)` en minutos del eje, cortada en múltiplos del reloj. */
 export interface BarraP0 { desdeMin: number; hastaMin: number; n: number; p0: number; pm: number | null }
@@ -460,6 +460,15 @@ export function barrasP0(args: { minutos: readonly MinutoGrader[]; offsetMin: nu
     b.p0 += m.p0
     if (b.pm != null) b.pm += m.pm ?? 0
   })
+  return out
+}
+
+/** Las barras que llevan su cifra escrita: de las 3 con más Puerta 0 (2 piezas o más; en empate, la primera), las que caben a `sepPx` de otra peor. La que no cabe queda sin cifra: no se marca en su lugar una más baja. */
+export function peoresP0(barras: readonly BarraP0[], pxMin: number, sepPx = 16): BarraP0[] {
+  const out: BarraP0[] = []
+  for (const b of barras.filter((q) => q.p0 >= 2).sort((a, c) => c.p0 - a.p0 || a.desdeMin - c.desdeMin).slice(0, 3)) {
+    if (out.every((q) => Math.abs(q.desdeMin - b.desdeMin) * pxMin >= sepPx)) out.push(b)
+  }
   return out
 }
 
