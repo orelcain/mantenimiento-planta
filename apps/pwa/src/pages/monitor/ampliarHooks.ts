@@ -3,6 +3,7 @@
  * capa). Van aparte de AmpliarV2.tsx para que ese archivo exporte solo componentes (recarga en caliente).
  */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { movimientoPedido, useMovimientoPedido } from './movimiento'
 
 // ── Medios ───────────────────────────────────────────────────────────────────
 
@@ -49,7 +50,8 @@ export function useTamano() {
 }
 
 /** «Reducir movimiento» del sistema: sin resorte, sin desplazamiento, sin cuentas. */
-export function useMovimientoReducido() {
+/** ¿Este equipo pide «reducir movimiento»? Sin descontar «Con movimiento»: solo para decidir si se ofrece el botón. */
+export function useSistemaReducido() {
   const q = '(prefers-reduced-motion: reduce)'
   const [r, setR] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches)
   useEffect(() => {
@@ -60,6 +62,13 @@ export function useMovimientoReducido() {
     return () => m.removeEventListener('change', f)
   }, [])
   return r
+}
+
+/** El equipo pide menos movimiento y quien mira no pidió «Con movimiento». */
+export function useMovimientoReducido() {
+  const sistema = useSistemaReducido()
+  const pedido = useMovimientoPedido()
+  return sistema && !pedido
 }
 
 /** Cierra la capa (o la hoja) en la que está el contenido: «ver ›» en el gráfico del turno necesita bajar el telón. */
@@ -128,7 +137,7 @@ export function useCuentaCifra(valor: number, durMs = 600): number {
 export function useEntradaEscalonada(ref: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const raiz = ref.current
-    if (!raiz || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (!raiz || (!movimientoPedido() && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)) return
     const items = Array.from(raiz.querySelectorAll<HTMLElement>('.v2-tarjeta, .v2-clasico > section, .v2-ritmo > section'))
     items.forEach((el, i) => {
       el.style.setProperty('--k', String(Math.min(i, 4)))

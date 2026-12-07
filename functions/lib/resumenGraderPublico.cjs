@@ -705,6 +705,7 @@ var GATE_FUERA_MIN = 30;
 var EVIDENCIA_PZ = 30;
 var PUB_MIN = 60;
 var PUB_P0_MIN = 20;
+var PUB_LOTES = 6;
 var PUB_PIEZAS_S = 240;
 var esCierre = (p) => p.cantidad === 0 && p.gate >= 1 && p.gate < N_GATES && /^no aplicable$/i.test((p.cadena.split("	")[2] ?? "").trim());
 function eventosDe(piezas, p0) {
@@ -719,6 +720,7 @@ function eventosDe(piezas, p0) {
       g: p.gate,
       n: p.cantidad,
       cierre,
+      lote: p.lote,
       cg: p.pesoKg != null && p.cantidad > 0 ? Math.round(p.pesoKg * 100 / p.cantidad) : null,
       calibre: p.calibre,
       calidad: p.calidad,
@@ -863,9 +865,17 @@ function publicarGates(piezas, p0) {
     }
     if (suelta) s += (ss + que).repeat(e.n);
   }
+  const porLote = /* @__PURE__ */ new Map();
+  for (const e of porGate.flat().sort((x, y) => x.t - y.t)) {
+    const c = porLote.get(e.lote) ?? new Array(N_GATES).fill(0);
+    c[e.g] += e.n;
+    porLote.delete(e.lote);
+    porLote.set(e.lote, c);
+  }
   return {
     t0Min,
     min,
+    lotes: [...porLote].reverse().slice(0, PUB_LOTES).map(([l, c]) => ({ l, n: c.map((x) => x || "").join(",") })),
     g: porGate.map((ps, g) => {
       const v = g ? programaVigente(ps)?.e : void 0;
       return {

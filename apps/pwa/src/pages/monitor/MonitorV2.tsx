@@ -1250,6 +1250,8 @@ export interface MonitorV2Props {
   graderTurno?: ReactNode
   /** Las 4 tarjetas de Eviscerado (`TarjetasEviscerado`, 06-12): con ellas no van la franja ni la tarjeta Grader (cada dato en una sola tarjeta). */
   tarjetasEv?: ReactNode
+  /** Lo que va justo debajo de «Ritmo en vivo» («Gates y P0»). */
+  bajoRitmo?: ReactNode
   /** Abre la hoja de las tarjetas de Eviscerado en un minuto, una hora o una detención: los enlaces del minuto elegido en «Ritmo en vivo». */
   abrirDetalleEv?: (tipo: 'min' | 'hora' | 'paro', ms: number, paro?: ParoPedido) => void
   /** Lo que cada Baader aporta al promedio y cómo se compara consigo misma (`armarAporte`): la tarjeta Ritmo y su detalle. */
@@ -1588,6 +1590,8 @@ function MonitorV2Cuerpo(p: MonitorV2Props & { rep: Reproduccion }) {
             <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">Sin el fin previsto del turno o sin la serie por minuto de Shoplogix no se puede dibujar el gráfico.</p>
           </section>
         )}
+
+      {p.bajoRitmo}
 
       {/* Cada máquina · aporte. */}
       {p.ritmoLinea
