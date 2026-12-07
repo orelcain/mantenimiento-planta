@@ -17,7 +17,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMovimientoReducido } from './ampliarHooks'
 import {
-  MIN_MS, avanzar, baseDe, cuadroRep, detenidaRep, minutoEn, minutosCerrados, posicion, proximoCambioMs, registrarSerie, repInicial,
+  MIN_MS, avanzar, baseDe, cuadroRep, detenidaRep, minutoEn, minutosCerrados, finCola, posicion, proximoCambioMs, registrarSerie, repInicial,
   reproduciendo,
   type EntradaRep, type EstadoRep, type EstadoVivo, type MinutoMaq, type Tope,
 } from './reproduccionMinuto'
@@ -110,7 +110,7 @@ export function useReproduccionMinuto(entrada: EntradaRep | null, limite: Tope |
   }, [emitir])
 
   /* Un minuto cerrado nuevo: se registra ANTES de pintar y entra a la cola. Una lectura repetida no cambia nada. */
-  const clave = entrada ? `${entrada.desdeMs}|${minutosCerrados(entrada)}|${entrada.maquinas.map((m) => m.id).join(',')}` : ''
+  const clave = entrada ? `${entrada.desdeMs}|${minutosCerrados(entrada)}|${entrada.horizonte?.seg ?? ''}|${entrada.maquinas.map((m) => m.id).join(',')}` : ''
   useLayoutEffect(() => {
     const en = entradaRef.current
     if (!en) {
@@ -155,7 +155,7 @@ export function useReproduccionMinuto(entrada: EntradaRep | null, limite: Tope |
     if (!activa || e.cerrados < 1 || e.desdeMs == null) return null
     const { j } = posicion(e)
     const iniMs = e.desdeMs + j * MIN_MS
-    return { iniMs, finMs: iniMs + MIN_MS, maquinas: minutoEn(e, j), previo: j >= 1 ? minutoEn(e, j - 1) : null, pulsoAtMs: e.pulsoAtMs, animado: e.tMs < e.desdeMs + e.cerrados * MIN_MS }
+    return { iniMs, finMs: iniMs + MIN_MS, maquinas: minutoEn(e, j), previo: j >= 1 ? minutoEn(e, j - 1) : null, pulsoAtMs: e.pulsoAtMs, animado: e.tMs < finCola(e) }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cambia con el minuto que corre y con cada serie registrada (`version`)
   }, [activa, version])
 

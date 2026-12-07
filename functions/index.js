@@ -10599,22 +10599,28 @@ exports.publicMonitorRefrescar = onRequest(
     if (req.method !== 'POST') { res.status(405).json({ error: 'METHOD_NOT_ALLOWED' }); return }
     const token = String((req.body || {}).token || '').trim()
     if (!/^[a-f0-9-]{20,64}$/.test(token)) { res.status(400).json({ error: 'BAD_REQUEST' }); return }
+    /* `vivo`: la lectura de mitad de minuto que piden solas las pantallas abiertas. Va al doc chico `vivo/pulso` y no al del
+       monitor (~400 KB, que baja entero a cada pantalla) ni a `pulse.lecturas`. */
+    const vivo = (req.body || {}).vivo === true
 
     try {
       const ref = db.collection(publicMonitorMod.COLLECTION).doc(token)
-      const snap = await ref.get()
+      const refVivo = ref.collection('vivo').doc('pulso')
+      const [snap, snapVivo] = await Promise.all([ref.get(), vivo ? refVivo.get() : null])
       const monitor = snap.exists ? snap.data() : null
       if (!monitor || String(monitor.expiresAt || '') <= new Date().toISOString()) {
         res.status(404).json({ error: 'NOT_FOUND' }); return
       }
+      if (vivo && monitor.live?.shiftClosed === true) { res.json({ ok: true, yaFresco: true, pulse: monitor.pulse ?? null }); return }
       const plantSlug = monitor.plantSlug
       if (!plantSlug) { res.status(409).json({ error: 'SIN_PLANTA' }); return }
 
       /* Throttle: si el pulso es fresco, se devuelve tal cual. No es un error
          —el usuario ve el dato más nuevo que existe— así que responde 200. */
       const pulsoActual = monitor.pulse ?? null
-      const edadSeg = pulsoActual?.at
-        ? (Date.now() - Date.parse(pulsoActual.at)) / 1000
+      const ultimaAt = [pulsoActual?.at, snapVivo?.data()?.pulse?.at].filter(Boolean).sort().pop()
+      const edadSeg = ultimaAt
+        ? (Date.now() - Date.parse(ultimaAt)) / 1000
         : Number.POSITIVE_INFINITY
       if (edadSeg < REFRESCO_MIN_SEG) {
         res.json({ ok: true, yaFresco: true, pulse: pulsoActual, esperaSeg: Math.ceil(REFRESCO_MIN_SEG - edadSeg) })
@@ -10628,10 +10634,17 @@ exports.publicMonitorRefrescar = onRequest(
         ? (opts) => queryShoplogixBearer({ accessToken: auth.accessToken, ...opts })
         : (opts) => queryShoplogix({ cookie: auth.cookie, ...opts })
 
-      const { leerPulso, componerPulso } = require('./shoplogix/pulse')
+      const { leerPulso, componerPulso, componerPulsoVivo, PLANT_MAX_CPM } = require('./shoplogix/pulse')
       const { toShoplogixTime } = require('./shoplogix/time')
       const lectura = await leerPulso({ query, plantSlug, toShoplogixTime, logger })
       if (!lectura) { res.status(502).json({ error: 'SHOPLOGIX_NO_RESPONDE' }); return }
+
+      if (vivo) {
+        const pulso = componerPulsoVivo(pulsoActual, lectura, PLANT_MAX_CPM[plantSlug])
+        await refVivo.set({ shiftDocId: monitor.shiftDocId ?? null, pulse: pulso })
+        res.json({ ok: true, yaFresco: false, pulse: pulso })
+        return
+      }
 
       const pulso = componerPulso(pulsoActual, lectura)
       await ref.update({ pulse: pulso })

@@ -395,3 +395,11 @@ test('horizonte: un bucket Unscheduled duplicado no suma al minuto en curso', ()
   ] }] })
   assert.deepStrictEqual(l.duro.horizonte.parcial.maquinas, [{ id: 'ev1', cycles: 8 }])
 })
+
+test('pulso vivo: una ráfaga a los 30 s de la lectura no vacía la historia ni la alarga', () => {
+  const { componerPulsoVivo } = require('../pulse')
+  const t = (seg) => new Date(Date.UTC(2026, 11, 7, 5, 0, seg)).toISOString()
+  const minuto = { at: t(120), totalCycles: 1000, cpm: 40, lecturas: [{ at: t(0), totalCycles: 920 }, { at: t(60), totalCycles: 960 }, { at: t(120), totalCycles: 1000 }] }
+  const p = componerPulsoVivo(minuto, { at: t(150), totalCycles: 1080 })
+  assert.deepStrictEqual(p.lecturas.map((l) => l.totalCycles), [920, 960, 1080])
+})

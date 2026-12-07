@@ -501,6 +501,15 @@ function componerPulso(previo, lectura, maxCpm = MAX_CPM_PLAUSIBLE) {
 }
 
 /**
+ * El pulso de mitad de minuto (doc `vivo/pulso`). Parte del pulso del minuto SIN su última lectura: Shoplogix suelta ~100 s de
+ * piezas de una vez y, medidas contra una lectura de hace 30 s, parecerían una discontinuidad y vaciarían `lecturas`.
+ */
+function componerPulsoVivo(delMinuto, lectura, maxCpm = MAX_CPM_PLAUSIBLE) {
+  const previas = delMinuto?.lecturas ?? []
+  return componerPulso(previas.length > 1 ? { ...delMinuto, lecturas: previas.slice(0, -1) } : delMinuto, lectura, maxCpm)
+}
+
+/**
  * El ritmo por MÁQUINA de la misma ventana que `ritmoDeVentana`: mismos
  * extremos, mismos minutos. Por eso la suma de los ritmos por máquina ES el
  * ritmo de línea — la garantía que hace legible la columna del monitor.
@@ -592,6 +601,6 @@ function ritmoDeVentana(lecturas, maxCpm = MAX_CPM_PLAUSIBLE) {
 }
 
 module.exports = {
-  leerPulso, componerPulso, lecturaDesdeProduccion, ritmoDeVentana, ritmoPorMaquinaDeVentana,
+  leerPulso, componerPulso, componerPulsoVivo, lecturaDesdeProduccion, ritmoDeVentana, ritmoPorMaquinaDeVentana,
   radiografia, MAX_LECTURAS, VENTANA_RITMO, MAX_CPM_PLAUSIBLE, PLANT_MAX_CPM, VIVO_MAX_EDAD_MIN,
 }
