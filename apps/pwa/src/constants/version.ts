@@ -8,7 +8,7 @@ export const APP_VERSION = '4.41.0' as const
 /**
  * Fecha de la versión actual
  */
-export const VERSION_DATE = '2026-12-06' as const
+export const VERSION_DATE = '2026-12-07' as const
 
 /**
  * Nombre de la versión (opcional)

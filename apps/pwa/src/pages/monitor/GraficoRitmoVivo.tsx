@@ -1926,7 +1926,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     </div>
   ) : null
   /* Los enlaces del minuto elegido a la hoja de las tarjetas (opción A del mockup, 06-12): el minuto, su hora y la detención que lo cubre. */
-  const elegido = onAbrirDetalle ? (tactil ? cursor : anclado) : null
+  const elegido = onAbrirDetalle ? (tipoRef.current === 'touch' || tipoRef.current === 'pen' ? cursor : anclado) : null
   const infoElegido = modelo && elegido ? leer(modelo, elegido.min, vivas) : null
   const enlaces = modelo && elegido && infoElegido && !infoElegido.futuro && onAbrirDetalle ? (() => {
     const ms = modelo.iniMs + Math.floor(elegido.min) * 60_000
