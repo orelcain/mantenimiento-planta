@@ -368,3 +368,30 @@ test('con turno con nombre, el arranque Unscheduled ANTERIOR no entra al pulso (
   assert.deepStrictEqual(l.porMaquina, { ev1: 300 })
   assert.ok(l.duro.serieMinuto.desde.endsWith('T00:00:00.000Z'))
 })
+
+test('horizonte: el minuto en curso llega a medias y manda la máquina más atrasada', () => {
+  const maq = (id, parcial) => ({ machineId: id, machineProduction: [bkt('0830', 10), bkt('0831', 15), ...(parcial ? [parcial] : [])] })
+  const l = lecturaDesdeProduccion({ machines: [maq('ev1', bkt('0832', 8, { dur: 25_900 })), maq('ev2', bkt('0832', 4, { dur: 14_000 }))] })
+  assert.deepStrictEqual(l.duro.horizonte, {
+    hasta: '2026-08-29T08:32:14.000Z',
+    parcial: { desde: '2026-08-29T08:32:00.000Z', seg: 14, maquinas: [{ id: 'ev1', cycles: 8 }, { id: 'ev2', cycles: 4 }] },
+  })
+  assert.deepStrictEqual(componerPulso(null, l).horizonte, l.duro.horizonte)
+  // La serie sigue siendo solo de minutos cerrados.
+  assert.deepStrictEqual(l.duro.serieMinuto.maquinas[0].cycles, [10, 15])
+})
+
+test('horizonte: si a una máquina le falta el minuto en curso, los datos llegan hasta el cierre del común', () => {
+  const l = lecturaDesdeProduccion({ machines: [
+    { machineId: 'ev1', machineProduction: [bkt('0831', 15), bkt('0832', 8, { dur: 25_000 })] },
+    { machineId: 'ev2', machineProduction: [bkt('0831', 12)] },
+  ] })
+  assert.deepStrictEqual(l.duro.horizonte, { hasta: '2026-08-29T08:32:00.000Z' })
+})
+
+test('horizonte: un bucket Unscheduled duplicado no suma al minuto en curso', () => {
+  const l = lecturaDesdeProduccion({ machines: [{ machineId: 'ev1', machineProduction: [
+    bkt('0831', 15), bkt('0832', 8, { dur: 25_000 }), bkt('0832', 8, { dur: 25_000, shift: 'Unscheduled' }),
+  ] }] })
+  assert.deepStrictEqual(l.duro.horizonte.parcial.maquinas, [{ id: 'ev1', cycles: 8 }])
+})
