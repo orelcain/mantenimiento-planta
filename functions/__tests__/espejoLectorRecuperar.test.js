@@ -107,6 +107,7 @@ $script:hayBoton = $true
 $script:cargaTrasActualizar = $false
 $script:enc = @('Especie', 'Lote', 'Fecha', 'Calibre')
 $script:ncol = 33
+$script:alFrente = $true
 `
 
 // Parte 2: las funciones finas simuladas. Se pegan DESPUÉS del bloque real para que lo pisen.
@@ -133,6 +134,9 @@ function Recup-Ventana { if ($script:procs.Count -gt 0) { return 'ventana' }; re
 function Recup-Minimizada($v) { return [bool]$script:minimizada }
 function Recup-Muestra($v) { $script:bit.Add('muestra'); $script:ev.Add('muestra'); return $true }
 function Recup-Oculta($v) { $script:bit.Add('oculta'); return $true }
+function Recup-Activa($v) { return [bool]$script:alFrente }
+$script:nombresItems = @{}
+function Nombre-Item($el) { $n = $script:nombresItems[[string]$el]; if ($n) { return [string]$n }; return '' }
 function Recup-Informes($v) { $script:ev.Add('informes'); return @{ cat = 'cat'; area = 'area'; items = @('i1', 'i2', 'i3') } }
 function Info-Item($el) {
   if ($el -eq 'area') { return @{ habilitado = $true; rect = @{ x = 0.0; y = 0.0; w = 200.0; h = 300.0 } } }
@@ -379,7 +383,7 @@ test('peldaño 4: elige el ÚLTIMO ítem HABILITADO (si el último está deshabi
 
 test('detiene en el 4 si el clic no carga el fusionado en 30 s: no sigue al periodo ni re-ancla', { skip: !PS }, () => {
   const salida = correr(['$script:cargaFusion = $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', "'espera=' + $script:tiempo + ' reanclar=' + $script:reanclar"].join('\n'))
-  assert.ok(salida[0].startsWith('res=detenido:no-cargo-fusionado|it=1/3,pr=3,hab=3,min=0,act=1,enc=Especie|Lote|Fecha+30 paso=4 atendido=True bit=clic:i3,actualiza,clic:i2,actualiza,clic:i1,actualiza'), salida[0])
+  assert.ok(salida[0].startsWith('res=detenido:no-cargo-fusionado|it=1/3,pr=3,hab=3,min=0,act=1,enc=Especie|Lote|Fecha+30,nom=0/0,fg=1,vis=3:?~2:?~1:? paso=4 atendido=True bit=clic:i3,actualiza,clic:i2,actualiza,clic:i1,actualiza'), salida[0])
   assert.ok(/^espera=\d+ reanclar=False$/.test(salida[1]) && Number(/\d+/.exec(salida[1])[0]) >= 30, salida[1])
 })
 
@@ -882,3 +886,110 @@ test('e1.14 · ciclo: el fusionado vacío es «sin-filas» (no «tabla-inestable
   ])
 })
 // ---- fin e1.14 ----
+// ---- e1.14.1: el fusionado por nombre, la ventana activa y los nombres en el diagnóstico ----
+const FUSION_NOMBRE = 'Puerta 0 + Pieza pieza grader + extras'
+
+test('e1.14.1 · Es-Nombre-Fusion: el nombre con o sin tildes, mayúsculas o espacios; nunca el clásico ni «Puerta 0» solos', { skip: !PS }, () => {
+  const salida = correr([
+    "@('Puerta 0 + Pieza pieza grader + extras', 'PUERTA 0 + PIEZA PIEZA GRADER + EXTRAS', '  Puerta  0 +Pieza pieza grader+ extras ', 'Puerta 0 + Pieza pieza grader + extras (copia)') | ForEach-Object { 'si=' + (Es-Nombre-Fusion $_) }",
+    "@('Pieza pieza Grader', 'Puerta 0', 'Puerta 0 + Pieza pieza Grader', '', 'Extras') | ForEach-Object { 'no=' + (Es-Nombre-Fusion $_) }",
+    "'clasico=' + (Es-Nombre-Clasico 'Pieza pieza Grader') + ',' + (Es-Nombre-Clasico $FUSION)",
+  ].join('\n').replace('$FUSION', `'${FUSION_NOMBRE}'`))
+  assert.deepStrictEqual(salida.slice(0, 4), ['si=True', 'si=True', 'si=True', 'si=True'])
+  assert.deepStrictEqual(salida.slice(4, 9), ['no=False', 'no=False', 'no=False', 'no=False', 'no=False'])
+  assert.strictEqual(salida[9], 'clasico=True,False')
+})
+
+test('e1.14.1 · hallado por nombre (aunque no sea el último): pulsa SOLO ese y recupera', { skip: !PS }, () => {
+  const salida = correr([
+    `$script:nombresItems = @{ i1 = '${FUSION_NOMBRE}'; i2 = 'Pieza pieza Grader'; i3 = 'Turnos' }`,
+    "function Recup-Clic($el) { $script:bit.Add('clic:' + $el); if ($el -eq 'i1') { $script:informe = 'fusion' }; return '' }",
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+    "'log=' + (($script:logs | Where-Object { $_ -like '*paso 4*' }) -join ' // ')",
+  ].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado paso=6 atendido=True bit=clic:i1,periodo:Últimas 24 horas')
+  assert.ok(salida[1].includes('fusionado por nombre=ítem 1') && salida[1].includes(FUSION_NOMBRE), salida[1])
+})
+
+test('e1.14.1 · el fusionado pulsado y la tabla sin columnas (planta sin producción): no prueba otros, se detiene con su motivo y pide re-anclar', { skip: !PS }, () => {
+  const salida = correr([
+    `$script:nombresItems = @{ i1 = 'Turnos'; i2 = '${FUSION_NOMBRE}'; i3 = 'Pieza pieza Grader' }`,
+    "$script:cargaFusion = $false; $script:enc = @(); $script:ncol = 0; $script:minimizada = $true",
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+    "'reanclar=' + $script:reanclar + ' ya=' + $script:refrescarYa",
+    '$script:matrixTexto',
+    '$script:matrixTexto.Length',
+  ].join('\n'))
+  assert.ok(salida[0].startsWith('res=detenido:fusionado-sin-columnas|it=2/3,pr=1,hab=3,min=1,act=1,enc=+0,nom=2/3,fg=1,vis=2:puerta_0_+_pie~3:pieza_pieza_gr~1:turnos '), salida[0])
+  assert.ok(salida[0].endsWith('paso=4 atendido=True bit=muestra,clic:i2,actualiza,oculta'), salida[0])
+  assert.strictEqual(salida[1], 'reanclar=True ya=True')
+  assert.ok(FORMATO_MATRIX.test(salida[2]), salida[2])
+  assert.ok(Number(salida[3]) <= 200)
+})
+
+test('e1.14.1 · sin nombre que calce, por posición y sin el clásico: nunca «Pieza pieza Grader» ni deja de declarar los nombres', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:nombresItems = @{ i1 = 'Turnos'; i2 = 'Puerta 0'; i3 = 'Pieza pieza Grader' }",
+    "$script:cargaFusion = $false; $script:alFrente = $false",
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+  ].join('\n'))
+  assert.ok(salida[0].includes('bit=clic:i2,actualiza,clic:i1,actualiza') && !salida[0].includes('clic:i3'), salida[0])
+  assert.ok(salida[0].startsWith('res=detenido:no-cargo-fusionado|it=1/3,pr=2,') && salida[0].includes(',nom=0/3,fg=0,vis=2:puerta_0~1:turnos~3:pieza_pieza_gr'), salida[0])
+})
+
+test('e1.14.1 · con 23 informes de nombre largo y pedido ISO, la clave matrix cabe en 200, conserva la hora y pone primero el pulsado', { skip: !PS }, () => {
+  const salida = correr([
+    "$lista = @(1..23 | ForEach-Object { 'i' + $_ })",
+    "function Recup-Informes($v) { return @{ cat = 'cat'; area = 'area'; items = $lista } }",
+    "function Info-Item($el) { if ($el -eq 'area') { return @{ habilitado = $true; rect = @{ x = 0.0; y = 0.0; w = 200.0; h = 300.0 } } }; return @{ habilitado = $true; rect = @{ x = 0.0; y = 10.0; w = 200.0; h = 35.0 } } }",
+    "foreach ($i in $lista) { $script:nombresItems[$i] = 'Informe de producción número ' + $i + ' con nombre larguísimo' }",
+    `$script:nombresItems['i21'] = '${FUSION_NOMBRE}'`,
+    "$script:cargaFusion = $false; $script:enc = @(); $script:ncol = 0",
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    '$script:matrixTexto',
+    '$script:matrixTexto.Length',
+  ].join('\n'))
+  assert.ok(FORMATO_MATRIX.test(salida[0]), salida[0])
+  assert.ok(Number(salida[1]) <= 200, salida[1])
+  assert.ok(salida[0].includes('fusionado-sin-columnas|it=21/23,pr=1,hab=23') && salida[0].includes(',nom=21/23,fg=1,vis=21:puerta_0_+_pie~23:informe_de_pro~'), salida[0])
+  assert.ok(/~\+\d+ \d{2}:\d{2}$/.test(salida[0]), salida[0])
+})
+
+test('e1.14.1 · Texto-Recup recorta el resultado y no la hora', { skip: !PS }, () => {
+  const salida = correr([`Texto-Recup '${PEDIDO}' 4 ('detenido:' + ('x' * 400)) ([datetime]'2026-12-07 00:41:00')`].join('\n'))
+  assert.strictEqual(salida[0].length, 200)
+  assert.ok(salida[0].endsWith('x 00:41') && FORMATO_MATRIX.test(salida[0]), salida[0])
+})
+
+test('e1.14.1 · la ventana se activa ANTES de buscar «Informes», solo con llamadas de Windows (sin teclado ni mouse)', { skip: !PS }, () => {
+  const salida = correr([
+    "function Recup-Activa($v) { $script:ev.Add('activa'); return $true }",
+    '$script:minimizada = $true',
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    "$script:ev -join ','",
+  ].join('\n'))
+  assert.ok(salida[0].startsWith('muestra,e1,activa,informes'), salida[0])
+  const act = funcion('Recup-Activa') + funcion('Prepara-Activar')
+  assert.ok(act.includes('AttachThreadInput') && act.includes('SetForegroundWindow') && act.includes('EspejoGrader.Activar'))
+  // El periodo del ciclo normal sigue mostrando sin activar (SW_SHOWNOACTIVATE).
+  assert.ok(LECTOR.includes('function Recup-Muestra($ventana) { return (Recup-ShowWindow $ventana 4) }'))
+})
+test('e1.14.1 · con e1.14: el fusionado por nombre y la tabla vacía (aún tras «Última semana») se detiene en «tabla-vacia» con los nombres y pide re-anclar', { skip: !PS }, () => {
+  const salida = correr([
+    VACIA,
+    "$script:ampliaSirve = $false",
+    `$script:nombresItems = @{ i1 = 'Turnos'; i2 = '${FUSION_NOMBRE}'; i3 = 'Pieza pieza Grader' }`,
+    `$r = Recuperar-Matrix '${PEDIDO}' $false`,
+    'Resumen $r',
+    "'reanclar=' + $script:reanclar",
+    '$script:matrixTexto',
+  ].join('\n'))
+  assert.ok(salida[0].startsWith('res=detenido:tabla-vacia|it=2/3,pr=1,') && salida[0].includes(',nom=2/3,fg=1,vis=2:puerta_0_+_pie'), salida[0])
+  assert.ok(!salida[0].includes('clic:i3') && !salida[0].includes('clic:i1'), salida[0])
+  assert.strictEqual(salida[1], 'reanclar=True')
+  assert.ok(FORMATO_MATRIX.test(salida[2]) && salida[2].length <= 200, salida[2])
+})
+// ---- fin e1.14.1 ----

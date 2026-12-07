@@ -255,6 +255,16 @@ $ErrorActionPreference = 'Continue'
 #     en ese y, si sigue igual, lo devuelve y se detiene con «tabla-vacia». Si probó otros y ninguno era, vuelve a pulsar
 #     el último. El diagnóstico suma filas, columnas, grillas, «Limitar», inicio del rango y ventanas de Matrix.
 #   · Probado contra una tabla Qt 5.15 de laboratorio; sin verificar en el Matrix de planta.
+# e1.14.1 — recuperar Matrix busca el informe fusionado por NOMBRE (07-12: en planta pulsó los 3 últimos ítems y ninguno).
+#   · Peldaño 4: el ítem de «Informes» se busca por nombre, «Puerta 0 + Pieza pieza grader + extras» (normalizado; nunca
+#     «Pieza pieza Grader» ni «Puerta 0» solos). Hallado, se pulsa SOLO ese; si la tabla queda sin columnas (planta sin
+#     producción: Qt 5 no da encabezados con 0 filas) se detiene con «fusionado-sin-columnas» y pide re-anclar, sin
+#     probar otros informes. La posición (del último hacia arriba, sin el clásico) queda solo de respaldo sin nombre.
+#   · La ventana de Matrix se restaura y se ACTIVA antes de pulsar (AttachThreadInput + SetForegroundWindow, sin teclado
+#     ni mouse) y se espera hasta 10 s a que la tabla tenga columnas. Al terminar se vuelve a minimizar si lo estaba.
+#   · El diagnóstico de la clave «matrix» suma nom=<ítem hallado>/<ítems con nombre>, fg=<ventana al frente> y los nombres
+#     de los ítems vistos, recortados (pulsados primero, luego los de puerta/pieza/extra, luego los últimos), sin pasar
+#     de 200. La lista entera va a lector.log. Sin claves nuevas en el latido (ya son 24).
 # e1.15 — por qué se bloqueó la sesión (07-12: el sábado 05-12 a las 16:10 quedó bloqueada hasta el lunes).
 #   · Microsoft documenta que SetThreadExecutionState «no impide que se ejecute el protector de pantalla»: el pedido de
 #     pantalla despierta de e1.7/e1.8 no frena un protector con contraseña (la política de TI de 300 s).
@@ -263,7 +273,7 @@ $ErrorActionPreference = 'Continue'
 #     ser administrador, los eventos 4802/4800 del registro Security (si no se puede, se ignora sin ruido).
 #   · Resultado en la clave «pantalla», sin clave nueva: 'motivo=protector|manual|incierto(scr,inact=Ns,previa=Ns,ev=N)'
 #     justo después de la fecha del bloqueo. La evidencia cruda queda en lector.log. Sin administrador, solo lecturas.
-#   · Va sobre e1.14 (tabla vacía): se construyó en paralelo y se rebasó encima.
+#   · Va sobre e1.14 y e1.14.1: se construyó en paralelo y se unió encima.
 $VERSION = 'e1.15'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
@@ -2580,6 +2590,9 @@ $RECUP_ITEMS_MAX = 3
 $RECUP_ACTUALIZA_SEG = 30
 $RECUP_REACOMODA_SEG = 1
 $RECUP_PERIODO = 'Últimas 24 horas'
+# e1.14.1: el informe fusionado se busca por este nombre; y hasta 10 s a que la tabla tenga columnas tras activar Matrix.
+$RECUP_NOMBRE_FUSION = 'Puerta 0 + Pieza pieza grader + extras'
+$RECUP_COLUMNAS_SEG = 10
 # Errores que, sostenidos, disparan la regla automática. «Sin filas nuevas» NO está: puede ser colación o planta parada.
 $RECUP_ERRORES_AUTO = @('sin-matrix', 'sin-tabla', 'tabla-vacia', 'otro-informe', 'excepcion', 'tope-10-min', 'tabla-inestable')
 
@@ -2607,9 +2620,12 @@ function Minutos-Auto([string]$crudo) {
 function Texto-Recup([string]$pedido, [int]$paso, [string]$resultado, [datetime]$ahora) {
   $p = $(if ($pedido) { $pedido } else { 'auto' })
   $r = (([string]$resultado) -replace '\\s+', '-')
-  $t = 'recup ' + $p + ' paso=' + $paso + '/' + $RECUP_PASOS + ' ' + $r + ' ' + $ahora.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-  if ($t.Length -gt 200) { $t = $t.Substring(0, 200) }
-  return $t
+  $pre = 'recup ' + $p + ' paso=' + $paso + '/' + $RECUP_PASOS + ' '
+  $suf = ' ' + $ahora.ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+  # e1.14.1: se recorta el resultado (no el total), para que la hora del final no se pierda.
+  $max = 200 - $pre.Length - $suf.Length
+  if ($r.Length -gt $max) { $r = $r.Substring(0, [math]::Max(1, $max)) }
+  return ($pre + $r + $suf)
 }
 
 # PIDs cuyo .exe es EXACTAMENTE la ruta guardada ($procesos = @{ Id; Ruta; Responde }). Sin ruta guardada: ninguno.
@@ -2781,8 +2797,49 @@ function Recup-ShowWindow($ventana, [int]$cmd) {
   } catch { return $false }
 }
 # SW_SHOWNOACTIVATE (4): la muestra sin quitarle el foco a nadie. SW_SHOWMINNOACTIVE (7): la vuelve a minimizar.
+# (La recuperación además la activa con Recup-Activa; el periodo del ciclo normal no.)
 function Recup-Muestra($ventana) { return (Recup-ShowWindow $ventana 4) }
 function Recup-Oculta($ventana) { return (Recup-ShowWindow $ventana 7) }
+
+# e1.14.1: tipo aparte (Prepara-Nativos no recompila si EspejoGrader.Recuperar ya existe).
+function Prepara-Activar {
+  if ('EspejoGrader.Activar' -as [type]) { return $true }
+  try {
+    $def = '[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); ' +
+      '[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); ' +
+      '[DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr h); ' +
+      '[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr p); ' +
+      '[DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool unir); ' +
+      '[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h); ' +
+      '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd); ' +
+      '[DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();'
+    Add-Type -Namespace EspejoGrader -Name Activar -MemberDefinition $def -ErrorAction Stop
+    return $true
+  } catch { Log ('recuperar: no se pudo preparar la activación: ' + $_.Exception.Message); return $false }
+}
+# Trae Matrix al frente y la activa: une la entrada con la del hilo de la ventana del frente (el bloqueo de primer plano
+# de Windows no deja a un proceso oculto activar otra ventana) y llama SetForegroundWindow. Sin teclado ni mouse.
+# $true = Matrix quedó al frente.
+function Recup-Activa($ventana) {
+  if (-not (Prepara-Activar)) { return $false }
+  $Win = [EspejoGrader.Activar]
+  $h = [IntPtr]::Zero
+  try { $h = [IntPtr][int]$ventana.Current.NativeWindowHandle } catch { }
+  if ($h -eq [IntPtr]::Zero) { return $false }
+  try {
+    $fg = $Win::GetForegroundWindow()
+    if ($fg -eq $h -and -not $Win::IsIconic($h)) { return $true }
+    $yo = $Win::GetCurrentThreadId()
+    $suyo = [uint32]0
+    if ($fg -ne [IntPtr]::Zero) { $suyo = $Win::GetWindowThreadProcessId($fg, [IntPtr]::Zero) }
+    $unido = $false
+    if ($suyo -ne 0 -and $suyo -ne $yo) { $unido = [bool]$Win::AttachThreadInput($yo, $suyo, $true) }
+    # SW_RESTORE (9) si sigue minimizada: en planta, minimizada o sin activar, Qt no cargó la tabla (07-12).
+    try { if ($Win::IsIconic($h)) { [void]$Win::ShowWindow($h, 9) }; [void]$Win::BringWindowToTop($h); [void]$Win::SetForegroundWindow($h) }
+    finally { if ($unido) { [void]$Win::AttachThreadInput($yo, $suyo, $false) } }
+    return ($Win::GetForegroundWindow() -eq $h)
+  } catch { Log ('recuperar: activar Matrix: ' + $_.Exception.Message); return $false }
+}
 
 # Panel «Informes»: la categoría de nombre «Informes» o, si las categorías no traen nombre y son 3, la 2.ª (Resultados,
 # Informes, Configuración). @{ cat; area; items } con los MenuItem en orden de pantalla (los de una categoría plegada
@@ -2989,16 +3046,111 @@ function Indices-Habilitados($items) {
   for ($i = 0; $i -lt $l.Count; $i++) { if ((Info-Item $l[$i]).habilitado) { $r.Add($i) } }
   return $r.ToArray()
 }
+# e1.14.1: nombre visible de un ítem de «Informes». Si el MenuItem de Qt no trae Name, el de su primer hijo con nombre.
+function Nombre-Item($el) {
+  $n = ''
+  try { $n = ([string]$el.Current.Name).Trim() } catch { }
+  if ($n) { return $n }
+  try {
+    foreach ($h in @($el.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition))) {
+      $t = ''
+      try { $t = ([string]$h.Current.Name).Trim() } catch { }
+      if ($t) { return $t }
+    }
+  } catch { }
+  return ''
+}
+# Texto sin tildes, minúsculas y SOLO letras y dígitos: «Puerta 0 + Pieza pieza grader + extras» = puerta0piezapiezagraderextras.
+function Compacta-Nombre([string]$s) { return ((Normaliza-Texto $s) -replace '[^a-z0-9]', '') }
+# ¿Es el informe fusionado? El nombre exacto (normalizado) o uno que traiga «puerta 0», «pieza» y «extra» a la vez. Nunca
+# «Pieza pieza Grader» ni «Puerta 0» solos.
+function Es-Nombre-Fusion([string]$s) {
+  $c = Compacta-Nombre $s
+  if (-not $c) { return $false }
+  if ($c -eq (Compacta-Nombre $RECUP_NOMBRE_FUSION)) { return $true }
+  return ($c.Contains('puerta0') -and $c.Contains('pieza') -and $c.Contains('extra'))
+}
+# El clásico «Pieza pieza Grader»: la recuperación por posición no lo pulsa (no es lo que se busca).
+function Es-Nombre-Clasico([string]$s) { return ((Compacta-Nombre $s) -eq 'piezapiezagrader') }
+# Nombres de todos los ítems, en orden de pantalla ('' si no trae).
+function Nombres-Lista($items) {
+  $r = New-Object System.Collections.Generic.List[string]
+  foreach ($it in @($items)) { $r.Add([string](Nombre-Item $it)) }
+  return $r.ToArray()
+}
+# Índice del fusionado entre los habilitados ($hab, índices en orden de pantalla); -1 si ninguno calza.
+function Indice-Fusion($nombres, $hab) {
+  $n = @($nombres)
+  foreach ($i in @($hab)) { if ([int]$i -lt $n.Count -and (Es-Nombre-Fusion ([string]$n[[int]$i]))) { return [int]$i } }
+  return -1
+}
+# Índices a pulsar: hallado por nombre, SOLO ese. Si no, respaldo por posición: del último habilitado hacia arriba, sin
+# el clásico, como mucho $RECUP_ITEMS_MAX.
+function Candidatos-Recup($nombres, $hab, [int]$idxNom) {
+  if ($idxNom -ge 0) { return @($idxNom) }
+  $n = @($nombres)
+  $h = @($hab)
+  $r = New-Object System.Collections.Generic.List[int]
+  for ($c = $h.Count - 1; $c -ge 0 -and $r.Count -lt $RECUP_ITEMS_MAX; $c--) {
+    $i = [int]$h[$c]
+    if ($i -lt $n.Count -and (Es-Nombre-Clasico ([string]$n[$i]))) { continue }
+    $r.Add($i)
+  }
+  return $r.ToArray()
+}
 # Nombres de los ítems con + (habilitado) o - (deshabilitado), para lector.log.
 function Nombres-Items($items) {
   $r = @()
   foreach ($it in @($items)) {
-    $n = ''
-    try { $n = ([string]$it.Current.Name).Trim() } catch { }
+    $n = [string](Nombre-Item $it)
     $h = $(if ((Info-Item $it).habilitado) { '+' } else { '-' })
     $r += ($h + $n)
   }
   return ($r -join ' | ')
+}
+# e1.14.1: diagnóstico de nombres para la clave «matrix», de $max caracteres como mucho (puede quedar ''):
+# «,nom=<ítem hallado (1..n) o 0>/<ítems con nombre>,fg=<0|1>,vis=<n1>~<n2>~…~+<resto>». Cada nombre: sin tildes,
+# minúsculas, «_» por los espacios, solo [a-z0-9_+] y 14 caracteres. Orden: los pulsados, los que traen
+# puerta/pieza/extra y luego desde el último hacia arriba; '?' = ítem sin nombre.
+function Diag-Nombres($nombres, [int]$idxNom, $pulsados, [bool]$fg, [int]$max) {
+  $n = @($nombres)
+  $conNombre = @($n | Where-Object { $_ }).Count
+  $t = ',nom=' + ($idxNom + 1) + '/' + $conNombre + ',fg=' + [int]$fg
+  if ($t.Length -gt $max) { return '' }
+  $orden = New-Object System.Collections.Generic.List[int]
+  foreach ($i in @($pulsados)) { if ([int]$i -ge 0 -and [int]$i -lt $n.Count -and -not $orden.Contains([int]$i)) { $orden.Add([int]$i) } }
+  for ($i = $n.Count - 1; $i -ge 0; $i--) {
+    if (-not $orden.Contains($i) -and ((Compacta-Nombre ([string]$n[$i])) -match 'puerta|pieza|extra')) { $orden.Add($i) }
+  }
+  for ($i = $n.Count - 1; $i -ge 0; $i--) { if (-not $orden.Contains($i)) { $orden.Add($i) } }
+  $vis = ''
+  $k = 0
+  foreach ($i in $orden) {
+    $s = ((Normaliza-Texto ([string]$n[$i])) -replace '\\s+', '_') -replace '[^a-z0-9_+]', ''
+    if ($s.Length -gt 14) { $s = $s.Substring(0, 14) }
+    if (-not $s) { $s = '?' }
+    $s = ($i + 1).ToString() + ':' + $s
+    $sep = $(if ($k -eq 0) { ',vis=' } else { '~' })
+    $resto = '~+' + ($orden.Count - $k - 1)
+    $cabe = $max - $t.Length - $vis.Length - $sep.Length - $s.Length
+    if ($k -lt $orden.Count - 1) { $cabe -= $resto.Length }
+    if ($cabe -lt 0) { break }
+    $vis += $sep + $s
+    $k++
+  }
+  if ($k -gt 0 -and $k -lt $orden.Count) { $vis += '~+' + ($orden.Count - $k) }
+  return ($t + $vis)
+}
+# e1.14.1: espera hasta $maxSeg s a que la tabla tenga columnas (Qt pinta al activar). Devuelve la última Foto.
+function Espera-Columnas([int]$maxSeg) {
+  $seg = 0
+  $ff = Foto
+  while ((-not $ff -or [int]$ff.ncol -le 0) -and $seg -lt $maxSeg) {
+    Espera 2
+    $seg += 2
+    $ff = Foto
+  }
+  return $ff
 }
 # Pulsa «Actualizar» con InvokePattern (como Ciclo). $true = pulsado.
 function Invoca-Boton($boton) {
@@ -3152,8 +3304,8 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
     $pasada++
   }
 
-  # Peldaños 3 y 4: «Informes» a la vista y clic por mensaje al último ítem (el fusionado). La ventana minimizada se
-  # muestra sin activar y se vuelve a minimizar pase lo que pase.
+  # Peldaños 3 y 4: «Informes» a la vista y clic por mensaje al ítem del fusionado (por nombre; e1.14.1). La ventana se
+  # restaura y se ACTIVA (e1.14.1) y, si estaba minimizada, se vuelve a minimizar pase lo que pase.
   $v = Recup-Ventana
   if (-not $v) { return (Fin-Recup 3 'detenido:sin-ventana') }
   $oculta = [bool](Recup-Minimizada $v)
@@ -3162,7 +3314,11 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
   $detenido = ''
   $amplio = $false
   $pasoFalla = 3
+  $sinColumnas = $false
   try {
+    # e1.14.1: al frente y activa (minimizada o sin activar, Qt no cargó la tabla en planta) y hasta 10 s a que pinte.
+    $fgOk = [bool](Recup-Activa $v)
+    [void](Espera-Columnas $RECUP_COLUMNAS_SEG)
     $f = Foto
     if (-not $f.fusion) {
       [void](Avisa-Recup 3 'en-curso')
@@ -3173,16 +3329,21 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
         $inf = Recup-Informes $v
         $nItems = @($inf.items).Count
         $hab = @(Indices-Habilitados $inf.items)
-        Log ('recuperar: paso 4: ' + $nItems + ' ítems, ' + $hab.Count + ' habilitados [' + (Nombres-Items $inf.items) + '], ventana minimizada=' + $oculta)
-        if ($hab.Count -eq 0) { $detenido = 'detenido:sin-item-habilitado' }
+        $nombres = @(Nombres-Lista $inf.items)
+        $idxNom = [int](Indice-Fusion $nombres $hab)
+        $cands = @(Candidatos-Recup $nombres $hab $idxNom)
+        Log ('recuperar: paso 4: ' + $nItems + ' ítems, ' + $hab.Count + ' habilitados [' + (Nombres-Items $inf.items) + '], ventana minimizada=' + $oculta + ', al frente=' + $fgOk + ', fusionado por nombre=' + $(if ($idxNom -ge 0) { 'ítem ' + ($idxNom + 1) } else { 'no (por posición)' }))
+        if ($hab.Count -eq 0 -or $cands.Count -eq 0) { $detenido = 'detenido:sin-item-habilitado' }
         $ok = $false
         $probados = 0
         $ult = $null
         $act = $false
         $idx = -1
-        # Del último habilitado hacia arriba, como mucho $RECUP_ITEMS_MAX: clic, espera; sin fusionado, «Actualizar» una vez y espera.
-        for ($c = 0; $c -lt $RECUP_ITEMS_MAX -and $c -lt $hab.Count -and -not $ok -and -not $detenido; $c++) {
-          $idx = [int]$hab[$hab.Count - 1 - $c]
+        $pulsados = New-Object System.Collections.Generic.List[int]
+        # Hallado por nombre: solo ese. Si no, del último habilitado hacia arriba (sin el clásico), como mucho $RECUP_ITEMS_MAX:
+        # clic, espera; sin fusionado, «Actualizar» una vez y espera.
+        for ($c = 0; $c -lt $cands.Count -and -not $ok -and -not $detenido; $c++) {
+          $idx = [int]$cands[$c]
           if ($c -gt 0) {
             $e = [string](Recup-Asegura-Informes $v)
             if ($e) { Log ('recuperar: ítem ' + ($idx + 1) + ': ' + $e); break }
@@ -3194,6 +3355,7 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
             break
           }
           $probados++
+          $pulsados.Add($idx)
           $act = $false
           $ult = Espera-Fusion-Recup $RECUP_FUSION_SEG
           if ($ult -and $ult.fusion) { $ok = $true; break }
@@ -3229,18 +3391,34 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
           Log ('recuperar: ítem ' + ($idx + 1) + '/' + $nItems + ' sin fusionado (actualizar=' + $act + '); columnas=' + $(if ($ult) { $ult.ncol } else { 0 }) + ' [' + $enL + '] error=' + $(if ($ult) { $ult.error } else { '' }))
         }
         if (-not $ok -and -not $detenido) {
-          $detenido = 'detenido:no-cargo-fusionado|' + (Diag-Paso4 ($idx + 1) $nItems $probados $hab.Count $oculta $act $ult)
+          # e1.14.1: pulsado el fusionado por nombre y la tabla sin columnas: con 0 filas Qt 5 no da encabezados (planta sin
+          # producción). Matrix ya queda en el fusionado; no se prueban otros informes.
+          $motivo = 'no-cargo-fusionado'
+          if ($idxNom -ge 0 -and (-not $ult -or [int]$ult.ncol -le 0)) { $motivo = 'fusionado-sin-columnas'; $sinColumnas = $true }
+          $detenido = 'detenido:' + $motivo + '|' + (Diag-Paso4 ($idx + 1) $nItems $probados $hab.Count $oculta $act $ult)
         }
-        # e1.14: si probó más de uno y ninguno era, Matrix no se queda en el equivocado: vuelve al último de la lista.
+        # e1.14.1: los nombres vistos, en lo que quede de los 200 de la clave «matrix».
+        if ($detenido -like 'detenido:tabla-vacia|*' -and $idxNom -ge 0) { $sinColumnas = $true }
+        if ($detenido -like 'detenido:no-cargo-fusionado|*' -or $detenido -like 'detenido:fusionado-sin-columnas|*' -or $detenido -like 'detenido:tabla-vacia|*') {
+          $libre = 200 - (Texto-Recup ([string]$script:recupPedido) 4 $detenido (Get-Date)).Length
+          $detenido += [string](Diag-Nombres $nombres $idxNom $pulsados.ToArray() $fgOk $libre)
+        }
+        # e1.14: si probó más de uno y ninguno era, Matrix no se queda en el equivocado: vuelve al primero probado (e1.14.1:
+        # el primer candidato, que nunca es el clásico).
         if (-not $ok -and $probados -gt 1) {
           $e = [string](Recup-Asegura-Informes $v)
-          if (-not $e) { $e = [string](Recup-Pulsa-Item $v ([int]$hab[$hab.Count - 1])) }
+          if (-not $e) { $e = [string](Recup-Pulsa-Item $v ([int]$cands[0])) }
           Log ('recuperar: de vuelta al último informe: ' + $(if ($e) { $e } else { 'pulsado' }))
         }
       }
     }
   } finally {
     if ($oculta) { [void](Recup-Oculta $v) }
+  }
+  if ($sinColumnas) {
+    # e1.14.1: el ciclo siguiente pulsa Actualizar y re-ancla por contenido: al volver la producción se lee sin otra escalera.
+    $script:reanclar = $true
+    $script:refrescarYa = $true
   }
   if ($detenido) { return (Fin-Recup $pasoFalla $detenido) }
 

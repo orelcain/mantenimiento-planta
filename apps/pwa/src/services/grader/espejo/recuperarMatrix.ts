@@ -130,6 +130,11 @@ function motivoDetenido(motivo: string): { causa: string; consejo: string } {
       return { causa: 'el último informe de la lista quedó fuera de la vista', consejo: 'Hay que elegir el informe fusionado a mano en el PC de planta.' }
     case 'clic-no-enviado':
       return { causa: 'Windows no entregó el clic a Matrix', consejo: 'Hay que elegir el informe fusionado a mano en el PC de planta.' }
+    case 'fusionado-sin-columnas':
+      return {
+        causa: 'eligió el informe fusionado, pero la tabla quedó sin columnas',
+        consejo: 'Con la planta detenida es lo esperable (sin filas Matrix no muestra encabezados): al empezar a producir el lector lee solo. Si hay producción, revisa Matrix en el PC de planta.',
+      }
     case 'no-cargo-fusionado':
       return { causa: 'el informe fusionado no cargó', consejo: 'Hay que revisar Matrix en el PC de planta.' }
     case 'tabla-vacia':
