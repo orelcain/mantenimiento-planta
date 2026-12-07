@@ -111,3 +111,59 @@ test('error de lectura: se omite la clave grader (el merge conserva la publicada
   const conViejo = await G.conGrader(dbFalso({ falla: true }), ref, { ...live, grader: { piezas: 18036 } })
   assert.equal('grader' in conViejo, false)
 })
+
+// ── La cola del Grader (07-12): sigue contando unos 4 min después de que paran las Baader ──
+const ms = (iso) => Date.parse(`${iso}Z`)
+const fin = (x) => { const r = G.finGraderMs(x); return r == null ? null : new Date(r).toISOString().slice(0, 16) }
+const noche = { inicioMs: ms('2026-12-03T21:15:00'), finRealMs: ms('2026-12-04T05:00:00'), finPrevistoMs: ms('2026-12-04T05:00:00'), cerrado: true, siguienteMs: ms('2026-12-04T07:15:00') }
+
+test('cola, turno cerrado: 15 min tras la última pieza de las Baader; si pararon antes, no llega al previsto', () => {
+  assert.equal(fin(noche), '2026-12-04T05:15')
+  assert.equal(fin({ ...noche, finRealMs: ms('2026-12-04T04:40:00') }), '2026-12-04T04:55')
+  assert.equal(fin({ ...noche, finRealMs: ms('2026-12-03T23:55:00') }), '2026-12-04T00:10', 'cruza la medianoche')
+  assert.equal(fin({ ...noche, finRealMs: NaN }), '2026-12-04T05:00')
+})
+
+test('cola, turno en curso: al menos el fin previsto, y la hora extra lo corre', () => {
+  const vivo = { ...noche, cerrado: false, siguienteMs: NaN }
+  assert.equal(fin({ ...vivo, finRealMs: ms('2026-12-04T02:00:00') }), '2026-12-04T05:00')
+  assert.equal(fin({ ...vivo, finRealMs: ms('2026-12-04T05:50:00') }), '2026-12-04T06:05')
+  assert.equal(fin({ ...vivo, finPrevistoMs: NaN, finRealMs: NaN }), null)
+  assert.equal(fin({ ...vivo, inicioMs: NaN }), null)
+})
+
+test('cola: nunca pasa del inicio del turno siguiente, aunque estén pegados o la hora extra lo alcance', () => {
+  for (const real of ['2026-12-04T05:00:00', '2026-12-04T05:30:00']) {
+    assert.equal(fin({ ...noche, finRealMs: ms(real), siguienteMs: ms('2026-12-04T05:05:00') }), '2026-12-04T05:05')
+  }
+})
+
+test('turno siguiente: el primero con nombre que parte después; los Unscheduled y el propio no cuentan', () => {
+  const t = (id, iso) => ({ id, data: { scheduledStart: { toDate: () => new Date(`${iso}Z`) } } })
+  const idx = [t('b_Turno 2', '2026-12-04T07:15:00'), t('c_Turno 1', '2026-12-04T21:15:00'), t('a_Turno 1', '2026-12-03T21:15:00'), t('x_Unscheduled', '2026-12-04T06:00:00'), { id: 'sin', data: {} }]
+  assert.equal(G.inicioSiguiente(idx, noche.inicioMs), ms('2026-12-04T07:15:00'))
+  assert.ok(Number.isNaN(G.inicioSiguiente(idx, ms('2026-12-04T21:15:00'))))
+  assert.ok(Number.isNaN(G.inicioSiguiente(undefined, 0)))
+})
+
+test('ventana: manda finGrader; un turno publicado sin él conserva su regla', () => {
+  const cerrado = { ...live, shiftClosed: true, effectiveEnd: '2026-12-05T10:20:00.000Z' }
+  assert.equal(G.ventanaDeLive({ ...cerrado, finGrader: '2026-12-05T10:35:00.000Z' }).endMs, ms('2026-12-05T10:35:00'))
+  assert.equal(G.ventanaDeLive({ ...cerrado, finGrader: null }).endMs, ms('2026-12-05T10:20:00'))
+})
+
+test('una pieza cuenta en un solo turno y ninguna se pierde: dos turnos pegados suman lo mismo que el tramo completo', async () => {
+  const conFin = (ini, finGrader) => G.conGrader(dbFalso(), ref, { ...live, shiftClosed: true, scheduledStart: ini, effectiveEnd: '2026-12-05T10:08:00.000Z', finGrader })
+  const tope = '2026-12-05T10:10:00.000Z'
+  const a = (await conFin('2026-12-05T10:00:00.000Z', tope)).grader
+  const b = (await conFin(tope, '2026-12-05T11:00:00.000Z')).grader
+  const todo = (await conFin('2026-12-05T10:00:00.000Z', '2026-12-05T11:00:00.000Z')).grader
+  assert.ok(todo.piezas > 0)
+  assert.equal((a?.piezas ?? 0) + (b?.piezas ?? 0), todo.piezas)
+})
+
+test('hora extra en vivo: la lectura publica las piezas de después del fin previsto', async () => {
+  const sin = await G.conGrader(dbFalso(), ref, { ...live, plannedEnd: '2026-12-05T10:01:00.000Z' })
+  const con = await G.conGrader(dbFalso(), ref, { ...live, plannedEnd: '2026-12-05T10:01:00.000Z', finGrader: '2026-12-05T10:30:00.000Z' })
+  assert.ok(con.grader.piezas > (sin.grader?.piezas ?? 0))
+})

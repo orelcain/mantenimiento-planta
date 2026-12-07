@@ -32,7 +32,7 @@
 const shoplogixPolling = require('./shoplogix/polling')
 const kpisMantencion = require('./shoplogix/kpisMantencion')
 const { FieldPath } = require('firebase-admin/firestore')
-const { conGrader, lineaDelEspejo } = require('./graderPublico')
+const { conGrader, lineaDelEspejo, finGraderMs, inicioSiguiente } = require('./graderPublico')
 const { conExtras, conImputaciones } = require('./imputacionesPublicas')
 
 /**
@@ -2010,6 +2010,19 @@ async function buildMonitorLive(db, plantSlug, shiftDocId, index = null, fuente 
     }
   }
 
+  let finGrader
+  if (lineaDelEspejo(plantSlug) != null) {
+    const inicioMs = scheduledStart ? scheduledStart.getTime() : NaN
+    const fin = finGraderMs({
+      inicioMs,
+      finRealMs: effectiveEnd ? effectiveEnd.getTime() : NaN,
+      finPrevistoMs: (plannedEnd ?? scheduledEnd)?.getTime() ?? NaN,
+      cerrado: shiftClosed,
+      siguienteMs: inicioSiguiente(index?.entries, inicioMs),
+    })
+    finGrader = fin == null ? null : new Date(fin).toISOString()
+  }
+
   return {
     updatedAt: new Date().toISOString(),
     lastSyncAt: iso(toDate(parent.lastSyncAt)),
@@ -2080,6 +2093,8 @@ async function buildMonitorLive(db, plantSlug, shiftDocId, index = null, fuente 
     effectiveStart: iso(effectiveStart),
     effectiveEnd: iso(effectiveEnd),
     shiftClosed,
+    /** Hasta cuándo cuenta el Grader: sigue unos minutos después de las Baader (`finGraderMs`). Solo en líneas con Grader. */
+    ...(finGrader === undefined ? {} : { finGrader }),
     /** KPIs de Mantención del turno (ver bloque de arriba). Ausente en docs viejos. */
     mantencion,
     totalPieces,

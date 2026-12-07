@@ -1452,6 +1452,13 @@ test('leer el Unscheduled de ayer no le regala al turno de hoy la cola del turno
 
   const liveNoche = await buildMonitorLive(db, 'chonchi', noche)
   assert.equal(liveNoche.outsidePieces, 600, 'el turno noche conserva su cola')
+
+  // La cola del Grader: la noche cierra con su hora extra (05:50) + 15 min; con un turno pegado a las 05:55, ahí se corta.
+  assert.equal(liveNoche.effectiveEnd, '2026-11-13T05:50:00.000Z')
+  assert.equal(liveNoche.finGrader, '2026-11-13T06:05:00.000Z')
+  const entries = Object.entries(padres).map(([id, data]) => ({ id, data: id === dia ? { ...data, scheduledStart: iso(D(13, 5, 55)) } : data }))
+  const pegado = await buildMonitorLive(db, 'chonchi', noche, { plantSlug: 'chonchi', desde: '2026-11-01', entries, byId: new Map(entries.map(e => [e.id, e])) })
+  assert.equal(pegado.finGrader, '2026-11-13T05:55:00.000Z')
 })
 
 const { ordenarSensorComoActual } = require('../publicMonitor')

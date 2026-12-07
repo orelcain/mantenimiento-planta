@@ -28,13 +28,39 @@ function lineaDelEspejo(plantSlug, plantLineId) {
 }
 
 /**
- * Ventana del turno en ms wall-clock-as-UTC, la misma que usa la pestaña (`ventanaDelTurno`): el inicio programado,
- * y el fin real si cerró, o el planificado, o el programado. Sin fin válido, 13 h.
+ * Cuánto sigue contando el Grader tras la última pieza de las Baader. Una pieza tarda unos 4 min en llegar. Medido el 07-12: la cola
+ * de los turnos termina antes de 5 min y las piezas sueltas de entre turnos (2 a 15 pz) empiezan a los 26.
+ */
+const COLA_GRADER_MS = 15 * 60_000
+
+/**
+ * Hasta cuándo cuenta el Grader el turno (ms, fin exclusivo): la última pieza de las Baader más la cola; en curso, al menos el fin
+ * previsto. Nunca pasa del inicio del turno siguiente: ahí empieza la ventana del otro y una pieza no cuenta dos veces. `null`
+ * sin datos. Se publica en `live.finGrader` y lo usan el servidor y la pestaña Grader.
+ */
+function finGraderMs({ inicioMs, finRealMs, finPrevistoMs, cerrado, siguienteMs }) {
+  const validos = [finRealMs + COLA_GRADER_MS]
+  if (!cerrado || !Number.isFinite(finRealMs)) validos.push(finPrevistoMs)
+  const fin = Math.max(...validos.filter(Number.isFinite))
+  if (!Number.isFinite(inicioMs) || !(fin > inicioMs)) return null
+  return siguienteMs > inicioMs ? Math.min(fin, siguienteMs) : fin
+}
+
+/** Inicio (ms) del primer turno con nombre que parte después de `inicioMs`, del índice `{ id, data }` de turnos; `NaN` si no hay. */
+function inicioSiguiente(entradas, inicioMs) {
+  const ms = (v) => (v?.toDate ? v.toDate() : new Date(v ?? NaN)).getTime()
+  const posteriores = (entradas ?? []).filter((e) => !/unscheduled/i.test(e.id)).map((e) => ms(e.data?.scheduledStart)).filter((t) => t > inicioMs)
+  return posteriores.length > 0 ? Math.min(...posteriores) : NaN
+}
+
+/**
+ * Ventana del turno en ms wall-clock-as-UTC: desde el inicio programado hasta `live.finGrader`. Un `live` publicado antes del 07-12
+ * no lo trae y conserva su regla (el fin real si cerró, o el planificado, o el programado). Sin fin válido, 13 h.
  */
 function ventanaDeLive(live) {
   const startMs = Date.parse(live?.scheduledStart ?? '')
   if (Number.isNaN(startMs)) return null
-  const fin = (live.shiftClosed ? live.effectiveEnd : null) ?? live.plannedEnd ?? live.scheduledEnd
+  const fin = live.finGrader ?? (live.shiftClosed ? live.effectiveEnd : null) ?? live.plannedEnd ?? live.scheduledEnd
   const finMs = Date.parse(fin ?? '')
   return { startMs, endMs: Number.isNaN(finMs) || finMs <= startMs ? startMs + MS_TURNO : finMs }
 }
@@ -154,7 +180,7 @@ async function historialConGrader(db, { plantSlug, plantLineId }, history) {
 /** Horas pasadas en memoria de la instancia (solo el trigger en vivo; el sync de 5 min relee todo, como siempre). */
 const cacheVivo = new Map()
 /** Lo único del monitor que hace falta: el documento pesa ~400 KB. */
-const CAMPOS_MONITOR = ['plantSlug', 'plantLineId', 'mode', 'expiresAt', 'shiftDocId', 'live.scheduledStart', 'live.scheduledEnd', 'live.plannedEnd', 'live.effectiveEnd', 'live.shiftClosed']
+const CAMPOS_MONITOR = ['plantSlug', 'plantLineId', 'mode', 'expiresAt', 'shiftDocId', 'live.scheduledStart', 'live.scheduledEnd', 'live.plannedEnd', 'live.effectiveEnd', 'live.shiftClosed', 'live.finGrader']
 
 /**
  * Publica el Grader en `publicShiftMonitors/{token}/vivo/grader` tras una lectura de piezas (`before`/`after` = el estado del
@@ -188,4 +214,4 @@ async function publicarGraderVivo(db, before, after, { ahoraWallMs, sello, cache
   return n
 }
 
-module.exports = { publicarGraderVivo, conGrader, historialConGrader, resumenGraderDeLive, lineaDelEspejo, ventanaDeLive, horasDeVentana, leerFilas }
+module.exports = { publicarGraderVivo, conGrader, historialConGrader, resumenGraderDeLive, lineaDelEspejo, finGraderMs, inicioSiguiente, ventanaDeLive, horasDeVentana, leerFilas }
