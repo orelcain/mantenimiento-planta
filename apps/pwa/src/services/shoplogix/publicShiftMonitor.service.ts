@@ -668,6 +668,24 @@ export function subscribePublicShiftMonitor(
   )
 }
 
+/** El Grader tras cada lectura del PC de planta (~100 s en vivo), sin esperar el refresco de 5 min del doc del monitor. */
+export interface GraderVivoDoc {
+  shiftDocId: string
+  /** El turno de `grader` (una lectura sin piezas nuevas renueva `leidoEn` y conserva el resumen). */
+  graderTurno?: string
+  grader?: PublicMonitorLive['grader']
+  leidoEn?: string | null
+}
+
+/** Sin documento, sin permiso o sin red: null, y el monitor sigue con `live.grader`. */
+export function subscribeGraderVivo(token: string, onUpdate: (d: GraderVivoDoc | null) => void): () => void {
+  return onSnapshot(
+    doc(db, COLLECTION, token, 'vivo', 'grader'),
+    (snap) => onUpdate(snap.exists() ? (snap.data() as GraderVivoDoc) : null),
+    () => onUpdate(null),
+  )
+}
+
 // ─── Telemetría de uso (anónima) ─────────────────────────────────────────────
 
 /** Cada cuánto late la pantalla pública mientras está a la vista. */
