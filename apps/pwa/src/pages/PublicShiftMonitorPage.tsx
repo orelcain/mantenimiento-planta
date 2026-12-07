@@ -7338,7 +7338,7 @@ function MonitorDelToken() {
               /* Las 4 tarjetas de Eviscerado (06-12): con Grader reemplazan la franja, la tarjeta Grader y la cascada en piezas. */
               tarjetasEv={tarjetasEvEntrada ? (
                 <>
-                  <TarjetasEviscerado entrada={tarjetasEvEntrada} pedido={pedidoEv} vivo={turnoCerrado ? null : { proyeccion: pace?.projectedPieces ?? null, detenida: eje?.detenidaEstado ?? false }} />
+                  <TarjetasEviscerado entrada={tarjetasEvEntrada} pedido={pedidoEv} vivo={turnoCerrado ? null : { proyeccion: pace?.projectedPieces ?? null, detenida: eje?.detenidaEstado ?? false, finMs: Date.parse(live.plannedEnd ?? live.scheduledEnd ?? '') || null, pausaMin: pace?.pendingBreakMin ?? 0 }} />
                   {gatesVivo && vista?.shiftDocId && <Suspense fallback={null}><GatesP0 gates={gatesVivo} turno={vista.shiftDocId} /></Suspense>}
                 </>
               ) : null}

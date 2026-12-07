@@ -7,7 +7,7 @@
  * con un doc v1 las tablas por hora del Grader no salen y la tarjeta lo dice. La pieza suelta no está en el doc público.
  */
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ChevronLeft, Clock3, Gauge, Hash, Layers, Target } from 'lucide-react'
+import { ChevronLeft, Clock3, Gauge, Hash, Target } from 'lucide-react'
 import { Button } from '@/components/piel/Button'
 import { Sheet } from '@/components/piel/Sheet'
 import { cn } from '@/lib/utils'
@@ -25,17 +25,22 @@ import { useCifrasVivas, VistaVivaCtx } from './useCifrasVivas'
 import { clasificarMicros } from './microCausa'
 import { calibracionDe } from './causasCalibracion'
 import { ResumenCausasMicro } from './ResumenCausas'
-import { FloteMas } from './FloteMas'
 import { avanceDelTurno, quedanTxt, ritmoNecesario } from './tarjetasEvHechos'
-import { graderEn, tDelCuadro } from './graderReloj'
+import { Capas, MiniTendencia, Rica, type Tono } from './TarjetaRica'
+import { TarjetasVivas } from './TarjetasVivas'
 import { useReproduccion } from './useReproduccionMinuto'
-import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
 
 // ── Entrada y armado ────────────────────────────────────────────────────────
 
 
 /** Lo que «Resultado del turno» necesita del turno en curso; null con el turno cerrado. */
-export interface VivoResultado { proyeccion: number | null; detenida: boolean }
+export interface VivoResultado {
+  proyeccion: number | null
+  detenida: boolean
+  /** Cierre planificado y la colación que falta (los de la proyección). */
+  finMs?: number | null
+  pausaMin?: number
+}
 
 function armar(e: EntradaTarjetasEv, vivo: VivoResultado | null, imputaciones: Imputacion[], imputar: Imputar | null) {
   const nMaq = e.maquinas.length
@@ -60,9 +65,9 @@ function armar(e: EntradaTarjetasEv, vivo: VivoResultado | null, imputaciones: I
     ? clasificarMicros({ serie: { desde: e.serie.desde, maquinas: e.serie.maquinas.map((m) => ({ ...m, esperado: null })) }, stopEvents: e.stopEvents, stopReasons: e.stopReasons, stopMachines: e.stopMachines, inicioTurnoMs: e.iniMs, planta: e.planta })
       .filter((q) => q.inicioMs >= e.iniMs && q.inicioMs < finMicroMs)
     : []
-  return { e, vivo, nMaq, donde, man, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes, micros, imputar }
+  return { e, vivo, nMaq, eventos, donde, man, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes, micros, imputar }
 }
-type Datos = ReturnType<typeof armar>
+export type Datos = ReturnType<typeof armar>
 
 // ── Formato ─────────────────────────────────────────────────────────────────
 
@@ -85,9 +90,6 @@ const pinta = (t: TipoParo): CSSProperties => ({ background: COLOR_TIPO[t], ...(
 const causaTxt = (p: Paro) => (p.tipo === 'sinCausa' ? 'Detención sin causa' : p.tipo === 'micro' ? 'Micro detención' : `${nombreCausa(p.causa)}${p.tipo === 'deducida' ? ' (deducida)' : ''}`)
 
 // ── Piezas sueltas de la UI ─────────────────────────────────────────────────
-
-/** La marca «tiene más dentro» (06-12, Orel): ícono de capas, la misma en tarjetas, filas y tablas. */
-const Capas = () => <span className="inline-grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-muted text-primary align-middle transition-transform duration-200 group-hover:scale-125" aria-hidden><Layers className="h-3.5 w-3.5" /></span>
 
 function Fila({ k, nota, v, onIr }: { k: ReactNode; nota?: ReactNode; v: ReactNode; onIr?: () => void }) {
   const cuerpo = (
@@ -827,43 +829,6 @@ function CarrilesMini({ d, n, loMs, hiMs }: { d: DondeSeFueron; n: number; loMs:
   )
 }
 
-/**
- * Una tarjeta de nivel 1 (opción B, Orel 07-12): la cifra con su veredicto, un dibujo al lado y una fila de datos con rótulo.
- * Lo relevante se lee sin abrirla; toda la tarjeta sigue siendo un botón que abre su detalle (niveles 2 a 5).
- */
-type Tono = 'bien' | 'mal' | 'atento' | 'neutro'
-const TONO: Record<Tono, string | undefined> = { bien: 'var(--v2-bien)', mal: 'var(--v2-mal-texto)', atento: 'var(--v2-atento-texto)', neutro: undefined }
-interface Hecho { k: string; /** Rótulo para el celular (2 columnas de ~66 px). */ kCorto?: string; v: ReactNode; nota?: string }
-
-function Rica({ titulo, icono, n, u, flote, veredicto, tono = 'neutro', dibujo, hechos, onAbrir }: { titulo: string; icono: ReactNode; n: string; u: string; flote?: ReactNode; veredicto?: ReactNode; tono?: Tono; dibujo?: ReactNode; hechos: Array<Hecho | null>; onAbrir: () => void }) {
-  const lista = hechos.filter((h): h is Hecho => h != null)
-  return (
-    <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className="v2-tarjeta group flex min-w-0 flex-col rounded-card p-3 text-left transition-[transform,opacity] duration-200 hover:-translate-y-0.5 active:opacity-70 lg:p-4">
-      <span className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
-        <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-primary">{icono}</span><span className="leading-tight">{titulo}</span></span>
-        <Capas />
-      </span>
-      <span className="mt-1 block min-w-0 xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-x-4">
-        <span className="block min-w-0">
-          <span className="block text-[24px] font-semibold leading-tight tabular-nums lg:text-[30px]">
-            {flote ? <span className="inline-flex">{n}{flote}</span> : n} <small className="block text-[12px] font-normal leading-4 text-muted-foreground lg:inline lg:text-[13px]">{u}</small>
-          </span>
-          {veredicto != null && <span className="block text-[12px] font-semibold leading-[17px] tabular-nums lg:text-[13px] lg:leading-[18px]" style={{ color: TONO[tono], fontWeight: tono === 'neutro' ? 400 : undefined }}>{veredicto}</span>}
-        </span>
-        {dibujo != null && <span className="mt-1.5 block min-w-0 xl:mt-0">{dibujo}</span>}
-      </span>
-      <span className="mt-2 grid flex-1 grid-cols-2 content-start gap-x-3 gap-y-1.5 border-t border-border pt-2 min-[1600px]:grid-cols-4">
-        {lista.map((h) => (
-          <span key={h.k} className="block min-w-0">
-            <span className="block truncate text-[11px] leading-[14px] text-muted-foreground">{h.kCorto ? <><span className="sm:hidden">{h.kCorto}</span><span className="hidden sm:inline">{h.k}</span></> : h.k}</span>
-            <span className="block whitespace-nowrap text-[15px] font-semibold leading-5 tabular-nums">{h.v}{h.nota ? <small className="ml-1 text-[12px] font-normal text-muted-foreground">{h.nota}</small> : null}</span>
-          </span>
-        ))}
-      </span>
-    </button>
-  )
-}
-
 /** Cada Baader con su ritmo andando, en barras a la misma escala. */
 function BarrasBaader({ maquinas }: { maquinas: Array<{ nombre: string; cpm: number | null }> }) {
   const max = Math.max(1, ...maquinas.map((m) => m.cpm ?? 0)) * 1.1
@@ -880,50 +845,18 @@ function BarrasBaader({ maquinas }: { maquinas: Array<{ nombre: string; cpm: num
   )
 }
 
-// ── Cifras vivas ────────────────────────────────────────────────────────────
-
-/** Baader y Grader del MISMO instante reproducido (07-12). Sin reproducción (cerrado, otro turno) son las del documento. */
-function useCifrasEv(e: EntradaTarjetasEv): { baader: number; grader: number | null; reloj: RelojDeDatos | null; relojGrader: RelojDeDatos | null } {
-  const rep = useReproduccion()
-  const reloj = rep?.activa && !e.cerrado ? rep.reloj : null
-  const min = e.grader?.min ?? null
-  const piezas = e.grader?.piezas ?? null
-  const relojGrader = useMemo<RelojDeDatos | null>(() => {
-    if (!reloj || !min || piezas == null) return null
-    const del = (c: CuadroReloj): CuadroReloj => {
-      const t = tDelCuadro(c)
-      return { ...c, valor: t == null ? piezas : graderEn(min, piezas, t) }
-    }
-    return { ...reloj, cuadro: () => del(reloj.cuadro()), alCuadro: (fn) => reloj.alCuadro((c) => fn(del(c))) }
-  }, [reloj, min, piezas])
-  const [v, setV] = useState<{ b: number; g: number | null } | null>(null)
-  useEffect(() => {
-    if (!reloj) { setV(null); return }
-    const lee = (c: CuadroReloj) => {
-      if (c.valor == null) return
-      const b = Math.round(c.valor)
-      const t = tDelCuadro(c)
-      const g = min && piezas != null && t != null ? graderEn(min, piezas, t) : piezas
-      setV((a) => (a && a.b === b && a.g === g ? a : { b, g }))
-    }
-    return reloj.alCuadro(lee)
-  }, [reloj, min, piezas])
-  return { baader: reloj && v ? v.b : e.baader, grader: reloj && v ? v.g : piezas, reloj, relojGrader }
-}
-
-/** `manual`: la de `manualDelTurno` (07-12), igual a «Ritmo en vivo»; no se recalcula por cuadro. */
+/** Sin el reloj de datos (turno cerrado u otro día): las cifras del documento. Con él, `TarjetasVivas`. */
 function TarjetaPiezas({ e, manual, onAbrir }: { e: EntradaTarjetasEv; manual: number; onAbrir: () => void }) {
-  const { baader, grader, reloj, relojGrader } = useCifrasEv(e)
+  const { baader } = e
+  const grader = e.grader?.piezas ?? null
   const g = e.grader
   const man = Math.max(0, manual)
   const suma = Math.max(1, baader + man)
-  const floteBaader = reloj ? <FloteMas reloj={reloj} className={grader != null ? 'flote-linea' : undefined} /> : null
   const av = avanceDelTurno(e.meta, baader, e.iniMs, e.finPiezasMs, e.finMs)
   const pctB = Math.round((baader / suma) * 100)
   return (
     <Rica
       titulo="Piezas del turno" icono={<Hash className="h-4 w-4" />} n={int(grader ?? baader)} u={grader != null ? 'pz en el Grader' : 'pz de las Baader'}
-      flote={relojGrader ? <FloteMas reloj={relojGrader} /> : grader == null ? floteBaader : undefined}
       veredicto={av ? (e.cerrado ? `${av.metaPct} % de la meta` : `${av.metaPct} % de la meta en el ${av.turnoPct} % del turno`) : undefined}
       tono={av ? (e.cerrado ? (av.metaPct >= 100 ? 'bien' : 'mal') : av.metaPct >= av.turnoPct ? 'bien' : 'atento') : 'neutro'}
       dibujo={grader != null ? (
@@ -936,7 +869,7 @@ function TarjetaPiezas({ e, manual, onAbrir }: { e: EntradaTarjetasEv; manual: n
         </span>
       ) : undefined}
       hechos={[
-        { k: 'Baader', v: <span className="relative inline-flex items-end">{int(baader)}{grader != null ? floteBaader : null}</span> },
+        { k: 'Baader', v: int(baader) },
         grader != null ? { k: 'Manual', v: int(man) } : null,
         g ? { k: 'Puerta 0', v: int(g.g0), nota: `${dec(g.p0Pct)} %` } : null,
         g && grader != null ? { k: 'A gates', v: int(Math.max(0, grader - g.g0)) } : null,
@@ -946,44 +879,9 @@ function TarjetaPiezas({ e, manual, onAbrir }: { e: EntradaTarjetasEv; manual: n
   )
 }
 
-/** Lo hecho, lo proyectado hasta el cierre y la meta: la tendencia del turno en una línea. */
-function MiniTendencia({ e, serie, proyeccion, color }: { e: EntradaTarjetasEv; serie: SerieBaader | null; proyeccion: number | null; color: string }) {
-  const puntos = useMemo(() => {
-    const out: Array<[number, number]> = []
-    if (!serie) return out
-    const n = Math.max(0, ...serie.maquinas.map((m) => m.cycles.length))
-    const t0 = Date.parse(serie.desde)
-    let v = 0
-    for (let i = 0; i < n; i++) {
-      v += serie.maquinas.reduce((s, m) => s + (m.cycles[i] ?? 0), 0)
-      if (i % 5 === 4 || i === n - 1) out.push([t0 + (i + 1) * MIN_MS, v])
-    }
-    return out
-  }, [serie])
-  const ult = puntos[puntos.length - 1]
-  if (!ult || !(e.finMs > e.iniMs)) return null
-  const fin = Math.max(e.finMs, ult[0])
-  const max = Math.max(e.meta ?? 0, proyeccion ?? 0, ult[1], 1) * 1.08
-  const x = (ms: number) => 2 + ((ms - e.iniMs) / (fin - e.iniMs)) * 145
-  const y = (v: number) => 45 - (v / max) * 42
-  const trazo = { fill: 'none', vectorEffect: 'non-scaling-stroke' as const, strokeLinecap: 'round' as const }
-  return (
-    <svg viewBox="0 0 150 48" preserveAspectRatio="none" className="block h-10 w-full" aria-hidden>
-      {e.meta ? <line x1={2} x2={148} y1={y(e.meta)} y2={y(e.meta)} stroke="currentColor" strokeOpacity={0.6} strokeDasharray="4 4" {...trazo} /> : null}
-      <polyline points={[[e.iniMs, 0] as [number, number], ...puntos].map(([ms, v]) => `${x(ms)},${y(v)}`).join(' ')} stroke="var(--v2-acento)" strokeWidth={2} {...trazo} />
-      {proyeccion != null && (
-        <>
-          <line x1={x(ult[0])} y1={y(ult[1])} x2={x(fin)} y2={y(proyeccion)} stroke={color} strokeWidth={2} strokeDasharray="1 4" {...trazo} />
-          <line x1={x(fin)} y1={y(proyeccion)} x2={x(fin)} y2={y(proyeccion)} stroke={color} strokeWidth={6} {...trazo} />
-        </>
-      )}
-    </svg>
-  )
-}
-
 /** En vivo: cómo terminará el turno a este ritmo (la proyección de «Ritmo en vivo»), si llega a la meta y la tendencia. */
 function TarjetaResultadoVivo({ e, serie, proyeccion, r, onAbrir }: { e: EntradaTarjetasEv; serie: SerieBaader | null; proyeccion: number; r: NonNullable<ReturnType<typeof resultadoEnVivo>>; onAbrir: () => void }) {
-  const { baader } = useCifrasEv(e)
+  const { baader } = e
   const { dif, pausa } = r
   const tono: Tono = pausa ? 'neutro' : dif != null && dif < 0 ? 'mal' : 'bien'
   const falta = e.meta ? e.meta - baader : null
@@ -1067,6 +965,8 @@ export function TarjetasEviscerado({ entrada, pedido, vivo = null }: { entrada: 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar un pedido nuevo (`n`), no con cada lectura
   }, [nPedido])
   const { e, ritmo, donde } = d
+  const rep = useReproduccion()
+  const reloj = rep?.activa && !e.cerrado ? rep.reloj : null
   const g = e.grader
   const ic = 'h-4 w-4'
   const vs5 = d.vs.vsProm5
@@ -1076,6 +976,8 @@ export function TarjetasEviscerado({ entrada, pedido, vivo = null }: { entrada: 
   const detenciones = new Set(donde.paros.filter((p) => p.tipo !== 'micro').map((p) => `${p.maquina}|${p.evDesdeMs}|${p.evMin}`)).size
   return (
     <div className="grid grid-cols-2 gap-2 min-[1024px]:grid-cols-4 min-[1024px]:gap-3 min-[1600px]:gap-4" aria-label="Tarjetas del turno">
+      {reloj && d.serie ? <TarjetasVivas d={d} serie={d.serie} reloj={reloj} detenciones={detenciones} abrir={abrir} /> : (
+      <>
       {/* 1 · Piezas del turno */}
       <TarjetaPiezas e={e} manual={d.man?.manual ?? 0} onAbrir={abrir('piezas')} />
 
@@ -1111,6 +1013,8 @@ export function TarjetasEviscerado({ entrada, pedido, vivo = null }: { entrada: 
         ]}
         onAbrir={abrir('donde')}
       />
+      </>
+      )}
 
       <Detalle key={base?.apertura ?? 0} d={d} base={base?.pila ?? null} abierto={base != null} onCerrar={() => setBase(null)} />
     </div>
