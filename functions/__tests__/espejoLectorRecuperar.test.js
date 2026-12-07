@@ -1404,9 +1404,21 @@ test('e1.19 · equipo: si se pide detener el lector con la lista abierta, igual 
   assert.match(a[1], /^0 .*cierra:77$/)
 })
 
-test('e1.19 · equipo: la regla automática no despliega nada', { skip: !PS }, () => {
-  const a = conLista('', '')
-  assert.ok(a[0].includes('r=no-cambia paso=3') && !a[0].includes('clic:') && !a[0].includes('invoke'), a[0])
+test('e1.19 · equipo: «Recuperar solo» también lo lleva a la Grader por la lista; si falla, la deja cerrada', { skip: !PS }, () => {
+  const a = conLista('$script:baaderProduce = $true', '')
+  assert.ok(a[0].startsWith('res=recuperado paso=6') && a[0].includes('clic:eq,opcion:77,clic:i23'), a[0])
+  const b = conLista('$script:baaderProduce = $true; $script:lstToma = $false', '')
+  assert.ok(b[0].includes('r=no-cambia+no-tomo-clic paso=3') && b[0].includes('cierra:77') && !b[0].includes('clic:i'), b[0])
+})
+
+test('e1.19 · equipo: «Recuperar solo» con el tope diario gastado o el PC en uso no despliega nada; el botón no pasa por el tope', { skip: !PS }, () => {
+  const gasta = "$l = New-Object System.Collections.Generic.List[datetime]; for ($i = 1; $i -le 6; $i++) { $l.Add((Get-Date).AddHours(-$i)) }; Anota-VecesDe $archivoRecuperaciones $l (Get-Date).AddMinutes(-40)"
+  const a = conLista(gasta, '')
+  assert.ok(a[0].startsWith('res=tope-diario paso=0') && a[0].endsWith('bit='), a[0])
+  const b = conLista('$script:sinUso = 5', '')
+  assert.ok(b[0].startsWith('res=espera-uso paso=0') && b[0].endsWith('bit='), b[0])
+  const c = conLista(gasta)
+  assert.ok(c[0].startsWith('res=recuperado paso=6') && c[0].includes('opcion:77'), c[0])
 })
 
 test('e1.19 · la lista es solo la ventana emergente de Qt de Matrix, y solo a ella se le pide cerrar', { skip: !PS }, () => {

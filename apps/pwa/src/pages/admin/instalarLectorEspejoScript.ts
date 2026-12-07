@@ -316,7 +316,7 @@ $ErrorActionPreference = 'Continue'
 #   · Toda rueda mira ese selector tras cada muesca y se corta si cambió o dejó de leerse (07-12, 07:05: 2 muescas y valor vacío).
 #   · Sin claves nuevas en el latido. Plomería probada con arnés; sin verificar en el Matrix de planta.
 # e1.19 — «Recuperar» elige la Grader con el desplegable (07-12 12:59: la rueda no movió el selector de equipo).
-#   · Solo con el botón «Recuperar» y solo el selector de equipo (el de periodo sigue sin desplegarse): si la rueda no lo lleva
+#   · Con el botón y con «Recuperar solo», y solo el selector de equipo (el de periodo no se despliega): si la rueda no lo lleva
 #     a [3943], abre la lista con un clic por mensaje (o Invoke de UI Automation), hace clic en la opción que se ve dentro de
 #     esa ventana y comprueba el valor. La lista se cierra y se comprueba siempre. Cada paso queda en el log («recuperar:»).
 #   · Si falla: «detenido:otro-equipo|…,r=<rueda>+<no-abrio | opcion-no-visible | no-tomo-clic | no-persiste | lista-abierta…>».
@@ -3670,13 +3670,11 @@ function Recup-Asegura-Equipo($v) {
   }
   # El segundo intento pudo llegar tarde.
   if (Equipo-Ok) { $out.cambio = $true; return $out }
-  # e1.19: con el botón «Recuperar», segundo camino: desplegar el selector y hacer clic en la Grader.
-  if ([string]$script:recupPedido) {
-    $porLista = [string](Recup-Equipo-Lista $v)
-    Log ('recuperar: equipo por la lista: ' + $(if ($porLista) { $porLista } else { 'quedó en la Grader' }))
-    if (-not $porLista) { $out.cambio = $true; return $out }
-    $res = $res + '+' + $porLista
-  }
+  # e1.19: segundo camino (con el botón y con «Recuperar solo»): desplegar el selector y hacer clic en la Grader.
+  $porLista = [string](Recup-Equipo-Lista $v)
+  Log ('recuperar: equipo por la lista: ' + $(if ($porLista) { $porLista } else { 'quedó en la Grader' }))
+  if (-not $porLista) { $out.cambio = $true; return $out }
+  $res = $res + '+' + $porLista
   $out.error = 'detenido:otro-equipo|eq=' + (Corto-Equipo (Valor-De $script:equipoEl)) + ',r=' + $res
   return $out
 }
