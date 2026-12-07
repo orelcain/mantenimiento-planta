@@ -75,7 +75,7 @@ function horasDeVentana(startMs, endMs) {
   return out
 }
 
-/** Cuánto vale en memoria una hora ya pasada: los huecos y las filas tardías llegan igual, a más tardar en esto. */
+/** Cuánto vale en memoria una hora ya pasada: los huecos llegan a más tardar en esto. Lo atrasado no espera (`poniendoseAlDia`). */
 const CACHE_HORA_MS = 10 * 60_000
 
 /**
@@ -179,6 +179,16 @@ async function historialConGrader(db, { plantSlug, plantLineId }, history) {
 
 /** Horas pasadas en memoria de la instancia (solo el trigger en vivo; el sync de 5 min relee todo, como siempre). */
 const cacheVivo = new Map()
+/**
+ * ¿La lectura trae piezas de horas ya pasadas? Se mira también la anterior: el último lote llega con `parcial` en falso, y tras un
+ * error puede bastar uno. 07-12: con Matrix caído 5 h, las horas leídas a medio llenar quedaron en memoria y el monitor mostró
+ * 3.219 de 12.333 piezas hasta 10 min después.
+ */
+function poniendoseAlDia(before, after) {
+  const llega = (e) => Boolean(e?.parcial || e?.relectura)
+  return llega(after?.estado) || llega(before?.estado) || Boolean(before?.estado?.error)
+}
+
 /** Lo único del monitor que hace falta: el documento pesa ~400 KB. */
 const CAMPOS_MONITOR = ['plantSlug', 'plantLineId', 'mode', 'expiresAt', 'shiftDocId', 'live.scheduledStart', 'live.scheduledEnd', 'live.plannedEnd', 'live.effectiveEnd', 'live.shiftClosed', 'live.finGrader']
 
@@ -187,7 +197,7 @@ const CAMPOS_MONITOR = ['plantSlug', 'plantLineId', 'mode', 'expiresAt', 'shiftD
  * lector). Sella el turno (`shiftDocId`) para que la PWA descarte el de otro. Sin piezas nuevas solo renueva `leidoEn`: así
  * una línea detenida no se ve como un lector caído. Devuelve cuántos monitores escribió.
  */
-async function publicarGraderVivo(db, before, after, { ahoraWallMs, sello, cache = cacheVivo }) {
+async function publicarGraderVivo(db, before, after, { ahoraWallMs, sello, cache: memoria = cacheVivo }) {
   const ms = (d) => d?.ultimoLatido?.toMillis?.() ?? null
   if (!after || ms(after) == null || ms(after) === ms(before)) return 0
   // Solo el lector de la línea; leyendo historia (recarga) o con error no hay nada nuevo del turno.
@@ -196,6 +206,10 @@ async function publicarGraderVivo(db, before, after, { ahoraWallMs, sello, cache
   const snap = await db.collection('publicShiftMonitors').where('plantLineId', 'in', lineas).select(...CAMPOS_MONITOR).get()
   const ahoraIso = new Date().toISOString()
   const porTurno = new Map()
+  // Poniéndose al día se lee el turno entero y nada queda en memoria: la próxima lectura normal la llena con las horas completas.
+  const alDia = poniendoseAlDia(before, after)
+  if (alDia) memoria.clear()
+  const cache = alDia ? null : memoria
   let n = 0
   for (const d of snap.docs) {
     const m = d.data()
