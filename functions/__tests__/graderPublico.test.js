@@ -58,6 +58,7 @@ test('solo Eviscerado Chonchi tiene lector; un link viejo sin línea de Chonchi 
 test('conGrader publica solo totales y lee únicamente las horas del turno (1 + 1 documentos)', async () => {
   const db = dbFalso()
   const out = await G.conGrader(db, ref, live)
+  assert.ok(!('gates' in out.grader), 'gates solo va en vivo/grader')
   assert.equal(out.grader.v, 2)
   assert.equal(out.grader.min.n.reduce((a, b) => a + b, 0), out.grader.piezas, 'el detalle por minuto suma el total')
   assert.equal(out.grader.g0, fx.independiente.g0)
@@ -90,6 +91,7 @@ test('sin lector o sin piezas: grader null (con merge una clave omitida dejaba l
 test('historial: agrega el Grader a los turnos que no lo traen, no relee los ya leídos y recalcula el más reciente', async () => {
   const h = (grader) => ({ shiftDocId: ref.shiftDocId, live: { ...live, ...(grader === undefined ? {} : { grader }) } })
   const out = await G.historialConGrader(dbFalso(), ref, [h(null), h(undefined), h(null), h({ piezas: 5 })])
+  assert.ok(!JSON.stringify(out).includes('"gates"'), 'gates solo va en vivo/grader')
   assert.ok(out[0].live.grader.piezas > 0, 'el más reciente se recalcula')
   assert.ok(out[1].live.grader.piezas > 0, 'sin la clave: se lee')
   assert.equal(out[2].live.grader, null)

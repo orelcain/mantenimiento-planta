@@ -5,6 +5,10 @@
  * resumen y lo copia al documento público del turno: SOLO totales (P0 %, desglose Mantención/seteo, peso medio,
  * toneladas, calibre, lote), nunca piezas individuales.
  *
+ * ÚNICA EXCEPCIÓN, aprobada por Orel el 07-12-2026 («Sí, para todos»): `gates.pz`, las piezas de los últimos 4 min con SOLO segundo + gate
+ * (y en Gate 0 el código de la causa). Nada de peso, lote, calibre ni calidad por pieza, y solo en `vivo/grader` (`conGates`), nunca en el
+ * documento grande ni en el historial. Lo vigila `__tests__/gatesVivo.test.ts`.
+ *
  * Es un núcleo PURO, con la misma regla que la pestaña Grader (`clasificarP0`, `loteVivo`, `elegirFuenteP0`): la
  * PWA lo prueba y el backend lo usa empaquetado (`functions/lib/resumenGraderPublico.cjs`, ver
  * `scripts/build-resumen-grader.mjs`). Cambiar la regla acá y regenerar.
@@ -16,6 +20,7 @@ import { clasificarP0 } from '@/services/grader/espejo/motivoP0'
 import { elegirFuenteP0, registrosP0 } from '@/services/grader/espejo/espejoP0'
 import { loteVivo } from '@/services/grader/espejo/pescaVivo'
 import type { StoredGate0Record } from '@/services/grader/graderGate0Store'
+import { publicarGates, type GatesPublico } from './gatesPublicar'
 import { graderPorMinuto, type GraderMinutos } from './tarjetasEvDatos'
 
 /** Versión del formato publicado (`monitor.grader.v`). Subirla si cambia el significado de un campo. */
@@ -54,9 +59,11 @@ export interface ResumenGraderPublico {
   lote: string | null
   /**
    * v2: totales por minuto del turno (piezas, Puerta 0, P0 de Mantención, a gates y kg en centésimas) y por lote. Son
-   * conteos, nunca piezas sueltas: la pieza se lee con sesión. Ausente en documentos v1.
+   * conteos, nunca piezas sueltas. Ausente en documentos v1.
    */
   min?: GraderMinutos | null
+  /** «Gates y P0»: solo en `vivo/grader` y solo si se pidió con `conGates`. */
+  gates?: GatesPublico
 }
 
 /** Cadenas del espejo (piezas y Puerta 0) → resumen, sobre la ventana `[startMs, endMs)` del turno. */
@@ -69,6 +76,8 @@ export function resumirGraderPublico(args: {
   p0Excel?: readonly StoredGate0Record[] | null
   startMs: number
   endMs: number
+  /** Suma `gates` (solo para `vivo/grader`). */
+  conGates?: boolean
 }): ResumenGraderPublico | null {
   const { startMs, endMs } = args
   if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null
@@ -108,6 +117,7 @@ export function resumirGraderPublico(args: {
   const pct = (n: number) => (piezasSalida > 0 ? (n / piezasSalida) * 100 : 0)
   const principales = orden.slice(0, CALIBRES_PUBLICADOS)
   const lote = loteVivo(pz)?.lote ?? null
+  const gates = args.conGates ? publicarGates(pz, reparto.porPieza) : null
 
   return {
     v: VERSION_RESUMEN_GRADER,
@@ -127,5 +137,6 @@ export function resumirGraderPublico(args: {
     otrosPct: pct(orden.slice(CALIBRES_PUBLICADOS).reduce((s, [, n]) => s + n, 0)),
     lote: lote && lote !== '' ? lote : null,
     min: graderPorMinuto(pz, startMs, endMs, reparto.porPieza.filter((q) => q.dueno === 'mantencion')),
+    ...(gates ? { gates } : {}),
   }
 }
