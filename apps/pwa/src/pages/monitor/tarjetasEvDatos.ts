@@ -95,7 +95,10 @@ const largo = (iv: readonly Intervalo[]) => iv.reduce((s, [a, b]) => s + (b - a)
 
 // ── Dónde se fueron las piezas (minutos) ────────────────────────────────────
 
-export type TipoParo = 'sinCausa' | 'micro' | 'programada'
+/** `programada` = con causa en Shoplogix; `imputada` = en el monitor; `deducida` = por la hora (ver `causasParos.ts`). */
+export type TipoParo = 'sinCausa' | 'micro' | 'programada' | 'deducida' | 'imputada'
+export const TIPOS_PARO: readonly TipoParo[] = ['deducida', 'imputada', 'programada', 'micro', 'sinCausa']
+export type CausaDeducida = 'inicio' | 'colacion' | 'termino'
 
 /** «Detencion» de Shoplogix = sin causa; «Micro Detencion» = micro; el resto con causa anotada = programada u otra causa. */
 export function tipoDeCausa(causa: string): TipoParo {
@@ -112,6 +115,13 @@ export interface Paro {
   min: number
   causa: string
   tipo: TipoParo
+  /** La detención tal como la tiene Shoplogix, sin recortar ni partir: su inicio es la clave con que se imputa. */
+  evDesdeMs: number
+  evMin: number
+  /** La regla que la explica (aunque después se haya imputado). */
+  deducida?: CausaDeducida
+  /** Lo imputado en el monitor cuando Shoplogix dice otra cosa (manda Shoplogix). */
+  causaMonitor?: string
 }
 
 export interface DondeSeFueron {
@@ -127,7 +137,7 @@ export interface DondeSeFueron {
   lineaSinCausa: { tramos: Intervalo[]; min: number }
 }
 
-const vacio = () => ({ sinCausa: { n: 0, min: 0 }, micro: { n: 0, min: 0 }, programada: { n: 0, min: 0 } })
+const vacio = () => Object.fromEntries(TIPOS_PARO.map((t) => [t, { n: 0, min: 0 }])) as Record<TipoParo, { n: number; min: number }>
 
 /**
  * Los minutos detenidos tal como los registra Shoplogix, recortados a la ventana de su turno (`scheduledStart`–
@@ -144,15 +154,25 @@ export function dondeSeFueron(args: { stopEvents: readonly StopEvent[]; stopReas
     const hastaMs = b0 >= finMs - 1000 ? finMs : b0
     if (!(hastaMs > desdeMs) || e.m < 0 || e.m >= nMaquinas) continue
     const causa = args.stopReasons[e.r] ?? 'Detencion'
-    paros.push({ maquina: e.m, desdeMs, hastaMs, min: (hastaMs - desdeMs) / MIN_MS, causa, tipo: tipoDeCausa(causa) })
+    paros.push({ maquina: e.m, desdeMs, hastaMs, min: (hastaMs - desdeMs) / MIN_MS, causa, tipo: tipoDeCausa(causa), evDesdeMs: a0, evMin: e.s / 60 })
   }
   paros.sort((x, y) => x.desdeMs - y.desdeMs || x.maquina - y.maquina)
+  return resumirParos(paros, args)
+}
+
+/** Los totales de una lista de paros ya ordenada. Un paro partido en dos tramos del mismo tipo cuenta una vez. */
+export function resumirParos(paros: Paro[], { nMaquinas, iniMs, finMs }: { nMaquinas: number; iniMs: number; finMs: number }): DondeSeFueron {
+  const vistos = new Set<string>()
   const porTipo = vacio()
   const porMaquina = Array.from({ length: nMaquinas }, () => ({ ...vacio(), min: 0 }))
   for (const p of paros) {
-    porTipo[p.tipo].n++
+    const ev = `${p.maquina}|${p.evDesdeMs}|${p.evMin}|${p.tipo}`
+    if (!vistos.has(ev)) {
+      vistos.add(ev)
+      porTipo[p.tipo].n++
+      porMaquina[p.maquina]![p.tipo].n++
+    }
     porTipo[p.tipo].min += p.min
-    porMaquina[p.maquina]![p.tipo].n++
     porMaquina[p.maquina]![p.tipo].min += p.min
     porMaquina[p.maquina]!.min += p.min
   }
@@ -551,6 +571,7 @@ export const PROFUNDIDAD: Record<string, number> = {
   p0: 3, gates: 3, peso: 3, lotes: 3, ev: 3, manual: 3, turnos: 3, mant: 3, tipo: 3, linea: 3, maq: 3, hora: 3, micro: 3,
   hdet: 4, tramo: 4, min: 4,
   paro: 5,
+  imputar: 6,
 }
 /** Un pedido desde «Ritmo en vivo» (06-12): abrir la hoja de las tarjetas en el minuto, la hora o la detención de `ms`. `n` cambia en cada toque. */
 export interface PedidoEv { tipo: 'min' | 'hora' | 'paro'; ms: number; n: number; paro?: ParoPedido }
@@ -563,7 +584,7 @@ export interface ParoPedido { desdeMs: number; hastaMs: number; maquinaId: strin
  * detención → Dónde se fueron › la que nombra el enlace (`paro`: su máquina y el tramo que más coincide); sin ella, la más larga que toca
  * ese minuto. null si no hay a dónde ir.
  */
-export function pilaDePedido(p: Pick<PedidoEv, 'tipo' | 'ms' | 'paro'>, ctx: { horas: ReadonlyArray<{ ms: number }>; serieDesdeMs: number | null; paros: readonly Paro[]; maquinaIds?: readonly string[] }): string[] | null {
+export function pilaDePedido(p: Pick<PedidoEv, 'tipo' | 'ms' | 'paro'>, ctx: { horas: ReadonlyArray<{ ms: number }>; serieDesdeMs: number | null; paros: ReadonlyArray<Pick<Paro, 'maquina' | 'desdeMs' | 'hastaMs' | 'min'>>; maquinaIds?: readonly string[] }): string[] | null {
   const hora = ctx.horas.find((f) => p.ms >= f.ms && p.ms < f.ms + HORA_MS)
   if (p.tipo === 'paro') {
     let mejor = -1

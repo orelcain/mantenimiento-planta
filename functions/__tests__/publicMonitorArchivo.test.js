@@ -75,6 +75,8 @@ function fakeDb({ shifts, machinesById, cache = new Map() }) {
           }),
         }
       }
+      // Las causas imputadas se leen siempre (no se guardan en el archivo).
+      if (path === 'paros') { const q = { where: () => q, get: async () => ({ docs: [] }) }; return q }
       // shoplogix/{plant}/shifts — consulta por rango de id
       const filtros = []
       const q = {
