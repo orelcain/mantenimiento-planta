@@ -35,7 +35,7 @@ import { useAbrirPorClave, useTamano } from './ampliarHooks'
 import { aEstaHora, horaDelCuadro, piezasMostradas } from './aEstaHora'
 import { useCifrasVivas, VistaVivaCtx, type CifrasVivas } from './useCifrasVivas'
 import {
-  COLOR_TONO, DETALLE_PX_MIN, EXACTO_PX_MIN, OPACIDAD_FILA, RELLENO_DUENO, TRAMA_MANT, acumulado, anchoRotuloAhora, anclaRotuloAhora, andandoDelMinuto, andandoSegundos, brechaALaIzquierda, cifraTurnoAnterior, cubetasDeLinea,
+  COLOR_TONO, DETALLE_PX_MIN, EXACTO_PX_MIN, OPACIDAD_FILA, RELLENO_DUENO, TRAMA_MANT, acumulado, anchoRotuloAhora, anclaRotuloAhora, andandoDelMinuto, andandoSegundos, brechaALaIzquierda, rotuloALaDerecha, cifraTurnoAnterior, cubetasDeLinea,
   disenar, dominioVisible, duracionExacta, episodiosParada, escalaAcumulado, esParadaMicro, ritmoAndando, tramosDelMinuto, relojConSegundos,
   adelanteAtras, escalaVentana, esperadoPorMinuto, filasBaader, finDelEje, horasMin, int, marcasEje, minutosConParada, minutosCompletos, minutosPorCubeta,
   microBajoPuntero, minutosVisibles, paradasEn, pctAndando, proyeccion, rayasY, recortarCurva, relojDe, separarRotulos, sumaPorMinuto, tamanoGrafico, tonoDeCubeta,
@@ -621,9 +621,15 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
               <polyline points={puntos(ge.manual.map((q) => ({ min: q.min, v: Math.max(0, q.v) })))} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.7} strokeWidth={1.5} strokeDasharray="6 3" strokeLinejoin="round" />
               <polyline points={puntos(ge.grader)} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.85} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               {/* Rótulo en la punta de cada línea (06-12): reemplaza su ítem en la leyenda. */}
-              {([['Grader', ge.grader[ge.grader.length - 1], ge.total, -6], ['Manual', ge.manual[ge.manual.length - 1], ge.manualFinal, -6]] as const).map(([t, q, v, dy]) => q && (
-                <text key={t} x={r1(Math.max(x(q.min) - 6, visIni + `${t} ${int(v)}`.length * 6.8 + 4))} y={r1(y(Math.max(0, q.v)) + dy)} textAnchor="end" fontSize={12} className="fill-foreground tabular-nums" style={HALO} data-rotulo-linea={t}>{t} <tspan fontWeight={600}>{int(v)}</tspan></text>
-              ))}
+              {([['Grader', ge.grader[ge.grader.length - 1], ge.total, -6], ['Manual', ge.manual[ge.manual.length - 1], ge.manualFinal, -6]] as const).map(([t, q, v, dy]) => {
+                if (!q) return null
+                const ancho = `${t} ${int(v)}`.length * 6.8
+                const yRot = y(Math.max(0, q.v)) + dy
+                const xIzq = Math.max(x(q.min) - 6, visIni + ancho + 4)
+                /* Con el turno recién empezado, «Manual» a la izquierda de su punta queda encima de la curva de hoy: pasa a la derecha del «ahora». */
+                const der = t === 'Manual' && rotuloALaDerecha({ curva: m.trazo.map((p) => ({ x: x(p.min), y: y(p.v) })), xFin: xIzq, ancho, yTexto: yRot, xAhora, visDer })
+                return <text key={t} x={r1(der ? xAhora + 8 : xIzq)} y={r1(yRot)} textAnchor={der ? 'start' : 'end'} fontSize={12} className="fill-foreground tabular-nums" style={HALO} data-rotulo-linea={t}>{t} <tspan fontWeight={600}>{int(v)}</tspan></text>
+              })}
             </g>
           )
         })()}
