@@ -123,7 +123,7 @@ describe('estadoRecuperar', () => {
     expect(d.detalle).toContain('Diagnóstico: hay=13,hab=13,buena=23.')
     expect(auto('detenido:reinicio-lista-distinta|hay=13,hab=13,buena=23', 4).detalle).toMatch(/^Cerró y abrió Matrix, pero no bastó\./)
     const e = auto('espera-baader', 0)
-    expect([e.modo, e.titulo, e.auto]).toEqual(['espera', 'Las Baader están paradas', true])
+    expect([e.modo, e.titulo, e.auto]).toEqual(['espera', 'Las Baader están detenidas', true])
   })
   it('en espera: PC en uso o sesión bloqueada (el pedido sigue vigente y se reintenta)', () => {
     expect(base(`recup ${ISO} paso=0/6 espera-uso 06:33`).modo).toBe('espera')

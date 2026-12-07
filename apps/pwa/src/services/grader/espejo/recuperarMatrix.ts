@@ -200,7 +200,7 @@ function desdeLectura(r: RecuperacionLeida, pedidoPor: string | null): EstadoRec
     case 'espera-uso':
       return { ...base, modo: 'espera', tono: 'warning', etiqueta: 'En espera', titulo: 'Alguien usa el PC de planta', detalle: 'No toca Matrix mientras haya una persona. Reintenta solo en cada envío, mientras el pedido siga vigente.', paso: null }
     case 'espera-baader':
-      return { ...base, modo: 'espera', tono: 'warning', etiqueta: 'En espera', titulo: 'Las Baader están paradas', detalle: 'Ya intentó 3 veces en 24 h con la planta detenida. Vuelve a intentarlo solo cuando produzcan.', paso: null }
+      return { ...base, modo: 'espera', tono: 'warning', etiqueta: 'En espera', titulo: 'Las Baader están detenidas', detalle: 'Ya intentó 3 veces en 24 h con la planta detenida. Vuelve a intentarlo solo cuando produzcan.', paso: null }
     case 'bloqueada':
       return { ...base, modo: 'espera', tono: 'warning', etiqueta: 'En espera', titulo: 'La sesión de Windows del PC de planta está bloqueada', detalle: 'Reintenta solo cuando se desbloquee.', paso: null }
     case 'licencia':
