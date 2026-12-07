@@ -133,12 +133,18 @@ describe('El Grader en Ritmo en vivo', () => {
     const vivo = graderEnEje({ grader, serie: fx.serie, iniMs: ini, finMs: finProd })!
     expect(vivo.manualFinal).toBe(18036 - 16507)
   })
-  it('Puerta 0 por minuto: 301 del turno, y por hora igual a la tabla del detalle', () => {
-    const desde = Date.parse(fx.serie.desde)
-    const horas = horasDelTurno({ serie: fx.serie, finMs: finProd, grader })
-    const porHora = horas.map((h) => ge.minutos.reduce((s, m, k) => { const t = desde + k * 60_000; return s + (t >= h.ms && t < h.ms + 3_600_000 ? m.p0 : 0) }, 0))
-    // La última hora de la tabla absorbe lo que el Grader cuenta pasado el fin de la producción.
-    expect(porHora.slice(0, -1)).toEqual([20, 45, 38, 65, 13, 53, 41])
+  it('cada minuto del Grader a su hora real, y sigue después de la última pieza de las Baader', () => {
+    let ult = grader.n.length - 1
+    while (grader.n[ult] === 0) ult--
+    expect(ge.grader[ge.grader.length - 1]!.min).toBe(grader.t0Min + ult + 1 - ini / 60_000)
+    const s = { desde: new Date(ini).toISOString(), maquinas: [{ id: 'a', nombre: 'Ev 1', cycles: [40, 40, 0, 0] }] }
+    const g = { t0Min: ini / 60_000, n: [0, 0, 0, 0, 45, 45], p0: [0, 0, 0, 0, 0, 2], g: [0, 0, 0, 0, 45, 43], kg: [0, 0, 0, 0, 0, 0] } as GraderMinutos
+    const e = graderEnEje({ grader: g, serie: s, iniMs: ini, finMs: ini + 4 * 60_000 })!
+    expect(e.grader.slice(-2)).toEqual([{ min: 5, v: 45 }, { min: 6, v: 90 }])
+    expect(e.manual.slice(-2)).toEqual([{ min: 5, v: 5 }, { min: 6, v: 10 }])
+    expect(e.minutos[5]!.p0).toBe(2)
+  })
+  it('Puerta 0 por minuto: 301 del turno', () => {
     expect(ge.minutos.reduce((s, m) => s + m.p0, 0)).toBe(301)
     expect(ge.minutos.reduce((s, m) => s + m.n, 0)).toBe(18036)
   })
@@ -247,8 +253,9 @@ describe('pilaDePedido · Ritmo en vivo abre la hoja de las tarjetas', () => {
 describe('Puerta 0 por minuto', () => {
   const T0 = 1_000_000 // minuto absoluto, inicio de la serie
   const g = (o: Partial<GraderMinutos> = {}): GraderMinutos => ({ t0Min: T0, n: [5, 0, 0, 0, 3, 40, 0, 0], p0: [1, 0, 0, 0, 0, 4, 0, 0], g: [4, 0, 0, 0, 3, 36, 0, 0], kg: [0, 0, 0, 0, 0, 9000, 0, 0], pm: [0, 0, 0, 0, 0, 1, 0, 0], ...o })
-  it('va 4 min antes (hora de la Baader); lo previo, al primer minuto; más allá del Grader no hay dato', () => {
-    const m = graderAlineado(g(), T0 * 60_000)
+  it('va a su hora real; lo previo, al primer minuto; más allá del Grader no hay dato', () => {
+    expect(graderAlineado(g(), T0 * 60_000)).toHaveLength(6)
+    const m = graderAlineado(g(), (T0 + 4) * 60_000)
     expect(m).toEqual([{ n: 8, p0: 1, pm: 0, g: 7, kg: 0 }, { n: 40, p0: 4, pm: 1, g: 36, kg: 90 }])
     expect(p0Seteo(m[1]!)).toBe(3)
     expect(textoP0(m[1]!)).toBe('4 pz de 40 (10,0 %)')
