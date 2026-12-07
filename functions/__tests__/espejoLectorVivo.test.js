@@ -71,21 +71,24 @@ test('Fin-Vivo: arma el plazo con los segundos de la función, con tope de 30 mi
   ]), ['900', '900', '2', '1800', 'null', 'null', 'null', 'null', 'null'])
 })
 
-test('Espera-Ciclo: 60 s mientras dura el plazo, ESPEJO_CADA fuera de él; nunca baja de lo configurado', { skip: !PS && 'sin PowerShell' }, () => {
+test('Espera-Ciclo: 10 s mientras dura el plazo, ESPEJO_CADA fuera de él; nunca sube lo configurado', { skip: !PS && 'sin PowerShell' }, () => {
   assert.deepStrictEqual(correr([
     '[string](Espera-Ciclo 300 $null $ahora)',
     '[string](Espera-Ciclo 300 $ahora.AddSeconds(30) $ahora)',
     '[string](Espera-Ciclo 300 $ahora $ahora)',
     '[string](Espera-Ciclo 300 $ahora.AddSeconds(-1) $ahora)',
-    // ESPEJO_CADA ya menor que 60 (prueba manual): el modo vivo no la cambia.
-    '[string](Espera-Ciclo 20 $ahora.AddSeconds(30) $ahora)',
+    // ESPEJO_CADA ya menor que 10 (prueba manual): el modo vivo no la cambia.
+    '[string](Espera-Ciclo 5 $ahora.AddSeconds(30) $ahora)',
     '[string](Espera-Ciclo 90 $ahora.AddSeconds(30) $ahora)',
-  ]), ['300', '60', '300', '300', '20', '60'])
+  ]), ['300', '10', '300', '300', '5', '10'])
 })
 
 test('el lector usa Espera-Ciclo para esperar, informa «vivo» en el latido y es e1.8', () => {
-  assert.match(LECTOR, /^\$VERSION = 'e1\.16\.1'$/m)
-  assert.match(LECTOR, /^\$ESPERA_VIVO = 60$/m)
+  assert.match(LECTOR, /^\$VERSION = 'e1\.17'$/m)
+  assert.match(LECTOR, /^\$ESPERA_VIVO = 10$/m)
+  assert.match(LECTOR, /^\$ESPERA_MINUTO = 60$/m)
+  // e1.17: con error, envío fallido o sesión bloqueada no se insiste cada 10 s.
+  assert.ok(LECTOR.includes('if ([string]$res.error -or -not $envioOk -or $script:bloqueada) { $espera = [math]::Max($espera, [math]::Min($cada, $ESPERA_MINUTO)) }'))
   assert.ok(LECTOR.includes('  $espera = Espera-Ciclo $cada $script:vivoFin (Get-Date)\n'))
   assert.ok(LECTOR.includes('parcial = $latParcial; vivo = (Texto-Vivo); recarga = '))
   assert.ok(LECTOR.includes("relectura = $false; vivo = ''; recarga = ''; pantalla = (Texto-Pantalla $script:pantallaPedida $bloqIni (Get-Date)); matrix = ''; huecos = ''; periodo = ''; error = 'iniciando' }"))

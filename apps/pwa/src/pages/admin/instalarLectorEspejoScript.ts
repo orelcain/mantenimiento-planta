@@ -1,5 +1,5 @@
 /**
- * Instalador del lector del espejo del grader (e1.16.1) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
+ * Instalador del lector del espejo del grader (e1.17) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
  * Fuente: _HERRAMIENTAS/matrix-diagnostico/instalar-lector-espejo.ps1 (copiado TAL CUAL).
  * Si el .ps1 cambia, regenerar este archivo con generar-ts.mjs; no editarlo a mano.
  */
@@ -295,7 +295,10 @@ $ErrorActionPreference = 'Continue'
 #     graderEspejoLog/{linea}. Sin la llave ni rutas del usuario; cada línea hasta 1500 caracteres (cabeza y cola).
 #   · «Recuperar solo» anota cuándo empieza a contar y cuándo espera por el cupo de 30 min (antes no dejaba línea).
 #   · Sin claves nuevas en el latido (ya son 24).
-$VERSION = 'e1.16.1'
+# e1.17 — en vivo, 10 s entre lecturas en vez de 60 (07-12, Orel: gates y Puerta 0 lo más al día posible).
+#   · La lectura sigue tomando ~43 s (no se toca la espera de 30 s del fusionado): el ciclo baja de ~101 a ~53 s.
+#   · Tras un ciclo con error, un envío fallido o la sesión bloqueada, vuelve a 60 s. Recarga y Matrix recién abierto, igual que antes.
+$VERSION = 'e1.17'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -356,7 +359,9 @@ $FORMATO_FECHA = '^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$'
 $LIMITE_LOG = 1MB
 $LOTE_MAX = 2000
 # e1.4: espera en modo vivo y tope del plazo que acepta (la regla de Firestore ya limita a 30 min).
-$ESPERA_VIVO = 60
+$ESPERA_VIVO = 10
+# e1.17: la espera de antes, para lo que no es una lectura en vivo sana.
+$ESPERA_MINUTO = 60
 $VIVO_TOPE_SEG = 1800
 $archivoLog = Join-Path $dir 'lector.log'
 $archivoEstado = Join-Path $dir 'estado.json'
@@ -1208,7 +1213,7 @@ function Fin-Vivo($seg, [datetime]$ahora) {
   return $ahora.AddSeconds([math]::Min($s, $VIVO_TOPE_SEG))
 }
 
-# e1.4: espera hasta el ciclo siguiente. En vivo, 60 s (si ESPEJO_CADA ya es menor, se respeta: nunca la baja más).
+# e1.4: espera hasta el ciclo siguiente. En vivo, $ESPERA_VIVO s (si ESPEJO_CADA ya es menor, se respeta: nunca la baja más).
 function Espera-Ciclo([double]$cadaSeg, $finVivo, [datetime]$ahora) {
   if ($finVivo -and $ahora -lt $finVivo) { return [math]::Min($cadaSeg, $ESPERA_VIVO) }
   return $cadaSeg
@@ -4187,17 +4192,19 @@ while (-not $terminar) {
   }
   # Si quedó a medias (sin error ni fallo de envío), el siguiente ciclo sigue ya, sin pulsar «Actualizar».
   $espera = Espera-Ciclo $cada $script:vivoFin (Get-Date)
+  # e1.17: 10 s solo con todo sano; si no, como antes.
+  if ([string]$res.error -or -not $envioOk -or $script:bloqueada) { $espera = [math]::Max($espera, [math]::Min($cada, $ESPERA_MINUTO)) }
   $refrescar = $true
   # e1.6: una recarga que no pudo leer (Matrix ocupado, «Limitar» marcada) reintenta en 1 min, no en 5.
   if ($res.lec -and $res.lec.parcial -and -not [string]$res.error -and $envioOk) { $espera = 5; $refrescar = $false }
-  elseif ($script:recarga) { $espera = [math]::Min($espera, $ESPERA_VIVO) }
+  elseif ($script:recarga) { $espera = [math]::Min($cada, $ESPERA_MINUTO) }
   elseif ($huecoSigue) {
     # e1.7: quedan huecos: sigue enseguida, pero el turno va primero: «Actualizar» al menos cada ESPEJO_CADA.
     $espera = 5
     $refrescar = (((Get-Date) - $script:ultRefresco).TotalSeconds -ge $cada)
   }
   # e1.16: recién abierto Matrix, 5 min mirando cada minuto para recuperar apenas quede en otro informe.
-  if ([int]$script:recuperarAuto -ge 10 -and $script:matrixAbierto -and ((Get-Date) - $script:matrixAbierto).TotalMinutes -lt 5) { $espera = [math]::Min($espera, $ESPERA_VIVO) }
+  if ([int]$script:recuperarAuto -ge 10 -and $script:matrixAbierto -and ((Get-Date) - $script:matrixAbierto).TotalMinutes -lt 5) { $espera = [math]::Min($espera, $ESPERA_MINUTO) }
   # e1.12: tras recuperar, el ciclo siguiente va ya: pulsa «Actualizar» y re-ancla.
   if ($script:refrescarYa) { $script:refrescarYa = $false; $espera = 5; $refrescar = $true }
   try { Espera $espera } catch {
