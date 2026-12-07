@@ -1486,9 +1486,11 @@ function useTactil(): boolean {
  * El gráfico unido «Ritmo en vivo». Sin `ampliado` no hay botón «Ampliar». `abrirCon` abre el ampliado cuando CAMBIA
  * (el «ver ›» de una parada en Camino a la meta). Estado detenido: dos lecturas sin piezas o el estado que ya existe.
  */
-export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
+export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMicro }: {
   p: MonitorV2Props
   e: EjeDatos
+  /** Con las tarjetas de Eviscerado (06-12) el resumen de las causas de las micro vive en «Dónde se fueron», no bajo el gráfico. */
+  sinResumenMicro?: boolean
   /** El reloj de datos del monitor (el mismo de la cifra grande). */
   reloj: RelojDeDatos
   /** El detalle de «Ampliar» (`RitmoVivoAmpliado`). */
@@ -1891,7 +1893,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
     </div>
   )
   /* Bajo el gráfico: el resumen de las causas de las micro (cifra, barra, leyenda y chips). Las de 0 s no llegan con hora: solo se sabe cuántas son. */
-  const resumenMicro = modelo && modelo.conMicro ? (
+  const resumenMicro = modelo && modelo.conMicro && (!sinResumenMicro || (chico && modelo.maquinas.some((q) => q.anduvo != null))) ? (
     <div className="rv-mc" data-tam={tam}>
       {chico && modelo.maquinas.some((q) => q.anduvo != null) && (
         <p className="rv-mc-anduvo tabular-nums">
@@ -1902,7 +1904,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
           {' '}pz/min
         </p>
       )}
-      {modelo.micros.length > 0 && <ResumenCausasMicro micros={modelo.micros} planta={e.planta} cal={cal} microTotal={modelo.microTotal} nBaader={modelo.maquinas.length} />}
+      {modelo.micros.length > 0 && !sinResumenMicro && <ResumenCausasMicro micros={modelo.micros} planta={e.planta} cal={cal} microTotal={modelo.microTotal} nBaader={modelo.maquinas.length} />}
     </div>
   ) : null
   /* Segmentado de 32 px fijos en todos los anchos (botones de 26 + p-[3px]); `tap-44` conserva el área táctil de 44. */

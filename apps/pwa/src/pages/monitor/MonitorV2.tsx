@@ -1577,7 +1577,7 @@ function MonitorV2Cuerpo(p: MonitorV2Props & { rep: Reproduccion }) {
       {p.tarjetasEv ?? <FranjaCinta p={p} reloj={reloj} ampliadoPiezas={ampliadoPiezas} ventanaPiezasPC={ventanaPiezas} abrir={(k) => setAbierta(k)} camino={p.caminoMeta} />}
 
       {p.eje
-        ? <GraficoRitmoVivo p={p} e={p.eje} reloj={reloj} ampliado={p.ritmoVivoAmpliado} abrirCon={p.ritmoVivoAbrirCon} />
+        ? <GraficoRitmoVivo p={p} e={p.eje} reloj={reloj} ampliado={p.ritmoVivoAmpliado} abrirCon={p.ritmoVivoAbrirCon} sinResumenMicro={p.tarjetasEv != null} />
         : (
           /* El gráfico necesita el inicio y el fin previsto del turno y la serie por minuto (o la curva de hoy): sin ellos se dice. */
           <section className="v2-tarjeta rounded-card px-5 py-4" aria-label="Ritmo en vivo">

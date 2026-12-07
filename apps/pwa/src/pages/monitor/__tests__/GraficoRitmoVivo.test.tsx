@@ -706,6 +706,11 @@ describe('GraficoRitmoVivo · micro con causa posible y probable (causas v3)', (
   /* El minuto 30 + 13 s. */
   const xMicro = xDe(30 + 13 / 60)
 
+  it('con las tarjetas de Eviscerado (`sinResumenMicro`) el resumen de causas no va bajo el gráfico: vive en «Dónde se fueron»', () => {
+    const { container } = render(<GraficoRitmoVivo p={p} e={conMicro} reloj={reloj} sinResumenMicro />)
+    expect(container.querySelector('.rv-cz')).toBeNull()
+  })
+
   it('sin calibración para la línea (el doc no trae planta): la cifra dice «3 micro» (las 6 de 0 s van en su línea bajo la barra), sin «~», y los chips muestran solo micro y tiempo', () => {
     const { container } = render(<GraficoRitmoVivo p={p} e={conMicro} reloj={reloj} />)
     expect(sp(container.querySelector('.rv-cz-cifra')!.textContent)).toBe('3 micro')

@@ -16,6 +16,9 @@ import {
   type DondeSeFueron, type FilaHora, type Paro, type SerieBaader, type TipoParo,
 } from './tarjetasEvDatos'
 import type { EntradaTarjetasEv } from './tarjetasEvEntrada'
+import { clasificarMicros } from './microCausa'
+import { calibracionDe } from './causasCalibracion'
+import { ResumenCausasMicro } from './ResumenCausas'
 
 // ── Entrada y armado ────────────────────────────────────────────────────────
 
@@ -36,7 +39,13 @@ function armar(e: EntradaTarjetasEv) {
   const metaMs = serie && e.meta ? horaMetaCumplida(serie, e.meta, e.finPiezasMs) : null
   const otros = contraOtrosTurnos(e.shiftStats, e.shiftId, { dateKey: e.dateKey, total: e.baader }, e.meta)
   const lotes = gmin ? porLote(gmin) : []
-  return { e, nMaq, donde, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes }
+  // Las micro con hora y su causa (06-12: el resumen sale de bajo «Ritmo en vivo» y vive en «Dónde se fueron»). Mismo filtro que el gráfico.
+  const finMicroMs = e.cerrado ? e.finMs : e.finPiezasMs
+  const micros = e.serie
+    ? clasificarMicros({ serie: { desde: e.serie.desde, maquinas: e.serie.maquinas.map((m) => ({ ...m, esperado: null })) }, stopEvents: e.stopEvents, stopReasons: e.stopReasons, stopMachines: e.stopMachines, inicioTurnoMs: e.iniMs, planta: e.planta })
+      .filter((q) => q.inicioMs >= e.iniMs && q.inicioMs < finMicroMs)
+    : []
+  return { e, nMaq, donde, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes, micros }
 }
 type Datos = ReturnType<typeof armar>
 
@@ -513,6 +522,9 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
             <Leyenda items={(['sinCausa', 'micro', 'programada'] as TipoParo[]).map((k): [string, string] => [NOMBRE_TIPO[k], COLOR_TIPO[k]])} />
             {(['sinCausa', 'programada', 'micro'] as TipoParo[]).map((k) => <Fila key={k} k={NOMBRE_TIPO[k]} nota={`${t.porTipo[k].n} veces`} v={`${dec(t.porTipo[k].min)} min`} onIr={() => ir(`tipo:${k}`)} />)}
             <Fila k="Línea entera sin causa" nota={`las ${d.nMaq} Baader a la vez, ${t.lineaSinCausa.tramos.length} tramos`} v={`${dec(t.lineaSinCausa.min)} min`} onIr={() => ir('linea')} />
+            {d.micros.length > 0 && (
+              <Fila k="Causas de las micro" nota={`${minTxt(d.micros.reduce((a, q) => a + q.duracionS, 0) / 60)} min · ver causas`} v={`${int(d.micros.length)} micro`} onIr={() => ir('micro')} />
+            )}
             <Sec t="Por Baader">
               {nombres.map((n, k) => { const m = t.porMaquina[k]!; return <Fila key={n} k={n} nota={`sin causa ${minTxt(m.sinCausa.min)} · micro ${minTxt(m.micro.min)} · programada ${minTxt(m.programada.min)}`} v={`${dec(m.min)} min`} onIr={() => ir(`maq:${k}`)} /> })}
             </Sec>
@@ -520,6 +532,15 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
               {horasDetencion(d).map((h) => <Fila key={h.ms} k={hh(h.ms)} nota={`${h.n} veces`} v={`${dec(h.min)} min`} onIr={() => ir(`hdet:${h.ms}`)} />)}
             </Sec>
           </>
+        ),
+      }
+    }
+    case 'micro': {
+      const cal = calibracionDe(d.e.planta ?? null)
+      return {
+        titulo: 'Causas de las micro',
+        cuerpo: (
+          <ResumenCausasMicro micros={d.micros} planta={d.e.planta} cal={cal} microTotal={d.e.microTotal ?? null} nBaader={d.nMaq} />
         ),
       }
     }
