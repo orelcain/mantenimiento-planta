@@ -7,7 +7,7 @@
  * Una fila de micro se puede abrir (toque, Enter, o el mouse encima con el globo fijo por un clic): sale su `GloboMicro`, con la causa posible y la tabla.
  */
 import { X } from 'lucide-react'
-import type { CSSProperties, ReactElement, Ref } from 'react'
+import type { CSSProperties, ReactElement, ReactNode, Ref } from 'react'
 import { COLOR_TONO, OPACIDAD_FILA, adelanteAtras, andandoDelMinuto, int } from './ejeTurno'
 import { COLOR_CAUSA, OCULTO_S, ROTULO_CAUSA } from './microCausa'
 import { duracionDeParada, type DetencionDelMinuto, type FilaMinuto, type LecturaMinuto, type MicroDelMinuto, type ProgramadaDelMinuto } from './minutoPorDentro'
@@ -59,6 +59,8 @@ interface Props {
   compacto?: boolean
   /** Hechas y meta a esa hora (la lectura que ya daba el globo de siempre): no se pierde al acercarse. */
   resumen?: { acum: number | null; futuro: boolean; tocaban: number | null; ahora: boolean; dif: number | null } | null
+  /** La Puerta 0 del Grader en ese minuto (Eviscerado). */
+  puerta0?: ReactNode
   /** «parcial · falta Ev 2»: el minuto en curso al que alguna Baader aún no entregó su dato. */
   parcial?: string | null
   /** La micro abierta ahora (su fila queda marcada). */
@@ -77,7 +79,7 @@ interface Props {
   onPointerLeave?: (ev: React.PointerEvent<HTMLDivElement>) => void
 }
 
-export function GloboMinuto({ lectura, tam, compacto, resumen, parcial, microAbierta, onMicroHover, onMicroClick, onCerrar, fijo, style, refGlobo, onPointerLeave }: Props) {
+export function GloboMinuto({ lectura, tam, compacto, resumen, puerta0, parcial, microAbierta, onMicroHover, onMicroClick, onCerrar, fijo, style, refGlobo, onPointerLeave }: Props) {
   const L = lectura
   const w = compacto ? ANCHO_BARRA.chico : ANCHO_BARRA[tam]
   const F = L.faltaron
@@ -302,6 +304,7 @@ export function GloboMinuto({ lectura, tam, compacto, resumen, parcial, microAbi
         </span>
         {cabecera}
         {linea}
+        {puerta0 && <div className="rv-gm-hechas">{puerta0}</div>}
         {perd}
         {avisoParcial}
         {tabla}
@@ -315,6 +318,7 @@ export function GloboMinuto({ lectura, tam, compacto, resumen, parcial, microAbi
       {cabecera}
       {linea}
       {hechas}
+      {puerta0 && <div className="rv-gm-hechas">{puerta0}</div>}
       {avisoParcial}
       {perd}
       {tabla}
