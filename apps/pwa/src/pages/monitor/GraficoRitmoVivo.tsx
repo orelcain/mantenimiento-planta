@@ -748,7 +748,7 @@ function CursorSvg({ m, W, info }: { m: Modelo; W: number; info: LecturaGlobo })
     <svg width={W} height={m.d.alto} viewBox={`0 0 ${W} ${m.d.alto}`} className="pointer-events-none absolute left-0 top-0 block" aria-hidden>
       {exacto && <rect x={r1(x0)} y={(m.d.barras?.y0 ?? top) - 4} width={r1(px)} height={r1(baseY - (m.d.barras?.y0 ?? top) + 4)} fill="var(--rv-foco)" />}
       {guias && MARCAS_15S.map((s) => <line key={s} x1={r1(x0 + (px * s) / 60)} x2={r1(x0 + (px * s) / 60)} y1={top} y2={baseY} stroke="var(--rv-guia)" />)}
-      {guias && MARCAS_15S.map((s) => <text key={`t${s}`} x={r1(x0 + (px * s) / 60)} y={top - 2} textAnchor="middle" fontSize={10} fontWeight={600} className="fill-muted-foreground tabular-nums" style={HALO}>:{s}</text>)}
+      {guias && px >= 110 && MARCAS_15S.map((s) => <text key={`t${s}`} x={r1(x0 + (px * s) / 60)} y={top - 2} textAnchor="middle" fontSize={10} fontWeight={600} className="fill-muted-foreground tabular-nums" style={HALO}>:{s}</text>)}
       {/* Con el zoom la banda y las guías reemplazan a la raya del medio (que taparía la guía de :30). */}
       {!exacto && <line x1={r1(xm)} x2={r1(xm)} y1={m.d.acum.y0} y2={baseY} stroke="rgb(var(--foreground))" strokeWidth={1.5} />}
       {info.acum != null && enBanda(m, info.acum) && <circle cx={r1(xm)} cy={r1(yAcum(m, info.acum))} r={4.5} fill="rgb(var(--foreground))" stroke="rgb(var(--background))" strokeWidth={2} />}
@@ -1656,6 +1656,8 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
   const [fijo, setFijo] = useState(false)
   /** PC: un clic con el mouse sobre la marca deja FIJO el globo de la micro y recibe el mouse (para abrir «Ver detalle»); otro clic en el gráfico lo suelta. */
   const [microFija, setMicroFija] = useState(false)
+  /* Leyenda (06-12): a la vista solo las líneas; los símbolos de los carriles detrás de «Más». */
+  const [leyendaMas, setLeyendaMas] = useState(false)
   const tipoRef = useRef('mouse')
   /* Tras un toque, WebKit inventa eventos de mouse: al desplazar la página para traer el globo a la vista, un `pointerleave` de tipo
      'mouse' lo cerraba a los ~0,3 s (medido el 02-11 en WebKit con toque, 375 px). Si lo último en el gráfico fue un dedo, el mouse no
@@ -1858,6 +1860,8 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
           )}
         />
       )}
+      {(
+        <span className={leyendaMas ? 'contents' : 'hidden'}>
       {modelo && modelo.maquinas.some((q) => q.esperado != null) && (conEscalon
         ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><svg width={18} height={10} aria-hidden><path d="M0 7H8V2H18" fill="none" stroke="var(--rv-escalon)" strokeWidth={1.6} /></svg>{`ritmo andando de ${varias ? 'cada Baader' : 'la máquina'} (calculado: piezas del minuto ÷ segundos andando)`}</span>
         : <Muestra trazo="curva" color="rgb(var(--foreground))" opacidad={0.85} rotulo={`piezas por minuto de ${varias ? 'cada Baader' : 'la máquina'}`} />)}
@@ -1880,6 +1884,9 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon }: {
           {TXT_RESUMEN.marcaALaVez}
         </span>
       )}
+        </span>
+      )}
+      <button type="button" onClick={() => setLeyendaMas((v) => !v)} aria-expanded={leyendaMas} className="min-h-[28px] rounded-full bg-muted px-2.5 text-[12px] text-primary">{leyendaMas ? 'Menos' : 'Más símbolos'}</button>
       <InfoLeyenda ayuda={tactil ? AYUDA_TACTIL : AYUDA_PC} />
     </div>
   )
