@@ -2725,27 +2725,25 @@ function Prepara-Activar {
 }
 # Trae Matrix al frente y la activa: une la entrada con la del hilo de la ventana del frente (el bloqueo de primer plano
 # de Windows no deja a un proceso oculto activar otra ventana) y llama SetForegroundWindow. Sin teclado ni mouse.
-# Si no queda al frente, prueba SetFocus de UI Automation. $true = Matrix quedó al frente.
+# $true = Matrix quedó al frente.
 function Recup-Activa($ventana) {
   if (-not (Prepara-Activar)) { return $false }
-  $A = [EspejoGrader.Activar]
+  $Win = [EspejoGrader.Activar]
   $h = [IntPtr]::Zero
   try { $h = [IntPtr][int]$ventana.Current.NativeWindowHandle } catch { }
   if ($h -eq [IntPtr]::Zero) { return $false }
   try {
-    $fg = $A::GetForegroundWindow()
-    if ($fg -eq $h -and -not $A::IsIconic($h)) { return $true }
-    $yo = $A::GetCurrentThreadId()
+    $fg = $Win::GetForegroundWindow()
+    if ($fg -eq $h -and -not $Win::IsIconic($h)) { return $true }
+    $yo = $Win::GetCurrentThreadId()
     $suyo = [uint32]0
-    if ($fg -ne [IntPtr]::Zero) { $suyo = $A::GetWindowThreadProcessId($fg, [IntPtr]::Zero) }
+    if ($fg -ne [IntPtr]::Zero) { $suyo = $Win::GetWindowThreadProcessId($fg, [IntPtr]::Zero) }
     $unido = $false
-    if ($suyo -ne 0 -and $suyo -ne $yo) { $unido = [bool]$A::AttachThreadInput($yo, $suyo, $true) }
+    if ($suyo -ne 0 -and $suyo -ne $yo) { $unido = [bool]$Win::AttachThreadInput($yo, $suyo, $true) }
     # SW_RESTORE (9) si sigue minimizada: en planta, minimizada o sin activar, Qt no cargó la tabla (07-12).
-    try { if ($A::IsIconic($h)) { [void]$A::ShowWindow($h, 9) }; [void]$A::BringWindowToTop($h); [void]$A::SetForegroundWindow($h) }
-    finally { if ($unido) { [void]$A::AttachThreadInput($yo, $suyo, $false) } }
-    if ($A::GetForegroundWindow() -eq $h) { return $true }
-    try { $ventana.SetFocus() } catch { }
-    return ($A::GetForegroundWindow() -eq $h)
+    try { if ($Win::IsIconic($h)) { [void]$Win::ShowWindow($h, 9) }; [void]$Win::BringWindowToTop($h); [void]$Win::SetForegroundWindow($h) }
+    finally { if ($unido) { [void]$Win::AttachThreadInput($yo, $suyo, $false) } }
+    return ($Win::GetForegroundWindow() -eq $h)
   } catch { Log ('recuperar: activar Matrix: ' + $_.Exception.Message); return $false }
 }
 
