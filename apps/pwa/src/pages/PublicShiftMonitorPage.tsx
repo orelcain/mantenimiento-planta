@@ -6259,9 +6259,7 @@ function MonitorDelToken() {
       shiftStats: data.shiftStats,
       meta: metaHero,
       planta: data.plantSlug,
-      proyeccion: esActual && !turnoCerrado ? pace?.projectedPieces ?? null : null,
       ahoraCpm: esActual && !turnoCerrado ? pulsoVivo(data.pulse)?.cpm ?? null : null,
-      detenida: esActual && live.status === 'detenida',
       editorMeta: onGuardarCuota && metaHero != null
         ? <EditorCuota actual={metaHero} pesoConocido={(pesoLocal !== undefined ? pesoLocal : live.pesoPromedioKg) ?? live.quotaOrigen?.pesoPromedioKg} onGuardar={onGuardarCuota} conToneladas={usaToneladas} />
         : null,
@@ -7333,7 +7331,7 @@ function MonitorDelToken() {
               ritmoLinea={<ReglaDeRitmo {...reglaPropsBase} parte="maquinas" />}
               graderTurno={conGrader && graderVigente ? <TarjetaGraderTurno g={graderVigente} /> : null}
               /* Las 4 tarjetas de Eviscerado (06-12): con Grader reemplazan la franja, la tarjeta Grader y la cascada en piezas. */
-              tarjetasEv={tarjetasEvEntrada ? <TarjetasEviscerado entrada={tarjetasEvEntrada} pedido={pedidoEv} /> : null}
+              tarjetasEv={tarjetasEvEntrada ? <TarjetasEviscerado entrada={tarjetasEvEntrada} pedido={pedidoEv} vivo={turnoCerrado ? null : { proyeccion: pace?.projectedPieces ?? null, detenida: eje?.detenidaEstado ?? false }} /> : null}
               abrirDetalleEv={tarjetasEvEntrada ? (tipo, ms, paro) => setPedidoEv((a) => ({ tipo, ms, paro, n: (a?.n ?? 0) + 1 })) : undefined}
               /* La tarjeta Ritmo y su detalle: aporte de cada Baader al promedio y cómo se compara consigo misma. Con las referencias que
                  EXCLUYEN el turno que se está mirando (mirando un turno pasado «vs último» se comparaba consigo mismo). */
