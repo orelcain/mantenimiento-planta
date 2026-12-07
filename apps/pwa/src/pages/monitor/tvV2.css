@@ -60,6 +60,10 @@
 .tvv2 .tv-rot2 { font-size: 24px; color: var(--tv-fg2); }
 
 .tvv2 .tv-hero .tv-cifra { font-size: 248px; font-weight: 750; letter-spacing: -.035em; line-height: .9; margin-top: 8px; }
+/* El «+N» de las piezas que caen (FloteMas, mismo reloj que la cifra): arriba a la derecha de la cifra, sube y se desvanece. */
+.tvv2 .tv-cifra-fila { display: flex; align-items: flex-start; }
+.tvv2 .flote-zona { position: relative; flex: none; width: 0; height: 0; margin-top: 24px; margin-left: 20px; }
+.tvv2 .flote { position: absolute; left: 0; top: 0; font-size: 64px; font-weight: 700; line-height: 1; white-space: nowrap; color: var(--tv-fg2); opacity: 0; pointer-events: none; }
 .tvv2 .tv-hero .tv-lect { font-size: 26px; color: var(--tv-fg2); margin-top: 12px; }
 .tvv2 .tv-metas { display: grid; grid-template-columns: auto auto 1fr; gap: 0 56px; align-items: end; margin-top: auto; padding-top: 20px; border-top: 2px solid var(--tv-reja); }
 .tvv2 .tv-metas .tv-v { font-size: 72px; font-weight: 700; letter-spacing: -.02em; margin-top: 6px; }

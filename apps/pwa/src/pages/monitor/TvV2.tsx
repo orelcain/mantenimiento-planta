@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { nombreCorto, piezasAlMinuto, type DatosDuelo, type EquipoId, type NombresEquipos } from './duelo'
 import { datosAlReloj } from './dueloAlReloj'
+import { FloteRepViva } from './HechasVivas'
 import { useCarreraViva } from './useCarreraViva'
 import { useCifrasVivas } from './useCifrasVivas'
 import { useReproduccion } from './useReproduccionMinuto'
@@ -103,7 +104,7 @@ export function TvV2(props: TvV2Props) {
           <div className="tv-arriba">
             <section className="tv-tarjeta tv-hero" aria-label="Piezas hechas">
               <span className="tv-rot">Piezas hechas</span>
-              <div className="tv-cifra" data-testid="tv-piezas">{int(p.piezas)}</div>
+              <div className="tv-cifra-fila"><div className="tv-cifra" data-testid="tv-piezas">{int(p.piezas)}</div><FloteRepViva /></div>
               <span className="tv-lect">{p.lectura ? (vivas ? `contador de Shoplogix · minuto ${p.lectura}` : `contador de Shoplogix · leído a las ${p.lectura}`) : 'contador de Shoplogix'}</span>
               {(p.metaAhora != null || p.metaTurno != null) && (
                 <>
