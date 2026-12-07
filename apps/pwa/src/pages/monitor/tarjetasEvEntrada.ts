@@ -25,6 +25,10 @@ export interface EntradaTarjetasEv {
   editorMeta?: ReactNode
   /** La planta del doc (`plantSlug`): parámetros y calibración de las causas de las micro. */
   planta?: string | null
+  /** La línea del doc (`plantLineId`): con cuál se guarda lo imputado. */
+  lineaId?: string | null
+  /** Las causas imputadas en el monitor que trae el doc público. */
+  imputadas: Array<{ maquinaId: string; desdeMs: number; min: number; causa: string }>
   /** Total de micro del turno con las de 0 s (`microN` de mantención); null sin dato. */
   microTotal?: number | null
   /** Piezas por minuto del último minuto del pulso de Shoplogix; solo en vivo. */
@@ -43,6 +47,7 @@ interface LiveTarjetas extends VentanaLive {
   stopEvents?: Array<{ r: number; f: string; s: number; m?: number }> | null
   stopReasons?: string[] | null
   stopMachines?: string[] | null
+  imputadas?: Array<{ m: number; f: string; s: number; c: string }> | null
   grader?: EntradaTarjetasEv['grader'] | null
   mantencion?: { porMaquina?: Array<{ name: string; dispTecnicaPct: number | null; eventosFalla: number; microN?: number | null }> | null } | null
 }
@@ -100,6 +105,7 @@ export function entradaDesdeLive(args: {
   editorMeta?: ReactNode
   planta?: string | null
   ahoraCpm?: number | null
+  lineaId?: string | null
 }): EntradaTarjetasEv | null {
   const { live } = args
   const iniMs = Date.parse(live.scheduledStart ?? '')
@@ -131,6 +137,8 @@ export function entradaDesdeLive(args: {
     editorMeta: args.editorMeta,
     planta: args.planta ?? null,
     ahoraCpm: cerrado ? null : args.ahoraCpm ?? null,
+    lineaId: args.lineaId ?? null,
+    imputadas: (live.imputadas ?? []).map((i) => ({ maquinaId: live.stopMachines?.[i.m] ?? '', desdeMs: Date.parse(i.f), min: i.s / 60, causa: i.c })),
     microTotal: live.mantencion?.porMaquina && live.mantencion.porMaquina.length > 0 ? live.mantencion.porMaquina.reduce((a, x) => a + (x.microN ?? 0), 0) : null,
   }
 }

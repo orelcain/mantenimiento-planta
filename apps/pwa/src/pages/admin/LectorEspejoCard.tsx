@@ -27,6 +27,7 @@ import {
 import { INSTALAR_LECTOR_ESPEJO_PS1 } from './instalarLectorEspejoScript'
 import { COMANDO_REGISTRO_LECTOR, EstadoLectorEspejo } from './EstadoLectorEspejo'
 import { MatrixEnPlanta } from './MatrixEnPlanta'
+import { LogDelLector } from './LogDelLector'
 import { COMANDO_PERIODO_APAGAR, COMANDO_PERIODO_ENCENDER, COMANDO_RECARGA } from '@/services/grader/espejo/espejoEstado'
 
 const NOMBRE_POR_DEFECTO = 'PC Matrix'
@@ -288,6 +289,10 @@ export function LectorEspejoCard() {
 
         <div className="border-t border-border pt-3">
           <MatrixEnPlanta />
+        </div>
+
+        <div className="border-t border-border pt-3">
+          <LogDelLector />
         </div>
 
         <div className="space-y-2 border-t border-border pt-3">

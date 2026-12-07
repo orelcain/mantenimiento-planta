@@ -95,7 +95,10 @@ const largo = (iv: readonly Intervalo[]) => iv.reduce((s, [a, b]) => s + (b - a)
 
 // ── Dónde se fueron las piezas (minutos) ────────────────────────────────────
 
-export type TipoParo = 'sinCausa' | 'micro' | 'programada'
+/** `programada` = con causa en Shoplogix; `imputada` = en el monitor; `deducida` = por la hora (ver `causasParos.ts`). */
+export type TipoParo = 'sinCausa' | 'micro' | 'programada' | 'deducida' | 'imputada'
+export const TIPOS_PARO: readonly TipoParo[] = ['deducida', 'imputada', 'programada', 'micro', 'sinCausa']
+export type CausaDeducida = 'inicio' | 'colacion' | 'termino'
 
 /** «Detencion» de Shoplogix = sin causa; «Micro Detencion» = micro; el resto con causa anotada = programada u otra causa. */
 export function tipoDeCausa(causa: string): TipoParo {
@@ -112,6 +115,13 @@ export interface Paro {
   min: number
   causa: string
   tipo: TipoParo
+  /** La detención tal como la tiene Shoplogix, sin recortar ni partir: su inicio es la clave con que se imputa. */
+  evDesdeMs: number
+  evMin: number
+  /** La regla que la explica (aunque después se haya imputado). */
+  deducida?: CausaDeducida
+  /** Lo imputado en el monitor cuando Shoplogix dice otra cosa (manda Shoplogix). */
+  causaMonitor?: string
 }
 
 export interface DondeSeFueron {
@@ -127,7 +137,7 @@ export interface DondeSeFueron {
   lineaSinCausa: { tramos: Intervalo[]; min: number }
 }
 
-const vacio = () => ({ sinCausa: { n: 0, min: 0 }, micro: { n: 0, min: 0 }, programada: { n: 0, min: 0 } })
+const vacio = () => Object.fromEntries(TIPOS_PARO.map((t) => [t, { n: 0, min: 0 }])) as Record<TipoParo, { n: number; min: number }>
 
 /**
  * Los minutos detenidos tal como los registra Shoplogix, recortados a la ventana de su turno (`scheduledStart`–
@@ -144,15 +154,25 @@ export function dondeSeFueron(args: { stopEvents: readonly StopEvent[]; stopReas
     const hastaMs = b0 >= finMs - 1000 ? finMs : b0
     if (!(hastaMs > desdeMs) || e.m < 0 || e.m >= nMaquinas) continue
     const causa = args.stopReasons[e.r] ?? 'Detencion'
-    paros.push({ maquina: e.m, desdeMs, hastaMs, min: (hastaMs - desdeMs) / MIN_MS, causa, tipo: tipoDeCausa(causa) })
+    paros.push({ maquina: e.m, desdeMs, hastaMs, min: (hastaMs - desdeMs) / MIN_MS, causa, tipo: tipoDeCausa(causa), evDesdeMs: a0, evMin: e.s / 60 })
   }
   paros.sort((x, y) => x.desdeMs - y.desdeMs || x.maquina - y.maquina)
+  return resumirParos(paros, args)
+}
+
+/** Los totales de una lista de paros ya ordenada. Un paro partido en dos tramos del mismo tipo cuenta una vez. */
+export function resumirParos(paros: Paro[], { nMaquinas, iniMs, finMs }: { nMaquinas: number; iniMs: number; finMs: number }): DondeSeFueron {
+  const vistos = new Set<string>()
   const porTipo = vacio()
   const porMaquina = Array.from({ length: nMaquinas }, () => ({ ...vacio(), min: 0 }))
   for (const p of paros) {
-    porTipo[p.tipo].n++
+    const ev = `${p.maquina}|${p.evDesdeMs}|${p.evMin}|${p.tipo}`
+    if (!vistos.has(ev)) {
+      vistos.add(ev)
+      porTipo[p.tipo].n++
+      porMaquina[p.maquina]![p.tipo].n++
+    }
     porTipo[p.tipo].min += p.min
-    porMaquina[p.maquina]![p.tipo].n++
     porMaquina[p.maquina]![p.tipo].min += p.min
     porMaquina[p.maquina]!.min += p.min
   }
@@ -405,12 +425,12 @@ export function porLote(g: GraderMinutos): Array<{ lote: string; desdeMs: number
 
 // ── El Grader en «Ritmo en vivo» ────────────────────────────────────────────
 
-/** Un minuto de la serie de las Baader visto en el Grader. `pm` = Puerta 0 de Mantención (fotocélula); null sin clasificar. */
+/** Un minuto del Grader, a su hora real. `pm` = Puerta 0 de Mantención (fotocélula); null sin clasificar. */
 export interface MinutoGrader { n: number; p0: number; pm: number | null; g: number; kg: number }
 
 /**
- * El Grader en la hora de la Baader, la ÚNICA convención del gráfico, su globo y el detalle del minuto: el índice es el minuto desde `desdeMs`
- * (inicio de la serie), corrido `DESFASE_GRADER_MIN`; lo que cae antes de la serie se cuenta en su primer minuto (como `horasDelTurno`). Llega
+ * El Grader a su hora real (Orel, 07-12), la ÚNICA convención del gráfico, su globo y el detalle del minuto: el índice es el minuto desde
+ * `desdeMs` (inicio de la serie de las Baader); lo que cae antes de la serie se cuenta en su primer minuto. Llega
  * hasta el último minuto con piezas del Grader: más allá no hay dato, no es cero.
  */
 export function graderAlineado(g: GraderMinutos, desdeMs: number): MinutoGrader[] {
@@ -418,7 +438,7 @@ export function graderAlineado(g: GraderMinutos, desdeMs: number): MinutoGrader[
   while (ult >= 0 && !((g.n[ult] ?? 0) > 0)) ult--
   const out: MinutoGrader[] = []
   for (let i = 0; i <= ult; i++) {
-    const k = Math.max(0, Math.round(((g.t0Min + i - DESFASE_GRADER_MIN) * MIN_MS - desdeMs) / MIN_MS))
+    const k = Math.max(0, Math.round(((g.t0Min + i) * MIN_MS - desdeMs) / MIN_MS))
     while (out.length <= k) out.push({ n: 0, p0: 0, pm: g.pm ? 0 : null, g: 0, kg: 0 })
     const m = out[k]!
     m.n += g.n[i] ?? 0
@@ -439,8 +459,8 @@ export function textoP0(m: { n: number; p0: number }): string {
   return `${m.p0.toLocaleString('es-CL')} pz de ${m.n.toLocaleString('es-CL')} (${((m.p0 / m.n) * 100).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %)`
 }
 
-/** Minutos por barra de la fila «Puerta 0»: los que hagan falta para que mida 4 px o más (1 con zoom; 5 en «Turno» en el PC; 10 en el celular). */
-export const minutosPorBarraP0 = (pxPorMin: number) => [1, 5, 10, 15, 30].find((c) => c * pxPorMin >= 4) ?? 60
+/** Minutos por barra de la fila «Puerta 0»: 1 desde 1,5 px por minuto (en el PC, también con el turno completo); si no, los que hagan falta para que mida 4 px (10 en el celular). */
+export const minutosPorBarraP0 = (pxPorMin: number) => (pxPorMin >= 1.5 ? 1 : [5, 10, 15, 30].find((c) => c * pxPorMin >= 4) ?? 60)
 
 /** Una barra de la fila «Puerta 0»: `[desdeMin, hastaMin)` en minutos del eje, cortada en múltiplos del reloj. */
 export interface BarraP0 { desdeMin: number; hastaMin: number; n: number; p0: number; pm: number | null }
@@ -463,6 +483,21 @@ export function barrasP0(args: { minutos: readonly MinutoGrader[]; offsetMin: nu
   return out
 }
 
+/** Las barras que llevan su cifra y su hora («5 · 02:24»): de las 3 con más Puerta 0 (2 piezas o más; en empate, la primera), las que caben. Si la hora choca
+ * con otra peor va solo la cifra, y si ni eso cabe queda sin rótulo: no se marca en su lugar una más baja. */
+export function peoresP0(barras: readonly BarraP0[], pxMin: number): { b: BarraP0; conHora: boolean }[] {
+  const out: { b: BarraP0; conHora: boolean }[] = []
+  for (const b of barras.filter((q) => q.p0 >= 2).sort((a, c) => c.p0 - a.p0 || a.desdeMin - c.desdeMin).slice(0, 3)) {
+    const cabe = (medio: number) => out.every((q) => Math.abs(q.b.desdeMin - b.desdeMin) * pxMin >= medio + (q.conHora ? MEDIO_CON_HORA : MEDIO_SIN_HORA))
+    if (cabe(MEDIO_CON_HORA)) out.push({ b, conHora: true })
+    else if (cabe(MEDIO_SIN_HORA)) out.push({ b, conHora: false })
+  }
+  return out
+}
+/** Medio ancho en px de «13 · 02:24» y de «13» a 11 px. */
+export const MEDIO_CON_HORA = 25
+const MEDIO_SIN_HORA = 7
+
 /** El tope redondo de la escala de la fila «Puerta 0». */
 export const topeP0 = (max: number) => [2, 4, 6, 8, 10, 15, 20, 30, 40, 60, 80, 100].find((t) => t >= max) ?? Math.ceil(max / 50) * 50
 
@@ -470,20 +505,20 @@ export const topeP0 = (max: number) => [2, 4, 6, 8, 10, 15, 20, 30, 40, 60, 80, 
 export interface PuntoEje { min: number; v: number }
 
 export interface GraderEnEje {
-  /** Acumulado del Grader en la hora de la Baader (corrida `DESFASE_GRADER_MIN`), hasta su último minuto con piezas. */
+  /** Acumulado del Grader a su hora real, hasta su último minuto con piezas. */
   grader: PuntoEje[]
-  /** Grader − Baader en cada uno de esos minutos (la línea manual; puede salir negativa en los primeros minutos). */
+  /** Grader − Baader de `DESFASE_GRADER_MIN` antes, en cada uno de esos minutos (la línea manual; puede salir negativa en los primeros minutos). */
   manual: PuntoEje[]
-  /** Lo que contó el Grader en cada minuto de la serie de las Baader (`graderAlineado`): de aquí sale la fila «Puerta 0». */
+  /** Lo que contó el Grader en cada minuto, a su hora real (`graderAlineado`): de aquí sale la fila «Puerta 0». */
   minutos: MinutoGrader[]
   total: number
   manualFinal: number
 }
 
 /**
- * Las líneas Grader y Manual y la Puerta 0 por minuto para «Ritmo en vivo». `iniMs` es el inicio del eje. El Grader se
- * corre `DESFASE_GRADER_MIN` atrás (lo que tarda una pieza de la Baader al Grader) y los minutos que caen antes de la
- * serie de las Baader se cuentan en su primer minuto, igual que `horasDelTurno`. Se corta en el último minuto con piezas
+ * Las líneas Grader y Manual y la Puerta 0 por minuto para «Ritmo en vivo». `iniMs` es el inicio del eje. El Grader va
+ * a su hora real y sigue contando cuando paran las Baader (Orel, 07-12); la manual resta las Baader de `DESFASE_GRADER_MIN` antes (lo que
+ * tarda una pieza en llegar). Lo que cae antes de la serie se cuenta en su primer minuto. Se corta en el último minuto con piezas
  * del Grader: en vivo llega atrasado y alargarlo plano haría caer la manual en falso. Con el turno `cerrado`, el último punto
  * de la manual es Grader − Baader del turno entero (las últimas piezas de la Baader llegan al Grader antes de los 4 min).
  * Sin Grader por minuto: null.
@@ -510,8 +545,8 @@ export function graderEnEje(args: { grader: GraderMinutos | null | undefined; se
   let acc = 0
   for (let i = 0; i <= ult; i++) {
     acc += g.n[i] ?? 0
-    const ms = Math.max(desde, (g.t0Min + i - DESFASE_GRADER_MIN) * MIN_MS)
-    const j = Math.round((ms - desde) / MIN_MS)
+    const ms = Math.max(desde, (g.t0Min + i) * MIN_MS)
+    const j = Math.round((ms - desde) / MIN_MS) - DESFASE_GRADER_MIN
     const min = aMin(ms + MIN_MS)
     const ultP = grader[grader.length - 1]!
     if (ultP.min === min) { ultP.v = acc; manual[manual.length - 1]!.v = acc - baaderHasta(j) }
@@ -536,6 +571,7 @@ export const PROFUNDIDAD: Record<string, number> = {
   p0: 3, gates: 3, peso: 3, lotes: 3, ev: 3, manual: 3, turnos: 3, mant: 3, tipo: 3, linea: 3, maq: 3, hora: 3, micro: 3,
   hdet: 4, tramo: 4, min: 4,
   paro: 5,
+  imputar: 6,
 }
 /** Un pedido desde «Ritmo en vivo» (06-12): abrir la hoja de las tarjetas en el minuto, la hora o la detención de `ms`. `n` cambia en cada toque. */
 export interface PedidoEv { tipo: 'min' | 'hora' | 'paro'; ms: number; n: number; paro?: ParoPedido }
@@ -548,7 +584,7 @@ export interface ParoPedido { desdeMs: number; hastaMs: number; maquinaId: strin
  * detención → Dónde se fueron › la que nombra el enlace (`paro`: su máquina y el tramo que más coincide); sin ella, la más larga que toca
  * ese minuto. null si no hay a dónde ir.
  */
-export function pilaDePedido(p: Pick<PedidoEv, 'tipo' | 'ms' | 'paro'>, ctx: { horas: ReadonlyArray<{ ms: number }>; serieDesdeMs: number | null; paros: readonly Paro[]; maquinaIds?: readonly string[] }): string[] | null {
+export function pilaDePedido(p: Pick<PedidoEv, 'tipo' | 'ms' | 'paro'>, ctx: { horas: ReadonlyArray<{ ms: number }>; serieDesdeMs: number | null; paros: ReadonlyArray<Pick<Paro, 'maquina' | 'desdeMs' | 'hastaMs' | 'min'>>; maquinaIds?: readonly string[] }): string[] | null {
   const hora = ctx.horas.find((f) => p.ms >= f.ms && p.ms < f.ms + HORA_MS)
   if (p.tipo === 'paro') {
     let mejor = -1

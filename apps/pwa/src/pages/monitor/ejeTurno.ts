@@ -719,9 +719,9 @@ export const tamanoGrafico = (w: number): TamanoGrafico => (w >= 1480 ? 'grande'
  * con cifras tabulares, y se ancla a 8 px del borde de la columna. Con 74 y 70 sobresalía por la izquierda (10,6 px en el celular).
  */
 const MEDIDAS: Record<TamanoGrafico, { lab: number; der: number; acum: number; barras: number; p0: number; ev: number; carril: number; tira: number; micro: number }> = {
-  grande: { lab: 88, der: 128, acum: 290, barras: 84, p0: 46, ev: 14, carril: 34, tira: 9, micro: 16 },
-  medio: { lab: 82, der: 120, acum: 150, barras: 50, p0: 40, ev: 11, carril: 26, tira: 8, micro: 12 },
-  chico: { lab: 82, der: 0, acum: 160, barras: 48, p0: 40, ev: 10, carril: 26, tira: 7, micro: 12 },
+  grande: { lab: 88, der: 128, acum: 290, barras: 84, p0: 64, ev: 14, carril: 34, tira: 9, micro: 16 },
+  medio: { lab: 82, der: 120, acum: 150, barras: 50, p0: 56, ev: 11, carril: 26, tira: 8, micro: 12 },
+  chico: { lab: 82, der: 0, acum: 160, barras: 48, p0: 56, ev: 10, carril: 26, tira: 7, micro: 12 },
 }
 
 export interface Diseno {
@@ -917,4 +917,10 @@ export function separarRotulos(yBrecha: number, yCierre: number, yMax: number, m
   if (Math.abs(yBrecha - yCierre) >= minDist) return { yBrecha, yCierre }
   if (yCierre + minDist <= yMax) return { yBrecha: yCierre + minDist, yCierre }
   return { yBrecha, yCierre: yBrecha - minDist }
+}
+
+/** true si un rótulo alineado a la izquierda de su punta taparía la curva de hoy y cabe a la derecha del «ahora» (turno recién empezado, celular). */
+export function rotuloALaDerecha(r: { curva: { x: number; y: number }[]; xFin: number; ancho: number; yTexto: number; xAhora: number; visDer: number }): boolean {
+  if (r.xAhora + 8 + r.ancho > r.visDer) return false
+  return r.curva.some((p) => p.x >= r.xFin - r.ancho - 4 && p.x <= r.xFin + 4 && p.y >= r.yTexto - 14 && p.y <= r.yTexto + 4)
 }

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { GrupoDelTurno } from '@/services/shoplogix/monitorEventos'
 import {
   acumulado, adelanteAtras, anchoRotuloAhora, celdaBaader, cifraTurnoAnterior, cubetasDeLinea, disenar, dominioVisible, episodiosParada, deLaMeta, microBajoPuntero, escalaAcumulado, escalaVentana,
-  anclaRotuloAhora, brechaALaIzquierda, escalaY, esperadoPorMinuto, filasBaader, finDelEje, firmado, horasMin, marcasEje, minutosCompletos, minutosConParada, minutosPorCubeta, minutosVisibles,
+  anclaRotuloAhora, brechaALaIzquierda, rotuloALaDerecha, escalaY, esperadoPorMinuto, filasBaader, finDelEje, firmado, horasMin, marcasEje, minutosCompletos, minutosConParada, minutosPorCubeta, minutosVisibles,
   paradaEn, paradasEn, paradasEnEje, pasoMarcas, pctAndando, pctARitmo, proyeccion, rayasY, recortarCurva, separarRotulos, sumaPorMinuto, tamanoGrafico,
   partesAdelanteAtras, tonoDeCubeta, tonoRitmo, trazoHastaLectura, valorEnCurva, ventanaDe, zoomActivo, zoomMaxPara,
   type ParadaEje,
@@ -754,4 +754,12 @@ describe('microBajoPuntero', () => {
     expect(busca(600, centro(d.carriles[0]!), true)).toBeNull()
     expect(microBajoPuntero({ micros: [], d, iniMs: INI, pxMin: PX, x: 300, y: centro(d.micro!), toque: true })).toBeNull()
   })
+})
+
+describe('rotuloALaDerecha: «Manual» no tapa la curva de hoy', () => {
+  const curva = Array.from({ length: 12 }, (_, i) => ({ x: i * 10, y: 160 - i * 5 }))
+  const base = { curva, xFin: 85, ancho: 75, yTexto: 140, xAhora: 110, visDer: 333 }
+  it('turno recién empezado: la curva cruza el texto y pasa a la derecha', () => expect(rotuloALaDerecha(base)).toBe(true))
+  it('curva lejos del texto: se queda a la izquierda', () => expect(rotuloALaDerecha({ ...base, curva: curva.map((p) => ({ ...p, y: p.y - 100 })) })).toBe(false))
+  it('sin espacio a la derecha: se queda a la izquierda', () => expect(rotuloALaDerecha({ ...base, visDer: 150 })).toBe(false))
 })
