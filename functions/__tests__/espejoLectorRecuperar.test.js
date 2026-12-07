@@ -214,7 +214,7 @@ const veces = (variable, ...horas) =>
   `[IO.File]::WriteAllText(${variable}, ('{"veces":["' + ($v -join '","') + '"]}'), $UTF8)`
 
 test('la versión del lector es e1.16 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
-  assert.strictEqual(VERSION, 'e1.18')
+  assert.strictEqual(VERSION, 'e1.19')
   assert.ok(LECTOR.includes('function Elige-Periodo-Forzado('))
   const paso = funcion('Paso-Periodo')
   assert.ok(!paso.includes('forzar') && !paso.includes('Forzado'))
@@ -1318,8 +1318,8 @@ test('e1.18 · equipo: ya en la Grader no lo toca; con el fusionado a la vista n
 })
 
 test('e1.18 · equipo: si no llega a la Grader (o deja de verse) se detiene en el paso 3 sin pulsar informes', { skip: !PS }, () => {
-  const a = correr([EQUIPO, '$script:mueve = $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', '$script:matrixTexto'].join('\n'))
-  assert.match(a[0], /^res=detenido:otro-equipo\|eq=CARGACAMIONES_\[2090\],r=no-cambia paso=3 /)
+  const a = correr([EQUIPO, '$script:mueve = $false', "function Recup-Equipo-Lista($v) { return 'no-abrio' }", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', '$script:matrixTexto'].join('\n'))
+  assert.match(a[0], /^res=detenido:otro-equipo\|eq=CARGACAMIONES_\[2090\],r=no-cambia\+no-abrio paso=3 /)
   assert.ok(!a[0].includes('clic:'), a[0])
   assert.ok(FORMATO_MATRIX.test(a[1]) && a[1].length <= 200, a[1])
   const b = correr([EQUIPO, "function Recup-Rueda($a, [int]$d) { $script:pos = -1; $script:comboErr = 'sin-combo'; return '' }", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
@@ -1349,3 +1349,85 @@ test('e1.18 · rueda del periodo: si el equipo cambia o deja de leerse tras una 
   assert.deepStrictEqual(salida, ['cambio-equipo 1', 'cambio-equipo 1', 'no-cambia 2'])
 })
 // ---- fin e1.18 ----
+
+// ---- e1.19: el desplegable del selector de equipo ----
+// La rueda no mueve; el clic al selector abre la lista (hwnd 77) y el clic en ella elige. Cada variable $lst* tuerce un paso.
+const DESPLEGABLE = [EQUIPO,
+  "$script:mueve = $false; $script:pos = 1; $script:lst = [int64]0; $script:lstAbre = 'clic'; $script:lstPunto = $true; $script:lstToma = $true; $script:lstCierra = $true; $script:lstVuelve = $false",
+  "function Start-Sleep { }",
+  "function Lista-Ventanas($v) { return , ([string[]]@('1 Qt5QWindowIcon')) }",
+  "function Lista-Popup($v) { return $script:lst }",
+  "function Recup-Clic($el) { $script:bit.Add('clic:' + $el); if ($el -eq 'eq' -and $script:lstAbre -eq 'clic') { $script:lst = [int64]77 }; if ($el -eq 'i23') { $script:informe = 'fusion' }; return '' }",
+  "function Invoca-Combo($el) { $script:bit.Add('invoke'); if ($script:lstAbre -eq 'invoke') { $script:lst = [int64]77 }; return '' }",
+  "function Lista-Punto($c, [int64]$hp) { if ($script:lstPunto) { return @{ x = 5; y = 6 } }; return $null }",
+  "function Lista-Clic([int64]$hp, [int]$x, [int]$y) { $script:bit.Add('opcion:' + $hp); if ($script:lstToma) { $script:pos = 0; $script:lst = [int64]0 }; return $true }",
+  "function Lista-Cerrar-Msg([int64]$hp) { $script:bit.Add('cierra:' + $hp); if ($script:lstCierra) { $script:lst = [int64]0 } }",
+  "function Equipo-Tomo($v) { $b = [bool](Equipo-Ok); if ($b -and $script:lstVuelve) { $script:pos = 1 }; return $b }",
+].join('\n')
+const conLista = (antes, pedido = PEDIDO) => correr([DESPLEGABLE, antes, `$r = Recuperar-Matrix '${pedido}' $false`, 'Resumen $r', '$script:matrixTexto', '$script:logs -join [char]10'].join('\n'))
+
+test('e1.19 · equipo: la rueda no lo mueve → abre la lista, clic en la Grader y recién entonces el informe', { skip: !PS }, () => {
+  for (const [abre, pasos] of [['clic', 'clic:eq'], ['invoke', 'clic:eq,invoke']]) {
+    const a = conLista(`$script:lstAbre = '${abre}'`)
+    assert.strictEqual(a[0], `res=recuperado paso=6 atendido=True bit=rueda:eq:120,rueda:eq:120,rueda:eq:120,rueda:eq:120,${pasos},opcion:77,clic:i23,periodo:Últimas 24 horas`)
+  }
+})
+
+test('e1.19 · equipo: cada falla de la lista lo dice, la deja cerrada y no pulsa informes', { skip: !PS }, () => {
+  for (const [antes, motivo, cierra] of [
+    ["$script:lstAbre = ''", 'no-abrio', false],
+    ['$script:lstPunto = $false', 'opcion-no-visible', true],
+    ['$script:lstToma = $false', 'no-tomo-clic', true],
+    ['$script:lstVuelve = $true', 'no-persiste', false],
+    ['$script:lstToma = $false; $script:lstCierra = $false', 'lista-abierta', true],
+    ['$script:lst = [int64](-1)', 'sin-windows', false],
+  ]) {
+    const a = conLista(antes)
+    assert.ok(a[0].startsWith(`res=detenido:otro-equipo|eq=YAL_[3942],r=no-cambia+${motivo} paso=3 `), motivo + ': ' + a[0])
+    assert.ok(!/clic:i/.test(a[0]), a[0])
+    assert.strictEqual(a[0].includes('cierra:77'), cierra, a[0])
+    assert.ok(FORMATO_MATRIX.test(a[1]) && a[1].length <= 200, a[1])
+    assert.ok(a.some((l) => l === 'recuperar: equipo por la lista: ' + motivo), a.join('\n'))
+  }
+})
+
+test('e1.19 · equipo: una lista que ya estaba abierta se cierra antes; si no cede, ni un clic', { skip: !PS }, () => {
+  const a = conLista('$script:lst = [int64]55')
+  assert.ok(a[0].startsWith('res=recuperado') && a[0].includes('cierra:55,clic:eq,opcion:77'), a[0])
+  const b = conLista('$script:lst = [int64]55; $script:lstCierra = $false')
+  assert.ok(b[0].includes('r=no-cambia+lista-abierta') && !b[0].includes('clic:'), b[0])
+})
+
+test('e1.19 · equipo: si se pide detener el lector con la lista abierta, igual se cierra', { skip: !PS }, () => {
+  const a = correr([DESPLEGABLE, "function Lista-Punto($c, [int64]$hp) { throw 'DETENER' }", `try { [void](Recuperar-Matrix '${PEDIDO}' $false) } catch { 'err=' + $_.Exception.Message }`, "'' + $script:lst + ' ' + ($script:bit -join ',')"].join('\n'))
+  assert.strictEqual(a[0], 'err=DETENER')
+  assert.match(a[1], /^0 .*cierra:77$/)
+})
+
+test('e1.19 · equipo: «Recuperar solo» también lo lleva a la Grader por la lista; si falla, la deja cerrada', { skip: !PS }, () => {
+  const a = conLista('$script:baaderProduce = $true', '')
+  assert.ok(a[0].startsWith('res=recuperado paso=6') && a[0].includes('clic:eq,opcion:77,clic:i23'), a[0])
+  const b = conLista('$script:baaderProduce = $true; $script:lstToma = $false', '')
+  assert.ok(b[0].includes('r=no-cambia+no-tomo-clic paso=3') && b[0].includes('cierra:77') && !b[0].includes('clic:i'), b[0])
+})
+
+test('e1.19 · equipo: «Recuperar solo» con el tope diario gastado o el PC en uso no despliega nada; el botón no pasa por el tope', { skip: !PS }, () => {
+  const gasta = "$l = New-Object System.Collections.Generic.List[datetime]; for ($i = 1; $i -le 6; $i++) { $l.Add((Get-Date).AddHours(-$i)) }; Anota-VecesDe $archivoRecuperaciones $l (Get-Date).AddMinutes(-40)"
+  const a = conLista(gasta, '')
+  assert.ok(a[0].startsWith('res=tope-diario paso=0') && a[0].endsWith('bit='), a[0])
+  const b = conLista('$script:sinUso = 5', '')
+  assert.ok(b[0].startsWith('res=espera-uso paso=0') && b[0].endsWith('bit='), b[0])
+  const c = conLista(gasta)
+  assert.ok(c[0].startsWith('res=recuperado paso=6') && c[0].includes('opcion:77'), c[0])
+})
+
+test('e1.19 · la lista es solo la ventana emergente de Qt de Matrix, y solo a ella se le pide cerrar', { skip: !PS }, () => {
+  const a = correr([
+    "foreach ($w in @('12 Qt5QWindowIcon', '13 Qt5152QWindowToolTipDropShadowSaveBits', '14 SysShadow', '15 Qt5152QWindowPopupDropShadowSaveBits', '16 Qt5QWindowPopupSaveBits')) { function Lista-Ventanas($v) { return , ([string[]]@('9 Qt5QWindowIcon', $w)) }; '' + (Lista-Popup 'v') }",
+    "function Lista-Ventanas($v) { return $null }; '' + (Lista-Popup 'v')",
+  ].join('\n'))
+  assert.deepStrictEqual(a, ['0', '0', '0', '15', '16', '-1'])
+  assert.strictEqual(LECTOR.split('Lista-Cerrar-Msg $hp').length, 2)
+  assert.strictEqual(LECTOR.split('Recup-Equipo-Lista $v').length, 2)
+})
+// ---- fin e1.19 ----
