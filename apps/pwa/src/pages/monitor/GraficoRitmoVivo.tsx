@@ -56,6 +56,7 @@ import { etiquetaMaquina, paradasDetalle, type ParadaDetalle } from './ritmoVivo
 import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
 import { useZoomGesto, type Ventana } from './useZoomGesto'
 import { FranjaRango } from './FranjaRango'
+import { graderHasta, tDelCuadro } from './graderReloj'
 import { barrasP0, graderEnEje, minutosPorBarraP0, p0Seteo, textoP0, topeP0, type GraderEnEje, type GraderMinutos, type MinutoGrader, type ParoPedido } from './tarjetasEvDatos'
 import type { MinutoTurno, MonitorV2Props } from './MonitorV2'
 
@@ -171,7 +172,7 @@ interface Modelo {
   cerrado: boolean
   unidad: 'carros' | 'silletas' | null
   /** Las líneas Grader y Manual, recortadas al eje, y el Grader por minuto de la fila «Puerta 0» (`graderEnEje`). null sin Grader por minuto. */
-  graderEje: GraderEnEje | null
+  graderEje: (GraderEnEje & { min: GraderMinutos }) | null
 }
 
 /** Una Baader en un minuto de la serie: sus tramos de parada, los segundos que anduvo y su ritmo mientras anduvo (null = sin dato). */
@@ -241,6 +242,18 @@ const HALO: CSSProperties = { paintOrder: 'stroke', stroke: 'rgb(var(--card))', 
 const fondoLienzo = (d: Diseno) => (d.micro ? d.micro.y0 + d.micro.h : d.paradas.y0 + d.paradas.h)
 
 /** El SVG se rehace una vez por lectura; entre lecturas solo se mueven `clip`, `punta` y `proy` por transform. */
+/** El Grader de este instante, con el mismo reloj y la misma cuenta que «Piezas del turno». Solo cambia de estado con cada pieza. */
+function GraderAlReloj({ m, reloj, children }: { m: Modelo; reloj: RelojDeDatos; children: (g: ReturnType<typeof graderHasta>) => ReactNode }) {
+  const ge = m.graderEje!
+  const calc = useCallback((c: ReturnType<RelojDeDatos['cuadro']>) => graderHasta({ curva: ge.grader, total: ge.total, min: ge.min, iniMs: m.iniMs, tMs: m.cerrado ? null : tDelCuadro(c) }), [ge, m.iniMs, m.cerrado])
+  const [g, setG] = useState(() => calc(reloj.cuadro()))
+  useEffect(() => reloj.alCuadro((c) => {
+    const nuevo = calc(c)
+    setG((a) => (a.v === nuevo.v && a.curva[0] === nuevo.curva[0] && a.curva.length === nuevo.curva.length ? a : nuevo))
+  }), [calc, reloj])
+  return <>{children(g)}</>
+}
+
 const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: number; reloj: RelojDeDatos; uid: string }) {
   const { d, totalMin, ultima, previa } = m
   const chico = d.tam === 'chico'
@@ -617,11 +630,11 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
         {m.graderEje && (() => {
           const ge = m.graderEje
           return (
-            <g data-grader="">
+            <GraderAlReloj m={m} reloj={reloj}>{(g) => <g data-grader="">
               <polyline points={puntos(ge.manual.map((q) => ({ min: q.min, v: Math.max(0, q.v) })))} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.7} strokeWidth={1.5} strokeDasharray="6 3" strokeLinejoin="round" />
-              <polyline points={puntos(ge.grader)} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.85} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+              <polyline points={puntos([...g.curva])} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.85} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               {/* Rótulo en la punta de cada línea (06-12): reemplaza su ítem en la leyenda. */}
-              {([['Grader', ge.grader[ge.grader.length - 1], ge.total, -6], ['Manual', ge.manual[ge.manual.length - 1], ge.manualFinal, -6]] as const).map(([t, q, v, dy]) => {
+              {([['Grader', g.curva[g.curva.length - 1], g.v, -6], ['Manual', ge.manual[ge.manual.length - 1], ge.manualFinal, -6]] as const).map(([t, q, v, dy]) => {
                 if (!q) return null
                 const ancho = `${t} ${int(v)}`.length * 6.8
                 const yRot = y(Math.max(0, q.v)) + dy
@@ -630,7 +643,7 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
                 const der = t === 'Manual' && rotuloALaDerecha({ curva: m.trazo.map((p) => ({ x: x(p.min), y: y(p.v) })), xFin: xIzq, ancho, yTexto: yRot, xAhora, visDer })
                 return <text key={t} x={r1(der ? xAhora + 8 : xIzq)} y={r1(yRot)} textAnchor={der ? 'start' : 'end'} fontSize={12} className="fill-foreground tabular-nums" style={HALO} data-rotulo-linea={t}>{t} <tspan fontWeight={600}>{int(v)}</tspan></text>
               })}
-            </g>
+            </g>}</GraderAlReloj>
           )
         })()}
 
@@ -1661,7 +1674,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     // Escala Y: lo mayor de lo que se dibuja (meta, proyección, hoy, ritmo de la meta, turno anterior hasta el fin del eje).
     /* El Grader (06-12): sus piezas acumuladas (incluye la manual), la manual (Grader − Baader) y la Puerta 0 por minuto. */
     const ge = conSerie && e.grader ? graderEnEje({ grader: e.grader, serie: minuto, iniMs: e.iniMs, finMs: Date.parse(minuto.desde) + n * 60_000, cerrado: p.cerrado }) : null
-    const graderEje = ge ? { ...ge, grader: recortarCurva(ge.grader, totalMin), manual: recortarCurva(ge.manual, totalMin) } : null
+    const graderEje = ge && e.grader ? { ...ge, min: e.grader, grader: recortarCurva(ge.grader, totalMin), manual: recortarCurva(ge.manual, totalMin) } : null
     const tope = Math.max(p.meta ?? 0, proy?.hasta.v ?? 0, ultima.v, maxV(objetivo), maxV(previoPts), graderEje ? maxV(graderEje.grader) : 0)
     const { max: yMax, rejilla } = escalaAcumulado(tope)
 
