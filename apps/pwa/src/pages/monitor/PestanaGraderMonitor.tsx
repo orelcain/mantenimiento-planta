@@ -195,8 +195,10 @@ export default function PestanaGraderMonitor(props: Parameters<typeof CoberturaE
   paradas?: ParadaGrader[]
   /** Respaldo sin serie por minuto: las cubetas de 5 min de la línea (`live.series`). */
   baaderCada5?: ReadonlyArray<{ t: string; pieces: number }> | null
+  /** Hasta cuándo cuenta el Grader (`live.finGrader`): la misma ventana del resumen público. `fin` sigue siendo el horario que se muestra. */
+  finGrader?: string | null
 }) {
-  const { lineId, dateKey, inicio, fin, turnoId, ahoraWallMs, paradas = SIN_PARADAS, baaderCada5 = null } = props
+  const { finGrader = null, lineId, dateKey, inicio, fin, turnoId, ahoraWallMs, paradas = SIN_PARADAS, baaderCada5 = null } = props
   // Sin la serie por minuto, las Baader salen de las cubetas de 5 min cerradas (el subtítulo del gráfico lo dice).
   const respaldo5 = useMemo(
     () => (!props.baader && baaderCada5 ? serieDesdeCada5(baaderCada5, ahoraWallMs) : null),
@@ -204,13 +206,15 @@ export default function PestanaGraderMonitor(props: Parameters<typeof CoberturaE
   )
   const baader = props.baader ?? respaldo5
   const esAdmin = useIsAdmin()
+  // Antes del fin previsto manda `fin` (la proyección al cierre no incluye la cola del Grader); después, se cuenta la cola.
+  const turnoEnCurso = Number.isFinite(ahoraWallMs) && (!fin || !(ahoraWallMs >= Date.parse(fin)))
+  const finConteo = turnoEnCurso ? fin : finGrader ?? fin
   // Solo la ventana del turno (con su margen) se baja y se reparte; sin ventana no se baja nada.
   const ventana = useMemo(
-    () => (dateKey && inicio ? ventanaDelTurno({ dateKey, inicio, fin, turnoId }) : null),
-    [dateKey, inicio, fin, turnoId],
+    () => (dateKey && inicio ? ventanaDelTurno({ dateKey, inicio, fin: finConteo, turnoId }) : null),
+    [dateKey, inicio, finConteo, turnoId],
   )
   const espejo = useEspejoGrader(lineaDelEspejo(lineId), ventana)
-  const turnoEnCurso = Number.isFinite(ahoraWallMs) && (!ventana || ahoraWallMs < ventana.endMs)
   // Última lectura COMPLETA del lector (sin tramo pendiente, error ni recarga), nunca más allá del fin del rango de
   // Matrix: hasta ahí los minutos sin piezas son de verdad.
   const leidoHastaMs = leidoHastaDelLector(espejo.estado)

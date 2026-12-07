@@ -159,6 +159,8 @@ export interface PublicMonitorLive {
   effectiveStart: string | null
   effectiveEnd: string | null
   shiftClosed: boolean
+  /** Hasta cuándo cuenta el Grader (sigue unos minutos después de las Baader). Ausente sin Grader o en turnos publicados antes del 07-12. */
+  finGrader?: string | null
   /** Jornada completa = `shiftPieces` + `outsidePieces`. */
   totalPieces: number
   /** Lo que Shoplogix metió DENTRO de la ventana del turno. */
