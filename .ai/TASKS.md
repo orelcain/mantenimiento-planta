@@ -6,6 +6,9 @@ No tomes una tarea que ya está EN CURSO por otro.
 
 ## En curso
 
+- [ ] **Monitor: «cifras vivas» B en las 4 tarjetas de Eviscerado** — EN REVISIÓN — claude (rama `claude/cifras-vivas-b-92a394`, sobre el PR #1564).
+  La cifra grande es lo que pasa ahora y el promedio del turno queda chico; todo en el reloj de la Baader.
+
 - [ ] **Repuestos: vista 3D de la pieza (prismas BAADER 142)** — EN REVISIÓN (PR #1519) — claude (rama `claude/repuestos-vista-3d-74fe17`).
   Visor 3D reutilizable (GLB en `public/modelos3d/` + registro por nº de parte) en la ficha del repuesto,
   girable y con «Explosionado» como la lámina del catálogo 499 (fig. 139-141).

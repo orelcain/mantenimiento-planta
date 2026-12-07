@@ -247,14 +247,15 @@ const HALO: CSSProperties = { paintOrder: 'stroke', stroke: 'rgb(var(--card))', 
 const fondoLienzo = (d: Diseno) => (d.micro ? d.micro.y0 + d.micro.h : d.paradas.y0 + d.paradas.h)
 
 /** El SVG se rehace una vez por lectura; entre lecturas solo se mueven `clip`, `punta` y `proy` por transform. */
-/** El Grader de este instante, con el mismo reloj y la misma cuenta que «Piezas del turno». Solo cambia de estado con cada pieza. */
+const punta = (g: ReturnType<typeof graderHasta>) => Math.floor((g.curva[g.curva.length - 1]?.min ?? 0) * 10)
+/** El Grader de este instante, con el mismo reloj y la misma cuenta que «Piezas del turno». Cambia de estado con cada pieza o, sin piezas, cada 6 s (la manual sigue). */
 function GraderAlReloj({ m, reloj, children }: { m: Modelo; reloj: RelojDeDatos; children: (g: ReturnType<typeof graderHasta>) => ReactNode }) {
   const ge = m.graderEje!
   const calc = useCallback((c: ReturnType<RelojDeDatos['cuadro']>) => graderHasta({ curva: ge.grader, total: ge.total, min: ge.min, iniMs: m.iniMs, tMs: m.cerrado ? null : tDelCuadro(c) }), [ge, m.iniMs, m.cerrado])
   const [g, setG] = useState(() => calc(reloj.cuadro()))
   useEffect(() => reloj.alCuadro((c) => {
     const nuevo = calc(c)
-    setG((a) => (a.v === nuevo.v && a.curva[0] === nuevo.curva[0] && a.curva.length === nuevo.curva.length ? a : nuevo))
+    setG((a) => (a.v === nuevo.v && punta(a) === punta(nuevo) && a.curva[0] === nuevo.curva[0] && a.curva.length === nuevo.curva.length ? a : nuevo))
   }), [calc, reloj])
   return <>{children(g)}</>
 }
@@ -634,13 +635,15 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
         {/* El Grader (06-12): el acumulado del Grader (sólido) y la manual (raya 6-3). */}
         {m.graderEje && (() => {
           const ge = m.graderEje
-          const manual = recortarCurva(ge.manual, hastaGrader(m))
           return (
-            <GraderAlReloj m={m} reloj={reloj}>{(g) => <g data-grader="">
+            <GraderAlReloj m={m} reloj={reloj}>{(g) => {
+            /* La manual, en el mismo instante que el Grader y que «Piezas del turno» (07-12). */
+            const manual = recortarCurva(ge.manual, g.v < ge.total ? g.curva[g.curva.length - 1]!.min : hastaGrader(m))
+            return <g data-grader="">
               <polyline points={puntos(manual.map((q) => ({ min: q.min, v: Math.max(0, q.v) })))} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.7} strokeWidth={1.5} strokeDasharray="6 3" strokeLinejoin="round" />
               <polyline points={puntos([...g.curva])} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.85} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               {/* Rótulo en la punta de cada línea (06-12): reemplaza su ítem en la leyenda. */}
-              {([['Grader', g.curva[g.curva.length - 1], g.v, -6], ['Manual', manual[manual.length - 1], ge.manualFinal, -6]] as const).map(([t, q, v, dy]) => {
+              {([['Grader', g.curva[g.curva.length - 1], g.v, -6], ['Manual', manual[manual.length - 1], g.v < ge.total ? Math.max(0, manual[manual.length - 1]?.v ?? 0) : ge.manualFinal, -6]] as const).map(([t, q, v, dy]) => {
                 if (!q) return null
                 const ancho = `${t} ${int(v)}`.length * 6.8
                 const yRot = y(Math.max(0, q.v)) + dy
@@ -649,7 +652,8 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
                 const der = t === 'Manual' && rotuloALaDerecha({ curva: m.trazo.map((p) => ({ x: x(p.min), y: y(p.v) })), xFin: xIzq, ancho, yTexto: yRot, xAhora, visDer })
                 return <text key={t} x={r1(der ? xAhora + 8 : xIzq)} y={r1(yRot)} textAnchor={der ? 'start' : 'end'} fontSize={12} className="fill-foreground tabular-nums" style={HALO} data-rotulo-linea={t}>{t} <tspan fontWeight={600}>{int(v)}</tspan></text>
               })}
-            </g>}</GraderAlReloj>
+            </g>
+            }}</GraderAlReloj>
           )
         })()}
 
