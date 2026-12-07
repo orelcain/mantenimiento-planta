@@ -41,6 +41,7 @@ import { ventanaDeActividad, desdePrimeraPieza, piezasAntesDelArranque } from '@
 import { refrescarPulso, type PulsoMonitor } from '@/services/shoplogix/publicShiftMonitor.service'
 import { TarjetaGraderTurno } from './monitor/TarjetaGraderTurno'
 import { TarjetasEviscerado } from './monitor/TarjetasEviscerado'
+import type { PedidoEv } from './monitor/tarjetasEvDatos'
 import { entradaDesdeLive } from './monitor/tarjetasEvEntrada'
 import { aWallClockMs, elegirContador, pulsoVivo } from './monitor/contadorCrudo'
 import type { PulsoVivoElegido } from './monitor/contadorCrudo'
@@ -4565,6 +4566,8 @@ function MonitorDelToken() {
   const { isDark, toggleTheme } = useTheme()
   const [data, setData] = useState<PublicShiftMonitorDoc | null>(null)
   const [status, setStatus] = useState<'loading' | 'ok' | 'gone' | 'sin-conexion'>('loading')
+  /* Un toque en «Ritmo en vivo» que abre la hoja de las tarjetas de Eviscerado en ese minuto, hora o detención (06-12). */
+  const [pedidoEv, setPedidoEv] = useState<PedidoEv | null>(null)
   /* «Compartir»: enlace público + QR del monitor (barra lateral en PC, botón junto al tema en el celular). */
   const [compartirAbierto, setCompartirAbierto] = useState(false)
   /*
@@ -7309,7 +7312,8 @@ function MonitorDelToken() {
               ritmoLinea={<ReglaDeRitmo {...reglaPropsBase} parte="maquinas" />}
               graderTurno={conGrader && live.grader ? <TarjetaGraderTurno g={live.grader} /> : null}
               /* Las 4 tarjetas de Eviscerado (06-12): con Grader reemplazan la franja, la tarjeta Grader y la cascada en piezas. */
-              tarjetasEv={tarjetasEvEntrada ? <TarjetasEviscerado entrada={tarjetasEvEntrada} /> : null}
+              tarjetasEv={tarjetasEvEntrada ? <TarjetasEviscerado entrada={tarjetasEvEntrada} pedido={pedidoEv} /> : null}
+              abrirDetalleEv={tarjetasEvEntrada ? (tipo, ms) => setPedidoEv((a) => ({ tipo, ms, n: (a?.n ?? 0) + 1 })) : undefined}
               /* La tarjeta Ritmo y su detalle: aporte de cada Baader al promedio y cómo se compara consigo misma. Con las referencias que
                  EXCLUYEN el turno que se está mirando (mirando un turno pasado «vs último» se comparaba consigo mismo). */
               aporte={armarAporte({

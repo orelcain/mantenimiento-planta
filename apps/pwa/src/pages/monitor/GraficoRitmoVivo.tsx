@@ -27,7 +27,7 @@
  *
  * Todo sale de las funciones de datos que ya existen (`ritmoVivo`, `monitorEventos`…): este archivo solo ubica y dibuja.
  */
-import { Info, Maximize2, X } from 'lucide-react'
+import { ChevronRight, Info, Maximize2, X } from 'lucide-react'
 import { memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MutableRefObject, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref, type RefObject, type TouchEvent as ReactTouchEvent } from 'react'
 import { DUENO_META, duenoDe } from '@/services/shoplogix/monitorEventos'
 import { CapaAmpliada } from './AmpliarV2'
@@ -1486,11 +1486,13 @@ function useTactil(): boolean {
  * El gráfico unido «Ritmo en vivo». Sin `ampliado` no hay botón «Ampliar». `abrirCon` abre el ampliado cuando CAMBIA
  * (el «ver ›» de una parada en Camino a la meta). Estado detenido: dos lecturas sin piezas o el estado que ya existe.
  */
-export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMicro }: {
+export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMicro, onAbrirDetalle }: {
   p: MonitorV2Props
   e: EjeDatos
   /** Con las tarjetas de Eviscerado (06-12) el resumen de las causas de las micro vive en «Dónde se fueron», no bajo el gráfico. */
   sinResumenMicro?: boolean
+  /** Con las tarjetas de Eviscerado (06-12): el minuto elegido muestra enlaces que abren la hoja de las tarjetas en ese minuto, su hora o su detención. */
+  onAbrirDetalle?: (tipo: 'min' | 'hora' | 'paro', ms: number) => void
   /** El reloj de datos del monitor (el mismo de la cifra grande). */
   reloj: RelojDeDatos
   /** El detalle de «Ampliar» (`RitmoVivoAmpliado`). */
@@ -1660,6 +1662,8 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   const [microSel, setMicroSel] = useState<{ id: string; xv: number } | null>(null)
   /** PC con el zoom del minuto por dentro: un clic deja el globo del minuto quieto y el mouse puede llegar a sus filas de micro (si no, el globo seguía al puntero y se corría al acercarse). */
   const [fijo, setFijo] = useState(false)
+  /* Con el mouse el globo sigue al cursor: un clic ancla el minuto para sus enlaces a las tarjetas (con el dedo, el toque ya lo deja elegido). */
+  const [anclado, setAnclado] = useState<{ min: number; xv: number } | null>(null)
   /** PC: un clic con el mouse sobre la marca deja FIJO el globo de la micro y recibe el mouse (para abrir «Ver detalle»); otro clic en el gráfico lo suelta. */
   const [microFija, setMicroFija] = useState(false)
   const tipoRef = useRef('mouse')
@@ -1718,6 +1722,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     if (tipoRef.current === 'mouse') {
       /* Un clic con el mouse deja fijo el globo del minuto (y otro lo suelta). Solo con el zoom donde el globo trae las filas de micro. */
       if (microSel) { setMicroFija((a) => !a); return }
+      if (cursor && onAbrirDetalle) setAnclado((a) => (mismoMinuto(a, cursor) ? null : cursor))
       if (cursor && modelo?.detalle && pxPorMinuto(W, modelo.totalMin) >= EXACTO_PX_MIN) setFijo((a) => !a)
       return
     }
@@ -1748,6 +1753,17 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     document.addEventListener('keydown', tecla)
     return () => { document.removeEventListener('pointerdown', fuera); document.removeEventListener('keydown', tecla) }
   }, [hayGlobo, medidor])
+  useEffect(() => {
+    if (!anclado) return
+    const fuera = (ev: PointerEvent) => {
+      const t = ev.target as Element | null
+      if (!medidor.current?.contains(t as Node) && !t?.closest?.('[data-globo-minuto]')) setAnclado(null)
+    }
+    const tecla = (ev: KeyboardEvent) => { if (ev.key === 'Escape') setAnclado(null) }
+    document.addEventListener('pointerdown', fuera)
+    document.addEventListener('keydown', tecla)
+    return () => { document.removeEventListener('pointerdown', fuera); document.removeEventListener('keydown', tecla) }
+  }, [anclado, medidor])
 
   /* Sin micro elegida no hay globo que dejar fijo. */
   useEffect(() => { if (microSel == null) setMicroFija(false) }, [microSel])
@@ -1907,6 +1923,27 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
       {modelo.micros.length > 0 && !sinResumenMicro && <ResumenCausasMicro micros={modelo.micros} planta={e.planta} cal={cal} microTotal={modelo.microTotal} nBaader={modelo.maquinas.length} />}
     </div>
   ) : null
+  /* Los enlaces del minuto elegido a la hoja de las tarjetas (opción A del mockup, 06-12): el minuto, su hora y la detención que lo cubre. */
+  const elegido = onAbrirDetalle ? (tactil ? cursor : anclado) : null
+  const infoElegido = modelo && elegido ? leer(modelo, elegido.min, vivas) : null
+  const enlaces = modelo && elegido && infoElegido && !infoElegido.futuro && onAbrirDetalle ? (() => {
+    const ms = modelo.iniMs + Math.floor(elegido.min) * 60_000
+    const h = new Date(ms).getUTCHours()
+    const items: Array<[string, 'min' | 'hora' | 'paro']> = [
+      [`Ver el minuto ${infoElegido.hora}`, 'min'],
+      [`Ver la hora ${String(h).padStart(2, '0')} a ${String((h + 1) % 24).padStart(2, '0')} h`, 'hora'],
+      ...(infoElegido.parada ? [[`Ver la detención · ${infoElegido.paradaQuienes ?? ''} · ${infoElegido.paradaTxt ?? ''}`, 'paro'] as [string, 'paro']] : []),
+    ]
+    return (
+      <nav className="rv-enlaces mt-2 flex flex-wrap gap-2" data-globo-minuto="" aria-label={`Detalle de las ${infoElegido.hora}`}>
+        {items.map(([t, tipo]) => (
+          <button key={tipo} type="button" onClick={() => onAbrirDetalle(tipo, ms)} className="inline-flex min-h-[44px] max-w-full items-center gap-1 rounded-full px-3.5 text-left text-[13px] leading-4 text-primary transition-opacity active:opacity-70" style={{ background: 'var(--v2-relleno)' }}>
+            <span className="min-w-0 truncate tabular-nums">{t}</span><ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+          </button>
+        ))}
+      </nav>
+    )
+  })() : null
   /* Segmentado de 32 px fijos en todos los anchos (botones de 26 + p-[3px]); `tap-44` conserva el área táctil de 44. */
   const segmentado = (
     <div className="inline-flex shrink-0 rounded-full p-[3px]" style={{ background: 'var(--v2-relleno)' }} role="group" aria-label="Cuánto del turno se ve">
@@ -2010,6 +2047,8 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
             : <Globo info={info} compacto onCerrar={() => setCursor(null)} />}
         </div>
       )}
+
+      {enlaces}
 
       {ampliado != null && (
         <CapaAmpliada abierta={ampliada} onCerrar={() => setAmpliada(false)} origen={tarjetaRef} titulo="Ritmo en vivo" sub={sub}>

@@ -6,12 +6,12 @@
  * Solo para líneas con Grader (Eviscerado Chonchi). El Grader por minuto viene del resumen público v2 (`live.grader.min`);
  * con un doc v1 las tablas por hora del Grader no salen y la tarjeta lo dice. La pieza suelta no está en el doc público.
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, Clock3, Gauge, Hash, Layers, Target } from 'lucide-react'
 import { Sheet } from '@/components/piel/Sheet'
 import { cn } from '@/lib/utils'
 import {
-  DESFASE_GRADER_MIN, HORA_MS, apilar, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
+  DESFASE_GRADER_MIN, HORA_MS, apilar, pilaDePedido, type PedidoEv, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
   referenciasRitmo, ritmoDeHora, ritmoTurno, versusMaquina, versusTurnos,
   type DondeSeFueron, type FilaHora, type Paro, type SerieBaader, type TipoParo,
 } from './tarjetasEvDatos'
@@ -739,9 +739,9 @@ function horasDetencion(d: Datos, maquina?: number) {
 // ── Navegación por niveles ──────────────────────────────────────────────────
 
 /** El detalle de una tarjeta: una pila de vistas con ‹ para volver y el nivel (la tarjeta es el nivel 1). */
-function Detalle({ d, raiz, abierto, onCerrar }: { d: Datos; raiz: string | null; abierto: boolean; onCerrar: () => void }) {
+function Detalle({ d, base, abierto, onCerrar }: { d: Datos; base: string[] | null; abierto: boolean; onCerrar: () => void }) {
   const [pila, setPila] = useState<string[]>([])
-  const actual = pila.length > 0 ? pila : raiz ? [raiz] : []
+  const actual = pila.length > 0 ? pila : base ?? []
   const id = actual[actual.length - 1]
   const ir = (x: string) => setPila(apilar(actual, x))
   const v = id ? vista(id, d, ir) : null
@@ -802,10 +802,18 @@ const Linea = ({ children }: { children: ReactNode }) => <span className="block 
 
 // ── Las 4 tarjetas ──────────────────────────────────────────────────────────
 
-export function TarjetasEviscerado({ entrada }: { entrada: EntradaTarjetasEv }) {
+export function TarjetasEviscerado({ entrada, pedido }: { entrada: EntradaTarjetasEv; pedido?: PedidoEv | null }) {
   const d = useMemo(() => armar(entrada), [entrada])
-  const [raiz, setRaiz] = useState<string | null>(null)
-  const abrir = (id: string) => () => setRaiz(id)
+  /* La pila con que abre la hoja: [tarjeta] al tocar una tarjeta, o la que pide «Ritmo en vivo» (minuto, hora o detención). `apertura` la reinicia. */
+  const [base, setBase] = useState<{ pila: string[]; apertura: number } | null>(null)
+  const abrir = (id: string) => () => setBase((a) => ({ pila: [id], apertura: (a?.apertura ?? 0) + 1 }))
+  const nPedido = pedido?.n
+  useEffect(() => {
+    if (!pedido) return
+    const pila = pilaDePedido(pedido, { horas: d.horas, serieDesdeMs: d.serie ? Date.parse(d.serie.desde) : null, paros: d.donde.paros })
+    if (pila) setBase((a) => ({ pila, apertura: (a?.apertura ?? 0) + 1 }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar un pedido nuevo (`n`), no con cada lectura
+  }, [nPedido])
   const { e, ritmo, donde, otros } = d
   const g = e.grader
   const total = g?.piezas ?? e.baader
@@ -853,7 +861,7 @@ export function TarjetasEviscerado({ entrada }: { entrada: EntradaTarjetasEv }) 
         <Linea>sin causa {dec(donde.porTipo.sinCausa.min)} · línea entera {dec(donde.lineaSinCausa.min)}</Linea>
       </Compacta>
 
-      <Detalle d={d} raiz={raiz} abierto={raiz != null} onCerrar={() => setRaiz(null)} />
+      <Detalle key={base?.apertura ?? 0} d={d} base={base?.pila ?? null} abierto={base != null} onCerrar={() => setBase(null)} />
     </div>
   )
 }

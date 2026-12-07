@@ -463,6 +463,27 @@ export const PROFUNDIDAD: Record<string, number> = {
   hdet: 4, tramo: 4, min: 4,
   paro: 5,
 }
+/** Un pedido desde «Ritmo en vivo» (06-12): abrir la hoja de las tarjetas en el minuto, la hora o la detención de `ms`. `n` cambia en cada toque. */
+export interface PedidoEv { tipo: 'min' | 'hora' | 'paro'; ms: number; n: number }
+
+/**
+ * La pila de vistas para un pedido del gráfico: hora → Ritmo › hora; minuto → Ritmo › hora › minuto (en la grilla de la serie);
+ * detención → Dónde se fueron › la detención más larga que toca ese minuto. null si no hay a dónde ir.
+ */
+export function pilaDePedido(p: Pick<PedidoEv, 'tipo' | 'ms'>, ctx: { horas: ReadonlyArray<{ ms: number }>; serieDesdeMs: number | null; paros: readonly Paro[] }): string[] | null {
+  const hora = ctx.horas.find((f) => p.ms >= f.ms && p.ms < f.ms + HORA_MS)
+  if (p.tipo === 'paro') {
+    let mejor = -1
+    ctx.paros.forEach((q, i) => { if (q.desdeMs < p.ms + MIN_MS && q.hastaMs > p.ms && (mejor < 0 || q.min > ctx.paros[mejor]!.min)) mejor = i })
+    return mejor >= 0 ? ['donde', `paro:${mejor}`] : null
+  }
+  if (p.tipo === 'min' && ctx.serieDesdeMs != null && p.ms >= ctx.serieDesdeMs) {
+    const m = ctx.serieDesdeMs + Math.floor((p.ms - ctx.serieDesdeMs) / MIN_MS) * MIN_MS
+    return hora ? ['ritmo', `hora:${hora.ms}`, `min:${m}`] : ['ritmo', `min:${m}`]
+  }
+  return hora ? ['ritmo', `hora:${hora.ms}`] : null
+}
+
 const prof = (id: string) => PROFUNDIDAD[id.split(':')[0]!] ?? 5
 
 /** La pila al abrir `x`: si ya está, se vuelve a ella; si no, se quitan las vistas de su profundidad o más hondas. */

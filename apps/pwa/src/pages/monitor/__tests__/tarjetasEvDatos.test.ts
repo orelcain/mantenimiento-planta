@@ -1,4 +1,4 @@
-import { apilar } from '../tarjetasEvDatos'
+import { apilar, pilaDePedido } from '../tarjetasEvDatos'
 import { describe, expect, it } from 'vitest'
 import fx from './fixtureEviscerado0512.json'
 import {
@@ -164,5 +164,29 @@ describe('Niveles del detalle: apilar', () => {
     for (const x of ['hora:1', 'min:2', 'paro:3', 'maq:0', 'hdet:1', 'paro:4', 'maq:1', 'tipo:micro', 'paro:9']) { p = apilar(p, x); expect(p.length).toBeLessThanOrEqual(4) }
     expect(apilar(['piezas', 'hora:1', 'min:2'], 'hora:1')).toEqual(['piezas', 'hora:1'])
     expect(apilar(['ritmo', 'hora:1'], 'piezas')).toEqual(['piezas'])
+  })
+})
+
+describe('pilaDePedido · Ritmo en vivo abre la hoja de las tarjetas', () => {
+  const H = Date.UTC(2026, 11, 6, 10, 0)
+  const horas = [{ ms: H - 3_600_000 }, { ms: H }]
+  const desde = H - 3_600_000 + 30_000
+  const paros = [
+    { maquina: 0, desdeMs: H + 18 * 60_000, hastaMs: H + 20 * 60_000, min: 2, causa: 'x', tipo: 'sinCausa' as const },
+    { maquina: 1, desdeMs: H + 15 * 60_000, hastaMs: H + 25 * 60_000, min: 10, causa: 'y', tipo: 'sinCausa' as const },
+  ]
+  const ctx = { horas, serieDesdeMs: desde, paros }
+  it('la hora: Ritmo › esa hora', () => {
+    expect(pilaDePedido({ tipo: 'hora', ms: H + 23 * 60_000 }, ctx)).toEqual(['ritmo', `hora:${H}`])
+  })
+  it('el minuto: Ritmo › hora › minuto en la grilla de la serie (que parte a los :30 s)', () => {
+    expect(pilaDePedido({ tipo: 'min', ms: H + 23 * 60_000 }, ctx)).toEqual(['ritmo', `hora:${H}`, `min:${H + 22 * 60_000 + 30_000}`])
+  })
+  it('la detención: la más larga que toca ese minuto', () => {
+    expect(pilaDePedido({ tipo: 'paro', ms: H + 19 * 60_000 }, ctx)).toEqual(['donde', 'paro:1'])
+    expect(pilaDePedido({ tipo: 'paro', ms: H + 40 * 60_000 }, ctx)).toBeNull()
+  })
+  it('fuera del turno no hay a dónde ir', () => {
+    expect(pilaDePedido({ tipo: 'hora', ms: H + 3 * 3_600_000 }, ctx)).toBeNull()
   })
 })
