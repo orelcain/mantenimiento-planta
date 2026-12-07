@@ -56,7 +56,7 @@ import { etiquetaMaquina, paradasDetalle, type ParadaDetalle } from './ritmoVivo
 import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
 import { useZoomGesto, type Ventana } from './useZoomGesto'
 import { FranjaRango } from './FranjaRango'
-import { barrasP0, graderEnEje, minutosPorBarraP0, p0Seteo, peoresP0, textoP0, topeP0, type GraderEnEje, type GraderMinutos, type MinutoGrader, type ParoPedido } from './tarjetasEvDatos'
+import { MEDIO_CON_HORA, barrasP0, graderEnEje, minutosPorBarraP0, p0Seteo, peoresP0, textoP0, topeP0, type GraderEnEje, type GraderMinutos, type MinutoGrader, type ParoPedido } from './tarjetasEvDatos'
 import type { MinutoTurno, MonitorV2Props } from './MonitorV2'
 
 // ── Datos que la página le pasa ──────────────────────────────────────────────
@@ -700,9 +700,15 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
           {p0Trazos.foto && <path d={p0Trazos.foto} fill="var(--v2-mant)" />}
           {p0Trazos.seteo && <path d={p0Trazos.seteo} fill="var(--v2-ext)" />}
           {p0Trazos.sin && <path d={p0Trazos.sin} fill="var(--v2-gris)" />}
-          {peoresP0(p0.barras, pxMin).map((b) => (
-            <text key={b.desdeMin} x={r1(Math.max(5, x((Math.max(0, b.desdeMin) + Math.min(totalMin, b.hastaMin)) / 2)))} y={r1(d.p0!.y0 + d.p0!.h * (1 - b.p0 / p0.tope) - 3)} textAnchor="middle" fontSize={11} fontWeight={600} className="fill-foreground tabular-nums" style={HALO} data-peor-p0="">{int(b.p0)}</text>
-          ))}
+          {peoresP0(p0.barras, pxMin).map(({ b, conHora }) => {
+            const medio = conHora ? MEDIO_CON_HORA : 5
+            const xc = x((Math.max(0, b.desdeMin) + Math.min(totalMin, b.hastaMin)) / 2)
+            return (
+              <text key={b.desdeMin} x={r1(Math.min(W - medio, Math.max(medio, xc)))} y={r1(d.p0!.y0 + d.p0!.h * (1 - b.p0 / p0.tope) - 3)} textAnchor="middle" fontSize={11} className="fill-muted-foreground tabular-nums" style={HALO} data-peor-p0="">
+                <tspan fontWeight={600} className="fill-foreground">{int(b.p0)}</tspan>{conHora && ` · ${relojDe(m.iniMs + Math.max(0, b.desdeMin) * 60_000)}`}
+              </text>
+            )
+          })}
         </g>
       )}
 

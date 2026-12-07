@@ -463,14 +463,20 @@ export function barrasP0(args: { minutos: readonly MinutoGrader[]; offsetMin: nu
   return out
 }
 
-/** Las barras que llevan su cifra escrita: de las 3 con más Puerta 0 (2 piezas o más; en empate, la primera), las que caben a `sepPx` de otra peor. La que no cabe queda sin cifra: no se marca en su lugar una más baja. */
-export function peoresP0(barras: readonly BarraP0[], pxMin: number, sepPx = 16): BarraP0[] {
-  const out: BarraP0[] = []
+/** Las barras que llevan su cifra y su hora («5 · 02:24»): de las 3 con más Puerta 0 (2 piezas o más; en empate, la primera), las que caben. Si la hora choca
+ * con otra peor va solo la cifra, y si ni eso cabe queda sin rótulo: no se marca en su lugar una más baja. */
+export function peoresP0(barras: readonly BarraP0[], pxMin: number): { b: BarraP0; conHora: boolean }[] {
+  const out: { b: BarraP0; conHora: boolean }[] = []
   for (const b of barras.filter((q) => q.p0 >= 2).sort((a, c) => c.p0 - a.p0 || a.desdeMin - c.desdeMin).slice(0, 3)) {
-    if (out.every((q) => Math.abs(q.desdeMin - b.desdeMin) * pxMin >= sepPx)) out.push(b)
+    const cabe = (medio: number) => out.every((q) => Math.abs(q.b.desdeMin - b.desdeMin) * pxMin >= medio + (q.conHora ? MEDIO_CON_HORA : MEDIO_SIN_HORA))
+    if (cabe(MEDIO_CON_HORA)) out.push({ b, conHora: true })
+    else if (cabe(MEDIO_SIN_HORA)) out.push({ b, conHora: false })
   }
   return out
 }
+/** Medio ancho en px de «13 · 02:24» y de «13» a 11 px. */
+export const MEDIO_CON_HORA = 25
+const MEDIO_SIN_HORA = 7
 
 /** El tope redondo de la escala de la fila «Puerta 0». */
 export const topeP0 = (max: number) => [2, 4, 6, 8, 10, 15, 20, 30, 40, 60, 80, 100].find((t) => t >= max) ?? Math.ceil(max / 50) * 50

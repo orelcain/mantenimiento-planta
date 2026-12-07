@@ -266,7 +266,8 @@ describe('Puerta 0 por minuto', () => {
   })
   it('lleva cifra en las 3 peores barras; la que se pisa no se reemplaza por una más baja ni se marcan las de 1 pieza', () => {
     const b = (desdeMin: number, p0: number) => ({ desdeMin, hastaMin: desdeMin + 1, n: 40, p0, pm: 0 })
-    expect(peoresP0([b(0, 2), b(20, 5), b(25, 4), b(60, 3), b(90, 3), b(120, 3)], 2).map((q) => q.desdeMin)).toEqual([20, 60])
+    expect(peoresP0([b(0, 2), b(20, 5), b(25, 4), b(60, 3), b(90, 3), b(120, 3)], 2).map((q) => [q.b.desdeMin, q.conHora])).toEqual([[20, true], [60, true]])
+    expect(peoresP0([b(0, 5), b(20, 4)], 2).map((q) => q.conHora)).toEqual([true, false])
     expect(peoresP0([b(0, 1), b(50, 1)], 2)).toEqual([])
   })
   it('lo que cae fuera del eje va al último minuto', () => {
