@@ -895,8 +895,8 @@ function publicarGates(piezas, p0) {
 }
 
 // apps/pwa/src/pages/monitor/p0Grader.ts
-var PAUSA_LARGA_MS = 25 * 6e4;
-var PAUSA_PZ_DESPUES = 30;
+var CORTE_TRAMO_MS = 10 * 6e4;
+var TRAMO_MIN_PZ = 30;
 var FUERA = "Fuera de l\xEDmites";
 var FOTO = "No le\xEDdo por fotoc\xE9lula";
 var JUNTA = "Muy junta o muy larga";
@@ -915,37 +915,54 @@ function detalleDe(q) {
   if (q.causa === "calidad-sin-gate") return `${calidad}, sin gate para su calidad`;
   return `${calidad}, con gate de su calibre`;
 }
-function trasPausaLarga(ms2) {
-  for (let i = ms2.length - PAUSA_PZ_DESPUES; i > 0; i--) if (ms2[i] - ms2[i - 1] >= PAUSA_LARGA_MS) return i;
-  return 0;
+function tramosDe(ms2) {
+  const out = [];
+  let desde = 0;
+  let ini = 0;
+  for (let i = 1; i <= ms2.length; i++) {
+    if (i < ms2.length && ms2[i] - ms2[i - 1] < CORTE_TRAMO_MS) continue;
+    if (i - ini >= TRAMO_MIN_PZ) {
+      out.push({ desde, hasta: i, marca: ini });
+      desde = i;
+    }
+    ini = i;
+  }
+  const u = out[out.length - 1];
+  if (!u) return ms2.length > 0 ? [{ desde: 0, hasta: ms2.length, marca: 0 }] : [];
+  u.hasta = ms2.length;
+  return out;
 }
 function p0ComoGrader(piezas, p0) {
   const reales = piezas.filter((p) => p.cantidad > 0);
-  const i = trasPausaLarga(reales.map((p) => Date.parse(p.ts)));
-  const desde = reales[i]?.ts ?? "";
-  const out = { pausa: i > 0 ? reales[i - 1].ts.slice(11, 16) : null, pz: { t: 0, p: 0 }, kg: { t: 0, p: 0 }, motivos: [], est: 0 };
-  for (const p of reales) {
-    const tras = p.ts >= desde;
-    const kg2 = p.gate > 0 ? p.pesoKg ?? 0 : 0;
-    out.pz.t += p.cantidad;
-    out.kg.t += kg2;
-    if (tras) {
-      out.pz.p += p.cantidad;
-      out.kg.p += kg2;
+  const tramos = tramosDe(reales.map((p) => Date.parse(p.ts)));
+  const ceros = () => tramos.map(() => 0);
+  const tramoDe = (ts) => {
+    let k = 0;
+    tramos.forEach((t, i) => {
+      if (ts >= reales[t.desde].ts) k = i;
+    });
+    return k;
+  };
+  const kg2 = ceros();
+  const out = { tramos: tramos.map((t) => ({ d: reales[t.marca].ts.slice(11, 16), h: reales[t.hasta - 1].ts.slice(11, 16) })), pz: ceros(), kg: kg2, motivos: [], est: 0 };
+  tramos.forEach((t, k) => {
+    for (let i = t.desde; i < t.hasta; i++) {
+      const p = reales[i];
+      out.pz[k] += p.cantidad;
+      if (p.gate > 0) kg2[k] += p.pesoKg ?? 0;
     }
-  }
-  out.kg = { t: Math.round(out.kg.t), p: Math.round(out.kg.p) };
+  });
+  out.kg = kg2.map(Math.round);
   const sumar2 = (l, r, q) => {
     let x = l.find((y) => y.r === r);
     if (!x) {
-      x = { r, t: 0, p: 0 };
+      x = { r, n: ceros() };
       l.push(x);
     }
-    x.t += q.cantidad;
-    if (q.ts >= desde) x.p += q.cantidad;
+    x.n[tramoDe(q.ts)] += q.cantidad;
   };
   const det = [];
-  for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, t: 0, p: 0 });
+  for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, n: ceros() });
   for (const q of p0) {
     if (!(q.cantidad > 0)) continue;
     const r = motivoDe(q);
@@ -953,7 +970,8 @@ function p0ComoGrader(piezas, p0) {
     if (r === FUERA) sumar2(det, detalleDe(q), q);
     if (!q.motivo) out.est += q.cantidad;
   }
-  if (det.length > 0) out.motivos[0].det = det.sort((a, b) => b.t - a.t);
+  const suma = (x) => x.n.reduce((t, n) => t + n, 0);
+  if (det.length > 0) out.motivos[0].det = det.sort((x, y) => suma(y) - suma(x));
   return out;
 }
 

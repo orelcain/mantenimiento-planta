@@ -65,40 +65,44 @@ const p0DeLote = (l: { piezas: number; p0: number }) => `${milesPunto(l.p0)}${l.
 
 const coma2 = (x: number) => x.toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-/** Las mismas líneas que «Resultados Clasificación» del Grader. Parte desde la pausa larga, que es desde donde cuenta esa pantalla. */
-function ComoElGrader({ d }: { d: P0Grader }) {
-  const [elegido, setElegido] = useState<'p' | 't'>('p')
-  const k = d.pausa ? elegido : 't'
-  const total = d.motivos.reduce((s, m) => s + m[k], 0)
-  const conPct = (n: number) => `${milesPunto(n)}${d.pz[k] > 0 ? ` · ${coma2((n / d.pz[k]) * 100)} %` : ''}`
+/** Las mismas líneas que «Resultados Clasificación» del Grader, por tramo o del turno. Parte en el último tramo: es el que cuenta esa pantalla. */
+function ComoElGrader({ d, cerrado }: { d: P0Grader; cerrado: boolean }) {
+  const ultimo = d.tramos.length - 1
+  /** null = el último, aunque empiece uno nuevo; -1 = el turno. */
+  const [elegido, setElegido] = useState<number | null>(null)
+  const k = ultimo < 1 ? -1 : Math.min(elegido ?? ultimo, ultimo)
+  const de = (x: number[]) => (k < 0 ? x.reduce((s, n) => s + n, 0) : x[k] ?? 0)
+  const pz = de(d.pz)
+  const conPct = (n: number) => `${milesPunto(n)}${pz > 0 ? ` · ${coma2((n / pz) * 100)} %` : ''}`
+  const opciones: Array<[number, string]> = [...d.tramos.map((t, i): [number, string] => [i, i === ultimo && !cerrado ? `Desde ${t.d}` : `${t.d} a ${t.h}`]), [-1, 'Turno']]
   return (
     <>
-      {d.pausa && (
-        <div className="mb-1.5 flex rounded-full bg-muted p-0.5" role="group" aria-label="Desde cuándo se cuenta el P0">
-          {([['p', `Desde ${d.pausa}`], ['t', 'Turno']] as const).map(([v, t]) => (
-            <button key={v} type="button" aria-pressed={k === v} onClick={() => setElegido(v)} className={cn('min-h-[44px] flex-1 rounded-full px-2 text-[13px] font-medium', k === v ? 'bg-primary text-primary-foreground' : 'text-foreground')}>{t}</button>
+      {ultimo > 0 && (
+        <div className="mb-1.5 grid grid-cols-2 gap-1" role="group" aria-label="Tramo del P0">
+          {opciones.map(([v, t]) => (
+            <button key={v} type="button" aria-pressed={k === v} onClick={() => setElegido(v === ultimo ? null : v)} className={cn('min-h-[44px] rounded-full px-2 text-[13px] font-medium', v < 0 && opciones.length % 2 === 1 && 'col-span-2', k === v ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}>{t}</button>
           ))}
         </div>
       )}
-      <Dato k="P0 total" v={conPct(total)} />
+      <Dato k="P0 total" v={conPct(d.motivos.reduce((s, m) => s + de(m.n), 0))} />
       {d.motivos.map((m) => (
         <div key={m.r}>
-          <Dato k={m.r} v={conPct(m[k])} />
-          {m.det && m[k] > 0 && <div className="border-l-2 border-border pl-2">{m.det.filter((x) => x[k] > 0).map((x) => <p key={x.r} className="flex justify-between gap-x-2 py-0.5"><span>{x.r}</span><span className="text-foreground">{milesPunto(x[k])}</span></p>)}</div>}
+          <Dato k={m.r} v={conPct(de(m.n))} />
+          {m.det && de(m.n) > 0 && <div className="border-l-2 border-border pl-2">{m.det.filter((x) => de(x.n) > 0).map((x) => <p key={x.r} className="flex justify-between gap-x-2 py-0.5"><span>{x.r}</span><span className="text-foreground">{milesPunto(de(x.n))}</span></p>)}</div>}
         </div>
       ))}
       <div className="mt-1 border-t border-border pt-1">
-        <Dato k="Piezas" v={milesPunto(d.pz[k])} />
-        <Dato k="Kilos a gates" v={milesPunto(d.kg[k])} />
+        <Dato k="Piezas" v={milesPunto(pz)} />
+        <Dato k="Kilos a gates" v={milesPunto(de(d.kg))} />
       </div>
-      {d.pausa && k === 'p' && <p className="mt-1">Desde la pausa larga: se compara con la pantalla del Grader si su contador partió ahí.</p>}
+      {ultimo > 0 && k === ultimo && <p className="mt-1">Este tramo se compara con la pantalla del Grader, que parte de cero tras una detención.</p>}
       {d.est > 0 && <p className="mt-1">{milesPunto(d.est)} pz del turno con motivo estimado.</p>}
     </>
   )
 }
 
-function P0DelTurno({ p0 }: { p0: P0Turno }) {
-  if (p0.p0Grader) return <ComoElGrader d={p0.p0Grader} />
+function P0DelTurno({ p0, cerrado = false }: { p0: P0Turno; cerrado?: boolean }) {
+  if (p0.p0Grader) return <ComoElGrader d={p0.p0Grader} cerrado={cerrado} />
   const sinClasificar = p0.g0 - p0.seteoPz - p0.mantencionPz
   return (
     <>
@@ -159,7 +163,7 @@ function GatesCierre({ a, p0 }: { a: GatesAbierto; p0: P0Turno | null }) {
           <Sub titulo="P0" nota="turno">
             <p className="text-[22px] font-semibold leading-7 text-foreground">{p0.p0Pct == null ? '—' : `${coma1(p0.p0Pct)} %`}</p>
             <p>{milesPunto(p0.g0)} pz en el turno</p>
-            <div className="mt-1.5 border-t border-border pt-1.5"><P0DelTurno p0={p0} /></div>
+            <div className="mt-1.5 border-t border-border pt-1.5"><P0DelTurno p0={p0} cerrado /></div>
           </Sub>
         </div>
       )}

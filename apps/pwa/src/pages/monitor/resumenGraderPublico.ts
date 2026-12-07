@@ -63,7 +63,7 @@ export interface ResumenGraderPublico {
    * conteos, nunca piezas sueltas. Ausente en documentos v1.
    */
   min?: GraderMinutos | null
-  /** El P0 por motivo, del turno y desde la pausa larga, como la pantalla del Grader. Ausente en lo publicado antes del 07-12. */
+  /** El P0 por motivo, por tramos del turno, como la pantalla del Grader. Ausente en lo publicado antes del 07-12. */
   p0Grader?: P0Grader
   /** «Gates y P0»: solo en `vivo/grader` y solo si se pidió con `conGates`. */
   gates?: GatesPublico
