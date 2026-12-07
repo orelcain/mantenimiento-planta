@@ -87,6 +87,9 @@ describe('estadoRecuperar', () => {
     expect(base(`recup ${ISO} paso=2/6 detenido:no-responde 06:33`).detalle).toMatch(/cerrarlo y abrirlo/)
     expect(base(`recup ${ISO} paso=4/6 detenido:algo-nuevo 06:33`).titulo).toBe('Se detuvo en el paso 4: algo-nuevo')
     // e1.12.1: el diagnóstico tras «|» no cambia el motivo y se muestra aparte.
+    const tv = base(`recup ${ISO} paso=4/6 detenido:tabla-vacia|it=23/23,pr=1,hab=22,min=1,act=1,enc=+0,f=0,c=0,g=1,l=1,r=060028,v=1 09:18`)
+    expect(tv.titulo).toContain('vacía y sin columnas')
+    expect(base(`recup ${ISO} paso=6/6 recuperado-periodo-amplio 09:18`).detalle).toContain('Última semana')
     const d = base(`recup ${ISO} paso=4/6 detenido:no-cargo-fusionado|it=3/9,pr=3,hab=5,min=1,act=1,enc=Especie|Lote|Fecha+30 09:18`)
     expect(d.titulo).toBe('Se detuvo en el paso 4: el informe fusionado no cargó')
     expect(d.detalle).toContain('Diagnóstico: it=3/9,pr=3,hab=5,min=1,act=1,enc=Especie')

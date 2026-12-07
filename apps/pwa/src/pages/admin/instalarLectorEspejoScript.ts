@@ -1,5 +1,5 @@
 /**
- * Instalador del lector del espejo del grader (e1.13) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader».
+ * Instalador del lector del espejo del grader (e1.14) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader».
  * Fuente: _HERRAMIENTAS/matrix-diagnostico/instalar-lector-espejo.ps1 (copiado TAL CUAL).
  * Si el .ps1 cambia, regenerar este archivo con generar-ts.mjs; no editarlo a mano.
  */
@@ -241,7 +241,21 @@ $ErrorActionPreference = 'Continue'
 #     con la escalera de e1.12. El pedido manual también lleva al fusionado aunque se vea el clásico.
 #   · Sin claves nuevas en el latido: el resultado va en «periodo» y «matrix». Plomería probada con arnés y contra una
 #     ventana Qt 5.15 de laboratorio; calidad sin verificar en planta (que el combo de Marelec acepte la rueda).
-$VERSION = 'e1.13'
+# e1.14 — la tabla vacía ya no deja al lector bloqueado (07-12: tras un día de planta detenida).
+#   · En Qt 5, una tabla con 0 filas no entrega encabezados por TablePattern, pero los conserva como hijos «Header» de la
+#     grilla: con 0 filas se leen de ahí (Encabezados-Hijos) y el fusionado vacío se reconoce. Entre grillas con las
+#     mismas filas gana la que tiene más columnas.
+#   · Errores nuevos: «sin-filas» (el fusionado está a la vista y vacío: el lector sigue pulsando «Actualizar»; no dispara
+#     «Recuperar solo», una planta detenida no es una falla) y «tabla-vacia» (0 filas y ningún encabezado por ninguna vía:
+#     no se sabe qué informe es; sí dispara «Recuperar solo»). Con «tabla-vacia» el ciclo igual pulsa «Actualizar».
+#   · Último recurso con cualquiera de los dos: el periodo «Última semana» (mismo cupo de periodo-rueda.json: 1 cada 30 min
+#     y 6 en 24 h; nunca en RECARGA ni con bloqueo). Con «Última semana» puesta, Periodo-Auto vuelve a «Últimas 24 horas»
+#     solo si la tabla tiene filas de las últimas 20 h o si el rango ya terminó, y deja siempre un cupo para ampliar.
+#   · Recuperar, paso 4: con la tabla sin columnas no prueba otros informes (no sabe si es el equivocado): amplía el periodo
+#     en ese y, si sigue igual, lo devuelve y se detiene con «tabla-vacia». Si probó otros y ninguno era, vuelve a pulsar
+#     el último. El diagnóstico suma filas, columnas, grillas, «Limitar», inicio del rango y ventanas de Matrix.
+#   · Probado contra una tabla Qt 5.15 de laboratorio; sin verificar en el Matrix de planta.
+$VERSION = 'e1.14'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -539,6 +553,22 @@ function Gramos-Fusion([string]$peso) {
 }
 
 # Foto de Matrix: informe, tabla más grande y campos. Devuelve error ('' si la tabla es «Pieza pieza Grader»).
+# e1.14: encabezados de columna como hijos «Header» de la grilla, en orden. Qt no los entrega por TablePattern con 0 filas.
+# Solo se llama con 0 filas (sin filas no hay encabezados verticales ni celdas que recorrer).
+function Encabezados-Hijos($el, [int]$cols) {
+  $l = New-Object System.Collections.Generic.List[string]
+  try {
+    $cond = New-Object System.Windows.Automation.OrCondition -ArgumentList @(
+      (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Header)),
+      (New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::HeaderItem)))
+    foreach ($h in $el.FindAll([System.Windows.Automation.TreeScope]::Children, $cond)) {
+      if ($cols -gt 0 -and $l.Count -ge $cols) { break }
+      $l.Add(([string]$h.Current.Name).Trim())
+    }
+  } catch { }
+  return $l.ToArray()
+}
+
 function Foto {
   $acc = @{ grillas = (New-Object System.Collections.Generic.List[object]); casillas = (New-Object System.Collections.Generic.List[object]); fechas = (New-Object System.Collections.Generic.List[string]); licencia = $false; visitados = 0; procesos = 0 }
   $reloj = [Diagnostics.Stopwatch]::StartNew()
@@ -560,7 +590,9 @@ function Foto {
     try {
       $gp = $g.GetCurrentPattern([System.Windows.Automation.GridPattern]::Pattern)
       $n = [int]$gp.Current.RowCount
-      if (-not $mejor -or $n -gt $mejor.Filas) { $mejor = @{ El = $g; Gp = $gp; Filas = $n } }
+      $nc = 0
+      try { $nc = [int]$gp.Current.ColumnCount } catch { }
+      if (-not $mejor -or $n -gt $mejor.Filas -or ($n -eq $mejor.Filas -and $nc -gt $mejor.Cols)) { $mejor = @{ El = $g; Gp = $gp; Filas = $n; Cols = $nc } }
     } catch { }
   }
   if (-not $mejor) { $f.error = 'sin-tabla'; return $f }
@@ -570,8 +602,15 @@ function Foto {
     $tp = $mejor.El.GetCurrentPattern([System.Windows.Automation.TablePattern]::Pattern)
     $enc = @($tp.Current.GetColumnHeaders() | ForEach-Object { ([string]$_.Current.Name).Trim() })
   } catch { }
+  # e1.14: con 0 filas, los encabezados salen de los hijos de la grilla.
+  if (@($enc).Count -eq 0 -and $mejor.Filas -eq 0) { $enc = @(Encabezados-Hijos $mejor.El $mejor.Cols) }
   $f.enc = [string[]]@($enc)
   $f.ncol = @($enc).Count
+  $f.dfilas = [int]$mejor.Filas
+  $f.dcols = [int]$mejor.Cols
+  $f.dgrillas = [int]$acc.grillas.Count
+  # e1.14: 0 filas y ningún encabezado: no se sabe qué informe es. La grilla va aparte, para llegar a «Actualizar» y al periodo.
+  if ($mejor.Filas -eq 0 -and @($enc | Where-Object { $_ }).Count -eq 0) { $f.error = 'tabla-vacia'; $f.vacia = $mejor.El; return $f }
   $mf = $null
   # e1.11: primero los dos encabezados exactos de siempre; después el fusionado por nombre de columna.
   if (-not (Calza-Encabezado $enc $INFORMES['Pieza pieza Grader']) -and -not (Calza-Encabezado $enc $INFORMES['Puerta 0'])) { $mf = Mapa-Fusion $enc }
@@ -1183,6 +1222,11 @@ function Envia($filas, $estC, [string]$informe = 'pieza') {
 function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool]$reanclar = $false) {
   $res = @{ error = ''; ftabla = 0; leidas = 0; enviadas = 0; relectura = $false; parcial = $false; pendientes = 0; gate0 = 0; rango = [string[]]@(); limite = $false; primera = $estado.primera; ultima = $estado.ultima; piezas = $estado.piezas; fin = ''; reancla = ''; p0 = $null }
   $foto = Foto
+  # e1.14: con la tabla sin filas ni columnas el lector igual pulsa «Actualizar» (antes salía aquí y no se recuperaba nunca).
+  if ($foto.error -eq 'tabla-vacia' -and $refrescar -and -not $recarga) {
+    try { $foto = Despierta-Tabla $foto } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw }; Log ('tabla vacía: error ' + $_.Exception.Message) }
+    if (-not $foto.error) { $reanclar = $true }
+  }
   $res.rango = $foto.rango
   $res.limite = $foto.limite
   # e1.11: también en los ciclos que fallan, para que Paso-P0 no conteste «apagado» con el fusionado a la vista.
@@ -1203,7 +1247,7 @@ function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool
     # e1.9: mira el combo de periodo y, solo con el archivo PERIODO, elige una vez (nunca en recarga ni con bloqueo).
     try { $cambioPer = [bool](@(Paso-Periodo $foto.el $recarga ([bool]$script:bloqueada)) | Select-Object -Last 1) } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw }; Log ('periodo: error ' + $_.Exception.Message) }
     # e1.13: con el fusionado y el combo fuera de «Últimas 24 horas», la elige (tope 1/30 min y 6/24 h; nunca en recarga ni con bloqueo).
-    if (-not $cambioPer) { try { $cambioPer = [bool](@(Periodo-Auto $foto.el ([bool]$foto.fusion) $recarga ([bool]$script:bloqueada)) | Select-Object -Last 1) } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw }; Log ('periodo (auto): error ' + $_.Exception.Message) } }
+    if (-not $cambioPer) { try { $cambioPer = [bool](@(Periodo-Auto $foto.el ([bool]$foto.fusion) $recarga ([bool]$script:bloqueada) $foto.gp ([int]$foto.filas) ([string[]]@($foto.rango))) | Select-Object -Last 1) } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw }; Log ('periodo (auto): error ' + $_.Exception.Message) } }
     if ($script:rangoAuto -and -not $script:bloqueada) { $aj = Ajusta-Rango $foto.el $estado $recarga }
     try { $boton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke() }
     catch { $res.error = 'invoke-fallo'; return $res }
@@ -1234,10 +1278,21 @@ function Ciclo($estado, $reloj, [bool]$refrescar, [bool]$recarga = $false, [bool
       continue
     }
     # Con el rango corto la tabla puede quedar vacía de verdad: entonces 0 filas también vale como estable.
-    if ($n -eq $ult -and ($n -gt 0 -or $aj -or $recarga -or $cambioPer)) { $iguales++ } else { $iguales = 1; $ult = $n }
-    if ($iguales -ge 3) { break }
+    if ($n -eq $ult -and ($n -gt 0 -or $aj -or $recarga -or $cambioPer -or $foto.fusion)) { $iguales++ } else { $iguales = 1; $ult = $n }
+    # e1.14: el fusionado en 0 se da por vacío recién con 10 lecturas iguales (20 s): puede estar cargando.
+    if ($iguales -ge $(if ($n -eq 0 -and $foto.fusion -and -not $recarga) { 10 } else { 3 })) { break }
     if ($t0.Elapsed.TotalSeconds -gt 120) { $res.error = 'tabla-inestable'; return $res }
     Espera 2
+  }
+
+  # e1.14: el fusionado está a la vista y vacío: no hay nada que leer y el ancla no se toca. Al volver las filas se busca
+  # por contenido. Último recurso: «Última semana» (con cupo), por si el periodo corto no se está moviendo.
+  if ($n -eq 0 -and $foto.fusion -and -not $recarga) {
+    $res.error = 'sin-filas'
+    $res.ftabla = 0
+    $script:reanclar = $true
+    try { if (Periodo-Amplia $foto.el) { $script:refrescarYa = $true } } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw }; Log ('periodo (amplio): error ' + $_.Exception.Message) }
+    return $res
   }
 
   # Tras mover el rango: comprobar que Matrix lo tomó y buscar el ancla por contenido (su índice cambió).
@@ -2432,7 +2487,7 @@ $RECUP_ACTUALIZA_SEG = 30
 $RECUP_REACOMODA_SEG = 1
 $RECUP_PERIODO = 'Últimas 24 horas'
 # Errores que, sostenidos, disparan la regla automática. «Sin filas nuevas» NO está: puede ser colación o planta parada.
-$RECUP_ERRORES_AUTO = @('sin-matrix', 'sin-tabla', 'otro-informe', 'excepcion', 'tope-10-min', 'tabla-inestable')
+$RECUP_ERRORES_AUTO = @('sin-matrix', 'sin-tabla', 'tabla-vacia', 'otro-informe', 'excepcion', 'tope-10-min', 'tabla-inestable')
 
 # Enteros y booleanos de la respuesta CRUDA de la función (como Iso-Pedido: sin convertir tipos).
 function Campo-Entero([string]$crudo, [string]$campo) {
@@ -2888,8 +2943,31 @@ function Diag-Paso4([int]$it, [int]$n, [int]$probados, [int]$hab, [bool]$min, [b
   }
   $resto = [math]::Max(0, $nc - $nom.Count)
   $t = 'it=' + $it + '/' + $n + ',pr=' + $probados + ',hab=' + $hab + ',min=' + [int]$min + ',act=' + [int]$act + ',enc=' + ($nom -join '|') + '+' + $resto
+  # e1.14: filas, columnas y grillas que ve el lector, «Limitar», inicio del rango (ddHHmm) y ventanas de Matrix (2 o más
+  # puede ser un cuadro de diálogo encima).
+  if ($foto -and $null -ne $foto.dfilas) {
+    $ini = ''
+    if (@($foto.rango).Count -gt 0 -and [string]$foto.rango[0] -match '^\\d{4}-\\d{2}-(\\d{2}) (\\d{2}):(\\d{2})') { $ini = $Matches[1] + $Matches[2] + $Matches[3] }
+    $t += ',f=' + $foto.dfilas + ',c=' + $foto.dcols + ',g=' + $foto.dgrillas + ',l=' + [int][bool]$foto.limite + ',r=' + $ini + ',v=' + [int](Recup-Cuenta-Ventanas)
+  }
   if ($t.Length -gt 110) { $t = $t.Substring(0, 110) }
   return $t
+}
+# e1.14: ventanas de nivel superior de los procesos de Matrix; sus títulos van a lector.log.
+function Recup-Cuenta-Ventanas {
+  $noms = @()
+  foreach ($p in @(Relevantes @(Procesos-Matrix) (Ruta-Guardada))) {
+    try {
+      $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, [int]$p.Id)
+      foreach ($w in @($AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond))) { $noms += [string]$w.Current.Name }
+    } catch { }
+  }
+  Log ('recuperar: ventanas de Matrix: ' + $noms.Count + ' [' + ($noms -join ' | ') + ']')
+  return $noms.Count
+}
+# e1.14: valor del combo de periodo de la ventana ('' si no se ve).
+function Recup-Valor-Periodo($v) {
+  try { return [string](Combo-Periodo $v).valor } catch { return '' }
 }
 # «Informes» a la vista (lo despliega con UN clic a la categoría si hace falta). '' = listo | detenido:<motivo>.
 function Recup-Asegura-Informes($v) {
@@ -2988,6 +3066,7 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
   # e1.12.1: con la ventana recién restaurada se espera 1 s a que Qt reacomode antes de leer rectángulos.
   if ($oculta) { [void](Recup-Muestra $v); Espera $RECUP_REACOMODA_SEG }
   $detenido = ''
+  $amplio = $false
   $pasoFalla = 3
   try {
     $f = Foto
@@ -3032,12 +3111,37 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
             $ult = Espera-Fusion-Recup 10
             if ($ult -and $ult.fusion) { $ok = $true; break }
           }
+          # e1.14: sin filas ni columnas no se sabe si es el fusionado: «Última semana» en este mismo informe y «Actualizar».
+          $vacia = [bool]($ult -and $ult.error -eq 'tabla-vacia')
+          if ($vacia) {
+            $orig = [string](Recup-Valor-Periodo $v)
+            $pa = ''
+            try { $pa = [string](Elige-Periodo-Forzado $v $PERIODO_AMPLIO) } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw }; Log ('recuperar: periodo amplio: ' + $_.Exception.Message) }
+            Log ('recuperar: tabla sin columnas; periodo «' + $orig + '» a «' + $PERIODO_AMPLIO + '»: ' + $pa)
+            if (@('elegida', 'elegida-rueda', 'ya-en') -contains $pa) {
+              $boton = Boton-Actualizar $v
+              if ($boton) { $act = [bool](Invoca-Boton $boton); if ($act) { Espera $RECUP_ACTUALIZA_SEG } }
+              $ult = Espera-Fusion-Recup 10
+              if ($ult -and $ult.fusion) { $ok = $true; $amplio = $true; break }
+            }
+            # No era cosa del periodo: vuelve al de antes.
+            if (@('elegida', 'elegida-rueda') -contains $pa -and $orig) { try { [void](Elige-Periodo-Forzado $v $orig) } catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw } } }
+            $vacia = [bool]($ult -and $ult.error -eq 'tabla-vacia')
+          }
           $enL = ''
           if ($ult) { $enL = (@($ult.enc) -join '|') }
+          # Sigue sin columnas: probar otros informes no aclara nada y dejaría Matrix en uno equivocado.
+          if ($vacia) { $detenido = 'detenido:tabla-vacia|' + (Diag-Paso4 ($idx + 1) $nItems $probados $hab.Count $oculta $act $ult) }
           Log ('recuperar: ítem ' + ($idx + 1) + '/' + $nItems + ' sin fusionado (actualizar=' + $act + '); columnas=' + $(if ($ult) { $ult.ncol } else { 0 }) + ' [' + $enL + '] error=' + $(if ($ult) { $ult.error } else { '' }))
         }
         if (-not $ok -and -not $detenido) {
           $detenido = 'detenido:no-cargo-fusionado|' + (Diag-Paso4 ($idx + 1) $nItems $probados $hab.Count $oculta $act $ult)
+        }
+        # e1.14: si probó más de uno y ninguno era, Matrix no se queda en el equivocado: vuelve al último de la lista.
+        if (-not $ok -and $probados -gt 1) {
+          $e = [string](Recup-Asegura-Informes $v)
+          if (-not $e) { $e = [string](Recup-Pulsa-Item $v ([int]$hab[$hab.Count - 1])) }
+          Log ('recuperar: de vuelta al último informe: ' + $(if ($e) { $e } else { 'pulsado' }))
         }
       }
     }
@@ -3052,6 +3156,8 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
   $per = 'sin-grilla'
   for ($k = 0; $k -lt 3; $k++) {
     $fp = Foto
+    # e1.14: con «Última semana» puesta para salir de una tabla vacía, volver a 24 h la vaciaría: lo decide Periodo-Auto.
+    if ($amplio) { $per = 'ya-en'; break }
     if ($fp.el) {
       try { $per = [string](Elige-Periodo-Forzado $fp.el $RECUP_PERIODO) }
       catch { if ([string]$_.Exception.Message -eq 'DETENER') { throw }; $per = 'error'; Log ('recuperar: periodo: ' + $_.Exception.Message) }
@@ -3065,7 +3171,7 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
   $script:reanclar = $true
   $script:refrescarYa = $true
   $script:errDesde = $null
-  return (Fin-Recup 6 $(if ($aMano) { 'recuperado-periodo-a-mano' } else { 'recuperado' }))
+  return (Fin-Recup 6 $(if ($aMano) { 'recuperado-periodo-a-mano' } elseif ($amplio) { 'recuperado-periodo-amplio' } else { 'recuperado' }))
 }
 
 # Qué hacer en este ciclo: un pedido manual vigente no atendido, o la regla automática si el error persiste N min. Cada
@@ -3114,25 +3220,80 @@ $PERIODO_AUTO_TOPE_DIARIO = 6
 # (Select y, si Qt no la toma, la rueda). Como mucho 1 cada 30 min y 6 en 24 h (periodo-rueda.json, anotado antes de actuar
 # y solo si va a actuar). Nunca en RECARGA, con la sesión bloqueada ni con ESPEJO_PERIODO_AUTO=0. $true = el valor cambió
 # (el ciclo re-ancla por contenido).
-function Periodo-Auto($el, [bool]$fusion, [bool]$recarga, [bool]$bloqueada) {
+function Periodo-Auto($el, [bool]$fusion, [bool]$recarga, [bool]$bloqueada, $gp = $null, [int]$filas = 0, [string[]]$rango = @()) {
   if (-not $script:periodoAuto -or -not $fusion -or $recarga -or $bloqueada -or -not $el) { return $false }
   $obs = Combo-Periodo (Ventana-Raiz $el)
   if ($obs.error -or $obs.nombres.Count -eq 0) { return $false }
   $i = Elige-Periodo $obs.nombres $RECUP_PERIODO
   if ($i -lt 0) { return $false }
   if ((Normaliza-Texto $obs.valor) -eq (Normaliza-Texto $obs.nombres[$i])) { return $false }
+  # e1.14: desde «Última semana» (puesta por una tabla vacía) vuelve solo con filas recientes y dejando un cupo para ampliar
+  # de nuevo. Si su rango ya terminó no sirve para leer lo de ahora: vuelve y no la usa más en esta corrida.
+  $tope = $PERIODO_AUTO_TOPE_DIARIO
+  if ((Normaliza-Texto $obs.valor) -eq (Normaliza-Texto $PERIODO_AMPLIO)) {
+    $finR = $null
+    if ($rango.Count -ge 2) { $finR = Fecha-Exacta $rango[1] }
+    if ($finR -and $finR -lt (Get-Date)) { $script:amplioInutil = $true; Log 'periodo (amplio): su rango ya terminó; no se usa más.' }
+    elseif (Filas-Recientes $gp $filas $PERIODO_RECIENTE_H) { $tope = $PERIODO_AUTO_TOPE_DIARIO - 1 }
+    else { return $false }
+  }
+  if (-not (Toma-Cupo-Periodo $tope)) { return $false }
+  $r = [string](Elige-Periodo-Forzado $el $RECUP_PERIODO)
+  Log ('periodo (auto): ' + $r + ' desde «' + $obs.valor + '»')
+  return (@('elegida', 'elegida-rueda') -contains $r)
+}
+
+# ---- e1.14: tabla vacía ----
+$PERIODO_AMPLIO = 'Última semana'
+$PERIODO_RECIENTE_H = 20
+# Cupo común de los cambios de periodo del ciclo: 1 cada 30 min y $tope en 24 h. $true = tomado (queda anotado).
+function Toma-Cupo-Periodo([int]$tope) {
   $ahora = Get-Date
   $veces = Lee-VecesDe $archivoPeriodoRueda $ahora
-  if ($veces.Count -ge $PERIODO_AUTO_TOPE_DIARIO) { return $false }
+  if ($veces.Count -ge $tope) { return $false }
   $ult = Ultima-Vez $veces
   if ($ult -and ($ahora - $ult).TotalMinutes -lt $PERIODO_AUTO_ESPACIO_MIN) { return $false }
   # También en memoria: si periodo-rueda.json no se pudo guardar, el espacio de 30 min se respeta igual.
   if ($script:periodoAutoUlt -and ($ahora - $script:periodoAutoUlt).TotalMinutes -lt $PERIODO_AUTO_ESPACIO_MIN) { return $false }
   $script:periodoAutoUlt = $ahora
   Anota-VecesDe $archivoPeriodoRueda $veces $ahora
-  $r = [string](Elige-Periodo-Forzado $el $RECUP_PERIODO)
-  Log ('periodo (auto): ' + $r + ' desde «' + $obs.valor + '»')
+  return $true
+}
+# ¿La última fila con fecha de la tabla es de hace menos de $horas horas?
+function Filas-Recientes($gp, [int]$filas, [int]$horas) {
+  if (-not $gp) { return $false }
+  for ($r = $filas - 1; $r -ge 0 -and $r -ge ($filas - 50); $r--) {
+    $c = Fila-Celdas $gp $r
+    $d = Fecha-Exacta ($c[0] + ' ' + $c[1])
+    if ($d) { return ($d -gt (Get-Date).AddHours(-$horas)) }
+  }
+  return $false
+}
+# Pasa el informe a «Última semana» si no está ya. $true = el valor cambió. Nunca con la sesión bloqueada ni apagado.
+function Periodo-Amplia($el) {
+  if (-not $script:periodoAuto -or $script:bloqueada -or $script:amplioInutil -or -not $el) { return $false }
+  $obs = Combo-Periodo (Ventana-Raiz $el)
+  if ($obs.error -or $obs.nombres.Count -eq 0) { return $false }
+  $i = Elige-Periodo $obs.nombres $PERIODO_AMPLIO
+  if ($i -lt 0 -or (Normaliza-Texto $obs.valor) -eq (Normaliza-Texto $obs.nombres[$i])) { return $false }
+  if (-not (Toma-Cupo-Periodo $PERIODO_AUTO_TOPE_DIARIO)) { return $false }
+  $r = [string](Elige-Periodo-Forzado $el $PERIODO_AMPLIO)
+  Log ('periodo (amplio): ' + $r + ' desde «' + $obs.valor + '»')
   return (@('elegida', 'elegida-rueda') -contains $r)
+}
+# Tabla sin filas ni columnas: «Actualizar» y mirar; si sigue igual, «Última semana» (con cupo), «Actualizar» y mirar.
+function Despierta-Tabla($foto) {
+  for ($k = 0; $k -lt 2; $k++) {
+    if ($k -eq 1 -and -not (Periodo-Amplia $foto.vacia)) { break }
+    $b = Boton-Actualizar (Ventana-De $foto.vacia)
+    if (-not $b -or -not (Invoca-Boton $b)) { break }
+    $script:ultRefresco = Get-Date
+    Espera ([math]::Max($esperaRecarga, $ESPERA_FUSION))
+    $foto = Foto
+    if ($foto.error -ne 'tabla-vacia') { break }
+  }
+  Log ('tabla vacía: error=' + $foto.error + ' filas=' + $foto.dfilas + ' columnas=' + $foto.dcols + ' encabezados=' + $foto.ncol + ' grillas=' + $foto.dgrillas + ' rango=' + (@($foto.rango) -join ' a '))
+  return $foto
 }
 # ---- fin e1.12 ----
 
@@ -3202,6 +3363,7 @@ $script:recuperarOk = $recuperarOk
 # e1.13: elección de «Últimas 24 horas» en el ciclo normal.
 $script:periodoAuto = $periodoAuto
 $script:periodoAutoUlt = $null
+$script:amplioInutil = $false
 $script:recuperarPedido = ''
 $script:recuperarCerrar = $false
 $script:recuperarAuto = 0

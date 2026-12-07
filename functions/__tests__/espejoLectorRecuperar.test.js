@@ -189,8 +189,8 @@ const veces = (variable, ...horas) =>
   `$v = @(${horas.map((h) => `(Get-Date).AddHours(${-h}).ToString('yyyy-MM-ddTHH:mm:ss')`).join(', ')}); ` +
   `[IO.File]::WriteAllText(${variable}, ('{"veces":["' + ($v -join '","') + '"]}'), $UTF8)`
 
-test('la versión del lector es e1.13 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
-  assert.strictEqual(VERSION, 'e1.13')
+test('la versión del lector es e1.14 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
+  assert.strictEqual(VERSION, 'e1.14')
   assert.ok(LECTOR.includes('function Elige-Periodo-Forzado('))
   const paso = funcion('Paso-Periodo')
   assert.ok(!paso.includes('forzar') && !paso.includes('Forzado'))
@@ -446,7 +446,7 @@ test('e1.12.1 · nunca pulsa más de 3 ítems aunque haya 10, y nunca uno deshab
     'Resumen $r',
   ].join('\n'))
   const clics = (salida[0].match(/clic:i\d+/g) || [])
-  assert.deepStrictEqual(clics, ['clic:i9', 'clic:i7', 'clic:i6'])
+  assert.deepStrictEqual(clics, ['clic:i9', 'clic:i7', 'clic:i6', 'clic:i9']) // e1.14: vuelve al último
   assert.ok(salida[0].includes('it=6/10,pr=3,hab=8'), salida[0])
 })
 
@@ -734,7 +734,7 @@ test('e1.13 · ciclo normal: tope de 6 en 24 h; los de hace más de 24 h no cuen
 })
 
 test('e1.13 · el ciclo pide el periodo automático tras Paso-Periodo, con recarga y bloqueo, y solo si Paso-Periodo no cambió nada', () => {
-  assert.ok(LECTOR.includes('if (-not $cambioPer) { try { $cambioPer = [bool](@(Periodo-Auto $foto.el ([bool]$foto.fusion) $recarga ([bool]$script:bloqueada)) | Select-Object -Last 1) }'))
+  assert.ok(LECTOR.includes('if (-not $cambioPer) { try { $cambioPer = [bool](@(Periodo-Auto $foto.el ([bool]$foto.fusion) $recarga ([bool]$script:bloqueada) $foto.gp ([int]$foto.filas) ([string[]]@($foto.rango))) | Select-Object -Last 1) }'))
   assert.ok(LECTOR.indexOf('Periodo-Auto $foto.el') > LECTOR.indexOf('@(Paso-Periodo $foto.el'))
   assert.ok(LECTOR.includes("$periodoAuto = ($env:ESPEJO_PERIODO_AUTO -ne '0')"))
   // El clásico cuenta para la regla automática solo fuera de una recarga, y el error del latido no cambia.
@@ -775,3 +775,110 @@ test('Codex · ciclo normal: si periodo-rueda.json no se puede guardar, el espac
   assert.deepStrictEqual(salida, ['periodo:Últimas 24 horas', '[]'])
 })
 // ---- fin e1.13 ----
+
+// ---- e1.14: tabla vacía ----
+// Foto simulada: 'vacia' = 0 filas y 0 columnas. El fusionado aparece al «Actualizar» con «Última semana».
+const VACIA = [
+  "$script:informe = 'vacia'; $script:enc = @(); $script:ncol = 0; $script:per = 'Últimas 24 horas'; $script:ampliaSirve = $true; $script:cargaFusion = $false",
+  "function Foto { $f = @{ error = ''; el = $null; gp = $null; filas = 0; rango = [string[]]@('2026-12-06 00:28:48', '2026-12-08 00:00:00'); limite = $true; fusion = $false; licencia = $false; enc = [string[]]@(); ncol = 0; dfilas = 0; dcols = 0; dgrillas = 1 }; if ($script:informe -eq 'fusion') { $f.fusion = $true; $f.el = 'grilla'; $f.gp = 'gp'; $f.filas = 5 } elseif ($script:informe -eq 'vacia') { $f.error = 'tabla-vacia'; $f.vacia = 'grilla' } else { $f.error = 'otro-informe' }; return $f }",
+  "function Recup-Valor-Periodo($v) { return $script:per }",
+  "function Elige-Periodo-Forzado($el, [string]$pedida) { $script:bit.Add('periodo:' + $pedida); $script:per = $pedida; return 'elegida-rueda' }",
+  "function Invoca-Boton($b) { $script:bit.Add('actualiza'); if ($script:ampliaSirve -and $script:per -eq 'Última semana') { $script:informe = 'fusion' }; return $true }",
+].join('\n')
+
+test('e1.14 · recuperar con la tabla sin columnas: amplía el periodo en el último informe y queda ahí (no vuelve a 24 h, que la vaciaría)', { skip: !PS }, () => {
+  const salida = correr([VACIA, `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', "'reanclar=' + $script:reanclar + ' ya=' + $script:refrescarYa"].join('\n'))
+  assert.strictEqual(salida[0], 'res=recuperado-periodo-amplio paso=6 atendido=True bit=clic:i3,actualiza,periodo:Última semana,actualiza')
+  assert.strictEqual(salida[1], 'reanclar=True ya=True')
+})
+
+test('e1.14 · recuperar: si ni así hay columnas, devuelve el periodo, no prueba otros informes y deja el diagnóstico (≤200)', { skip: !PS }, () => {
+  const salida = correr([VACIA, '$script:ampliaSirve = $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, "($script:bit -join ',')", '$script:matrixTexto', '$script:matrixTexto.Length'].join('\n'))
+  assert.strictEqual(salida[0], 'clic:i3,actualiza,periodo:Última semana,actualiza,periodo:Últimas 24 horas')
+  assert.ok(FORMATO_MATRIX.test(salida[1]), salida[1])
+  assert.ok(salida[1].includes('paso=4/6 detenido:tabla-vacia|it=3/3,pr=1,hab=3,min=0,act=1,enc=+0,f=0,c=0,g=1,l=1,r=060028,v='), salida[1])
+  assert.ok(Number(salida[2]) <= 200)
+})
+
+test('e1.14 · regla automática: «tabla-vacia» cuenta como error recuperable; «sin-filas» (planta detenida) no hace nada', { skip: !PS }, () => {
+  const salida = correr([
+    VACIA, "$script:recuperarAuto = 15; $script:errDesde = (Get-Date).AddMinutes(-60)",
+    "[void](Atiende-Recuperar 'sin-filas'); 'a: [' + ($script:bit -join ',') + '] ' + [bool]$script:errDesde",
+    "$script:errDesde = (Get-Date).AddMinutes(-16); [void](Atiende-Recuperar 'tabla-vacia'); 'b: ' + ($script:bit -join ',')",
+    "$script:bit.Clear(); $script:errDesde = (Get-Date).AddMinutes(-16); $script:informe = 'vacia'; [void](Atiende-Recuperar 'tabla-vacia'); 'c: [' + ($script:bit -join ',') + ']'",
+    "Remove-Item $archivoRecuperaciones; $script:recarga = @{}; [void](Atiende-Recuperar 'tabla-vacia'); 'd: [' + ($script:bit -join ',') + ']'",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['a: [] False', 'b: clic:i3,actualiza,periodo:Última semana,actualiza', 'c: []', 'd: []'])
+})
+
+const FECHA_EXACTA = () => funcion('Fecha-Exacta')
+const COMBO4 = "function Combo-Periodo($v) { return @{ error = ''; el = 'combo'; valor = $script:comboValor; items = @(); nombres = [string[]]@('Usuario definido', 'Últimas 24 horas', 'Última semana') } }"
+test('e1.14 · sin vaivén: desde «Última semana» vuelve a 24 h solo con filas recientes (dejando un cupo) o con el rango terminado', { skip: !PS }, () => {
+  const salida = correr([
+    AUTO, COMBO4, FECHA_EXACTA(),
+    "$script:horas = 30; function Fila-Celdas($gp, [int]$r) { return @((Get-Date).AddHours(-$script:horas).ToString('yyyy-MM-dd'), (Get-Date).AddHours(-$script:horas).ToString('HH:mm:ss')) }",
+    "$script:comboValor = 'Última semana'; $script:amplioInutil = $false; $fut = [string[]]@('2026-01-01 00:00:00', '2999-01-01 00:00:00')",
+    "function V($ran) { $script:bit.Clear(); $script:periodoAutoUlt = $null; $c = Periodo-Auto 'grilla' $true $false $false 'gp' 5 $ran; return ('c=' + $c + ' bit=' + ($script:bit -join ',')) }",
+    "'viejas ' + (V $fut)", "$script:horas = 1; 'recientes ' + (V $fut)",
+    'Remove-Item $archivoPeriodoRueda', veces('$archivoPeriodoRueda', 1, 2, 3, 4, 5), "'ultimo-cupo ' + (V $fut)",
+    "$script:horas = 30; 'vencido ' + (V ([string[]]@('2026-01-01 00:00:00', '2026-01-02 00:00:00'))) + ' inutil=' + $script:amplioInutil",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, [
+    'viejas c=False bit=',
+    'recientes c=True bit=periodo:Últimas 24 horas',
+    'ultimo-cupo c=False bit=',
+    'vencido c=True bit=periodo:Últimas 24 horas inutil=True',
+  ])
+})
+
+test('e1.14 · Periodo-Amplia: con cupo común de 1/30 min y 6/24 h; nunca bloqueada, apagada ni si ya está', { skip: !PS }, () => {
+  const salida = correr([
+    AUTO, COMBO4, "$script:comboValor = 'Últimas 24 horas'; $script:amplioInutil = $false",
+    "function A { $script:bit.Clear(); $c = Periodo-Amplia 'g'; return ('c=' + $c + ' bit=' + ($script:bit -join ',')) }",
+    '$script:bloqueada = $true; A', '$script:bloqueada = $false; $script:periodoAuto = $false; A', '$script:periodoAuto = $true',
+    "$script:comboValor = 'Última semana'; A", "$script:comboValor = 'Últimas 24 horas'; A", 'A',
+    '$script:periodoAutoUlt = $null', veces('$archivoPeriodoRueda', 1, 2, 3, 4, 5, 6), 'A',
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['c=False bit=', 'c=False bit=', 'c=False bit=', 'c=True bit=periodo:Última semana', 'c=False bit=', 'c=False bit='])
+})
+
+// Ciclo real con Foto y Matrix simulados.
+const CICLO = () => [
+  AUTO, COMBO4, funcion('Ciclo'),
+  "$script:comboValor = 'Últimas 24 horas'; $script:amplioInutil = $false; $script:topeCicloSeg = 600; $script:rangoAuto = $false; $ESPERA_FUSION = 30; $esperaRecarga = 12; $script:periodoRelativo = $true; $script:fusionRel = ''",
+  "function Ventana-De($e) { return 'v' }; function Paso-Periodo($e, [bool]$a, [bool]$b) { return $false }; function Rel-Fusion { return $false }",
+  "function Re-Ancla($gp, [int]$n, $e) { $script:bit.Add('reancla:' + $n); return 'movida' }",
+  "function Lee-Tabla($gp, [int]$n, $e, $rl, [bool]$a, [bool]$b) { $script:bit.Add('lee:' + $n); return @{ items = (New-Object System.Collections.Generic.List[object]); relectura = $false; gate0 = 0; parcial = $false; hastaIdx = $n - 1; anclaOk = $true } }",
+  "function Boton-Actualizar($v) { $o = [pscustomobject]@{}; $o | Add-Member ScriptMethod GetCurrentPattern { param($p) $i = [pscustomobject]@{}; $i | Add-Member ScriptMethod Invoke { Pulsa }; return $i }; return $o }",
+  "function Pulsa { $script:bit.Add('actualiza'); $script:pulsos++; if ($script:pulsos -ge $script:llegan) { $script:estado4 = 'fusion'; $script:n4 = 5 } }; $script:pulsos = 0; $script:llegan = 99",
+  'function Invoca-Boton($b) { Pulsa; return $true }',
+  "function Foto { $f = @{ error = ''; el = $null; gp = $null; filas = 0; rango = [string[]]@(); limite = $false; p0 = $null; fusion = $false; licencia = $false }; if ($script:estado4 -eq 'fusion') { $f.fusion = $true; $f.el = 'g'; $f.filas = $script:n4; $f.gp = [pscustomobject]@{ Current = [pscustomobject]@{ RowCount = $script:n4 } } } else { $f.error = 'tabla-vacia'; $f.vacia = 'g' }; return $f }",
+  "function C([bool]$rec = $false) { $script:bit.Clear(); $e = @{ ancla = @{ idx = 900; texto = 'x' }; primera = 'p'; ultima = 'u'; piezas = 7 }; $r = @(Ciclo $e ([Diagnostics.Stopwatch]::StartNew()) $true $rec) | Where-Object { $_ -is [hashtable] } | Select-Object -Last 1; return ('error=' + $r.error + ' piezas=' + $r.piezas + ' lec=' + [bool]$r.lec + ' ancla=' + $e.ancla.idx + ' bit=' + ($script:bit -join ',')) }",
+].join('\n')
+
+test('e1.14 · ciclo: sin columnas igual pulsa «Actualizar»; si la tabla aparece re-ancla y lee; en RECARGA no toca nada', { skip: !PS }, () => {
+  const salida = correr([
+    CICLO(), "$script:estado4 = 'vacia'", 'C $true', '$script:llegan = 1; C',
+    "$script:estado4 = 'vacia'; $script:llegan = 99; $script:pulsos = 0; C", 'C',
+  ].join('\n'))
+  assert.deepStrictEqual(salida, [
+    'error=tabla-vacia piezas=7 lec=False ancla=900 bit=',
+    'error= piezas=7 lec=True ancla=900 bit=actualiza,actualiza,reancla:5,lee:5',
+    'error=tabla-vacia piezas=7 lec=False ancla=900 bit=actualiza,periodo:Última semana,actualiza',
+    // Sin cupo (30 min): solo «Actualizar».
+    'error=tabla-vacia piezas=7 lec=False ancla=900 bit=actualiza',
+  ])
+})
+
+test('e1.14 · ciclo: el fusionado vacío es «sin-filas» (no «tabla-inestable»), no lee ni toca el ancla, y al volver las filas re-ancla', { skip: !PS }, () => {
+  const salida = correr([
+    CICLO(), "$script:estado4 = 'fusion'; $script:n4 = 0", 'C', "'reanclar=' + $script:reanclar + ' ya=' + $script:refrescarYa", 'C', '$script:llegan = 1; C',
+  ].join('\n'))
+  assert.deepStrictEqual(salida, [
+    'error=sin-filas piezas=7 lec=False ancla=900 bit=actualiza,periodo:Última semana',
+    'reanclar=True ya=True',
+    'error=sin-filas piezas=7 lec=False ancla=900 bit=actualiza',
+    'error= piezas=7 lec=True ancla=900 bit=actualiza,reancla:5,lee:5',
+  ])
+})
+// ---- fin e1.14 ----

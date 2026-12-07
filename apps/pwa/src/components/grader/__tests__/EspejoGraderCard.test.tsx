@@ -76,7 +76,7 @@ describe('EspejoGraderCard: vista pública y turno del monitor (22-11)', () => {
   const T2 = { nombre: 'Turno 2', desde: '07:15', hasta: '14:50', piezas: 17836, g0: 412, baader: 16188 }
   const INTERNOS = /sesión bloqueada|Poniéndose al día|Puerta 0|Matrix|lector|CH-MANT|Pieza pieza|Respaldo|Turno B/i
 
-  it.each(['otro-informe', 'sin-matrix', 'sin-tabla', 'licencia-en-pantalla', 'tope-10-min', 'sin-boton', 'invoke-fallo', 'tabla-inestable', 'tabla-cambio', 'excepcion', 'recarga-con-limite', 'pantalla-bloqueada', 'iniciando', 'codigo-nuevo'])('en público no muestra textos internos con el error «%s»', (codigo) => {
+  it.each(['otro-informe', 'tabla-vacia', 'sin-filas', 'sin-matrix', 'sin-tabla', 'licencia-en-pantalla', 'tope-10-min', 'sin-boton', 'invoke-fallo', 'tabla-inestable', 'tabla-cambio', 'excepcion', 'recarga-con-limite', 'pantalla-bloqueada', 'iniciando', 'codigo-nuevo'])('en público no muestra textos internos con el error «%s»', (codigo) => {
     const { container } = render(
       <EspejoGraderCard estado={estado({ error: codigo, parcial: true, pendientes: 300, limite: true })} vivo minutos={1} resumen={CON_PIEZAS} publico turnoMonitor={T2} />,
     )

@@ -123,7 +123,7 @@ function Por-Tramos([int]$k, [int]$n) {
 `
 
 test('e1.11: versión, encabezado del script y espera de 30 s solo con el fusionado', () => {
-  assert.strictEqual(VERSION, 'e1.13')
+  assert.strictEqual(VERSION, 'e1.14')
   assert.ok(LECTOR.includes('# e1.11 — informe fusionado «Puerta 0 + Pieza pieza grader + extras»'))
   assert.ok(LECTOR.includes('$ESPERA_FUSION = 30\n'))
   assert.ok(LECTOR.includes('Espera $(if ($foto.fusion) { [math]::Max($esperaRecarga, $ESPERA_FUSION) } else { $esperaRecarga })'))
@@ -184,6 +184,41 @@ function Escanea($acc, $reloj) { $acc.procesos = 1; $acc.grillas.Add($script:G) 
     `fusion-reves: error= fusion=True p0=False filas=5 mapa=${mapaReves}`,
     'sin-error: error=otro-informe fusion=False p0=False filas=0 mapa=',
     'pieza-otra-vez: error= fusion=False p0=False filas=5 mapa=',
+  ])
+})
+
+// e1.14: Qt no entrega encabezados por TablePattern con 0 filas; los conserva como hijos «Header» de la grilla.
+test('e1.14 · Foto con 0 filas: reconoce el fusionado por los hijos Header; sin ninguno dice «tabla-vacia»; con empate gana la de más columnas', { skip: (!PS || process.platform !== 'win32') && 'sin Windows PowerShell' }, () => {
+  const salida = correr(pila() + funcion('Encabezados-Hijos') + '\n' + funcion('Foto') + `
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$AE = [System.Windows.Automation.AutomationElement]
+function Grilla($hijos, [int]$cols, [int]$filas) {
+  $cur = [pscustomobject]@{ RowCount = $filas; ColumnCount = $cols }
+  $cur | Add-Member -MemberType ScriptMethod -Name GetColumnHeaders -Value { return @() }
+  $g = [pscustomobject]@{ Cur = $cur; Hijos = $hijos }
+  $g | Add-Member -MemberType ScriptMethod -Name GetCurrentPattern -Value { param($p) return [pscustomobject]@{ Current = $this.Cur } }
+  $g | Add-Member -MemberType ScriptMethod -Name FindAll -Value { param($a, $b) return @($this.Hijos | ForEach-Object { [pscustomobject]@{ Current = [pscustomobject]@{ Name = $_ } } }) }
+  return $g
+}
+function Escanea($acc, $reloj) { $acc.procesos = 1; foreach ($x in $script:G) { $acc.grillas.Add($x) } }
+$enc = ${psArr(ENC)}
+function Di($n) { $f = Foto; $n + ': error=' + $f.error + ' fusion=' + $f.fusion + ' filas=' + $f.filas + ' el=' + [bool]$f.el + ' vacia=' + [bool]$f.vacia + ' ncol=' + $f.ncol }
+$script:G = @(Grilla $enc $enc.Count 0); Di 'fusion'
+$script:G = @(Grilla @() 0 0); Di 'sin-columnas'
+$script:G = @(Grilla @('', '') 2 0); Di 'sin-nombres'
+$script:G = @(Grilla @('A', 'B') 2 0); Di 'otro'
+$script:G = @((Grilla @() 0 0), (Grilla $enc $enc.Count 0)); Di 'dos'
+$script:G = @(Grilla $enc $enc.Count 7); Di 'con-filas'
+`)
+  assert.deepStrictEqual(salida, [
+    `fusion: error= fusion=True filas=0 el=True vacia=False ncol=${ENC.length}`,
+    'sin-columnas: error=tabla-vacia fusion=False filas=0 el=False vacia=True ncol=0',
+    'sin-nombres: error=tabla-vacia fusion=False filas=0 el=False vacia=True ncol=2',
+    'otro: error=otro-informe fusion=False filas=0 el=False vacia=False ncol=2',
+    `dos: error= fusion=True filas=0 el=True vacia=False ncol=${ENC.length}`,
+    // Con filas el camino no cambia: solo TablePattern.
+    'con-filas: error=otro-informe fusion=False filas=0 el=False vacia=False ncol=0',
   ])
 })
 
