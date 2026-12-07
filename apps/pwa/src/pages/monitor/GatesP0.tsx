@@ -1,12 +1,12 @@
 /**
- * Tarjeta «Gates y P0» (compacta, opción A del 07-12), debajo de «Ritmo en vivo»: qué gate dejó de recibir, cuál está por cerrar y por qué
+ * «Gates y P0» (gates iguales y subtarjetas al costado, opción A del 07-12), debajo de «Ritmo en vivo»: qué gate dejó de recibir, cuál está por cerrar y por qué
  * sube P0. Todo sale de `vivo/grader` (sin sesión) en el instante del reloj de la Baader, el mismo de las 4 tarjetas. Se carga con React.lazy.
  * El aviso sube a una línea sobre «Ritmo en vivo» (`#aviso-gates`). Con datos atrasados no hay aviso: se dice la hora.
  *
  * La caída y el llenado se dibujan con los cuadros del reloj y no tocan React; los textos se rehacen una vez por segundo. Con «reducir
  * movimiento» todo avanza por pasos de 2 s, salvo «Con movimiento» (`movimiento.ts`). Fuera de pantalla no dibuja, pero el aviso sigue al día.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, CircleAlert, TriangleAlert } from 'lucide-react'
 import { aWallClockMs } from '@/lib/horaDePlanta'
@@ -14,16 +14,16 @@ import { coma1, milesPunto } from '@/services/grader/espejo/alertasGrader'
 import { cn } from '@/lib/utils'
 import { useMovimientoReducido, useSistemaReducido } from './ampliarHooks'
 import { traerALaVista } from './bordeLibre'
-import { BIN_SUPUESTO, altoGates, dibujarGates, esAnchoPc, filasTotales, suavizarGates, type ColoresGates, type SuaveGates } from './gatesCanvas'
+import { BIN_SUPUESTO, altoGates, dibujarGates, esAnchoPc, filasTotales, suavizarGates, type ColoresGates } from './gatesCanvas'
 import type { DuenoCausa, GatesPublico } from './gatesPublicar'
-import { abrirGates, estadoGates, gatesAtrasadas, haceTexto, instanteGates, type EstadoGates, type GatesAbierto } from './gatesVivo'
+import { abrirGates, estadoGates, gatesAtrasadas, haceTexto, instanteGates, lotesLeidos, type EstadoGates, type GatesAbierto } from './gatesVivo'
 import { tDelCuadro } from './graderReloj'
 import { alternarMovimiento, useMovimientoPedido } from './movimiento'
 import { hhmm, hhmmss } from './tarjetasEvDatos'
 import { useReproduccion } from './useReproduccionMinuto'
 import type { CuadroReloj } from './useRelojDeDatos'
 
-/** Cuánto avanzan por cuadro el llenado y el ancho de las gates. */
+/** Cuánto avanza por cuadro el llenado de las gates. */
 const SUAVE = 0.12
 const DUENO: Record<DuenoCausa, string> = { mantencion: 'Mantención', seteo: 'Seteo', 'sin-reparto': 'Sin clasificar' }
 const COLOR_DUENO: Record<DuenoCausa, string> = { mantencion: 'var(--v2-mant)', seteo: 'var(--v2-ext)', 'sin-reparto': 'var(--v2-gris)' }
@@ -46,14 +46,30 @@ function descripcion({ e, edadS }: Vista): string {
   return `${gatesAtrasadas(edadS) ? `Datos de las ${hhmm(e.tMs)}` : e.veredicto.titulo}. ${gates.join('. ')}. P0: ${e.p0.turno} en el turno.${lotes}`
 }
 
-export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; turno: string }) {
+/** El P0 del turno, del mismo resumen que «Ritmo en vivo»: las dos tarjetas dicen lo mismo. */
+export interface P0Turno { g0: number; p0Pct: number | null; mantencionPz: number; seteoPz: number }
+
+function Sub({ titulo, nota, children }: { titulo: string; nota?: string; children: ReactNode }) {
+  return (
+    <div className="v2-tarjeta min-w-0 rounded-card px-4 py-3 text-[13px] leading-[18px] text-muted-foreground">
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2"><h3 className="text-[15px] font-semibold leading-5 text-foreground">{titulo}</h3>{nota && <span>{nota}</span>}</div>
+      {children}
+    </div>
+  )
+}
+function Dato({ k, v, nota }: { k: string; v: string; nota?: string }) {
+  return <p className="flex flex-wrap justify-between gap-x-2 py-0.5"><span>{k}</span><span><b className="font-semibold text-foreground">{v}</b>{nota && ` · P0 ${nota}`}</span></p>
+}
+const p0DeLote = (l: { piezas: number; p0: number }) => `${milesPunto(l.p0)}${l.piezas > 0 ? ` · ${coma1((l.p0 / l.piezas) * 100)} %` : ''}`
+
+export default function GatesP0({ gates, turno, p0 }: { gates: GatesPublico | null; turno: string; p0: P0Turno | null }) {
   const a = useGatesAcumuladas(gates, turno)
   const rep = useReproduccion()
   const reloj = rep?.activa ? rep.reloj : null
   const sistemaReducido = useSistemaReducido()
   const conMovimiento = useMovimientoPedido()
   const reducido = useMovimientoReducido()
-  const seccion = useRef<HTMLElement>(null)
+  const seccion = useRef<HTMLDivElement>(null)
   const lienzo = useRef<HTMLCanvasElement>(null)
   const gris = useRef<HTMLParagraphElement>(null)
   const [vista, setVista] = useState<Vista | null>(null)
@@ -67,7 +83,7 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
     let visible = true // hasta que el observador diga lo contrario: nunca parte en blanco
     let estado: EstadoGates | null = null
     let colores: ColoresGates | null = null
-    let suave: SuaveGates | null = null
+    let lleno: number[] | null = null
     let atrasada = false
     const instante = (c: CuadroReloj | null) => instanteGates(c ? tDelCuadro(c) : null, a.leidoMs)
 
@@ -88,8 +104,8 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
       x.setTransform(d, 0, 0, d, 0, 0)
       x.clearRect(0, 0, w, h)
       const mueve = !reducido && !quieta
-      suave = suavizarGates(suave, estado, mueve ? SUAVE : 1)
-      dibujarGates(x, w, a, estado, tMs, colores, { caida: mueve && cinta, cinta, suave, ahora: atrasada ? hhmm(tMs) : 'ahora', atrasada })
+      lleno = suavizarGates(lleno, estado, mueve ? SUAVE : 1)
+      dibujarGates(x, w, a, estado, tMs, colores, { caida: mueve && cinta, cinta, lleno, ahora: atrasada ? hhmm(tMs) : 'ahora', atrasada })
     }
     /** Cifras, textos y un dibujo. */
     const paso = () => {
@@ -105,7 +121,7 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
       if (lienzo.current && gris.current) {
         const cs = getComputedStyle(lienzo.current)
         const v = (k: string) => cs.getPropertyValue(k).trim()
-        colores = { texto: cs.color, gris: getComputedStyle(gris.current).color, reja: v('--v2-reja'), acento: v('--v2-acento'), mant: v('--v2-mant'), ext: v('--v2-ext'), atento: v('--v2-atento'), mal: v('--v2-mal-texto') }
+        colores = { texto: cs.color, gris: getComputedStyle(gris.current).color, reja: v('--v2-reja'), acento: v('--v2-acento'), atento: v('--v2-atento'), mal: v('--v2-mal-texto') }
       }
       pintar(tMs, quieta)
     }
@@ -140,6 +156,8 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
   const Icono = aviso?.nivel === 'mal' ? TriangleAlert : CircleAlert
   const colorAviso = aviso?.nivel === 'mal' ? 'var(--v2-mal-texto)' : 'var(--v2-atento-texto)'
   const estimado = e?.gates.some((q, g) => g > 0 && q.meta == null && q.bin > 0)
+  const lotes = lotesLeidos(a.pub)
+  const sinClasificar = p0 ? p0.g0 - p0.seteoPz - p0.mantencionPz : 0
   return (
     <>
       {aviso && lugarAviso && createPortal(
@@ -157,56 +175,76 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
         </div>,
         lugarAviso,
       )}
-      <section ref={seccion} className="v2-tarjeta min-w-0 rounded-card px-2.5 py-3.5 tabular-nums lg:px-5 lg:py-4" aria-label="Gates y P0">
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
-          <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates y P0</h3>
-          <p className="text-[20px] font-semibold leading-[25px] text-foreground">P0 {atrasada && e ? `a las ${hhmm(e.tMs)}: ` : ''}{e?.p0.pct == null ? '—' : `${coma1(e.p0.pct)} %`}</p>
-          {e && <p>{milesPunto(e.p0.n)} de {milesPunto(e.p0.total)} pz en 10 min · {milesPunto(e.p0.turno)} en el turno</p>}
-          <div className="ml-auto flex flex-wrap items-center gap-x-3.5 gap-y-0.5">
-            <p className="hidden flex-wrap gap-x-3 lg:flex">
-              {([['pieza a gate', 'var(--v2-acento)', 'rounded-full'], ['P0 seteo', 'var(--v2-ext)', 'rounded-full'], ['P0 Mantención', 'var(--v2-mant)', 'rounded-[2px]']] as const).map(([t, c, r]) => (
-                <span key={t} className="flex items-center gap-1"><i className={cn('inline-block h-[9px] w-[9px]', r)} style={{ background: c }} aria-hidden />{t}</span>
-              ))}
-            </p>
-            <p ref={gris} className={cn(atrasada && 'rounded-full bg-muted px-2.5 py-[3px] font-medium')}>
-              {vista ? (atrasada ? `Datos de las ${hhmm(vista.e.tMs)}, ${haceTexto(vista.edadS)}` : `${vista.quieta ? 'datos hasta las' : 'piezas de las'} ${hhmmss(vista.e.tMs)} · ${haceTexto(vista.edadS)}`) : ' '}
-            </p>
-            {sistemaReducido && (
-              <button
-                type="button"
-                aria-pressed={conMovimiento}
-                onClick={alternarMovimiento}
-                title="Este equipo pide reducir el movimiento. El botón lo activa en todo el monitor y queda guardado en este equipo."
-                className={cn('flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-4 text-[15px] font-medium leading-5', conMovimiento ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}
-              >
-                {conMovimiento && <Check className="h-4 w-4" aria-hidden />}Con movimiento
-              </button>
-            )}
+      <div role="region" ref={seccion} className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_260px]" aria-label="Gates y P0">
+        <div className="v2-tarjeta min-w-0 rounded-card px-2.5 py-3.5 lg:px-5 lg:py-4">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
+            <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates</h3>
+            {!aviso && !atrasada && v && <p className="text-foreground">{v.titulo}</p>}
+            <div className="ml-auto flex flex-wrap items-center gap-x-3.5 gap-y-0.5">
+              <p ref={gris} className={cn(atrasada && 'rounded-full bg-muted px-2.5 py-[3px] font-medium')}>
+                {vista ? (atrasada ? `Datos de las ${hhmm(vista.e.tMs)}, ${haceTexto(vista.edadS)}` : `${vista.quieta ? 'datos hasta las' : 'piezas de las'} ${hhmmss(vista.e.tMs)} · ${haceTexto(vista.edadS)}`) : ' '}
+              </p>
+              {sistemaReducido && (
+                <button
+                  type="button"
+                  aria-pressed={conMovimiento}
+                  onClick={alternarMovimiento}
+                  title="Este equipo pide reducir el movimiento. El botón lo activa en todo el monitor y queda guardado en este equipo."
+                  className={cn('flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-4 text-[15px] font-medium leading-5', conMovimiento ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}
+                >
+                  {conMovimiento && <Check className="h-4 w-4" aria-hidden />}Con movimiento
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-        <div className="mb-2 mt-0.5 flex flex-wrap gap-x-5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
-          {aviso
-            ? <p className="lg:hidden"><b className="font-semibold" style={{ color: colorAviso }}>{aviso.titulo}.</b> {aviso.detalle}</p>
-            : !atrasada && v && <p className="text-foreground">{v.titulo}</p>}
-          <ul className="flex flex-wrap gap-x-2.5" aria-label="Causas de P0 en 10 minutos">
-            {e?.causas.slice(0, 4).map((c) => (
-              <li key={`${c.dueno}${c.rotulo}`} className="flex items-center gap-1">
-                <i className={cn('inline-block h-2 w-2 shrink-0', c.dueno === 'mantencion' ? 'rounded-[2px]' : 'rounded-full')} style={{ background: COLOR_DUENO[c.dueno] }} title={DUENO[c.dueno]} aria-label={DUENO[c.dueno]} role="img" />
-                {c.rotulo} <b className="font-semibold text-foreground">{c.n}</b>
-              </li>
-            ))}
-          </ul>
-          <p>
-            Próximos cierres: {!atrasada && e && e.prox.length > 0 ? e.prox.slice(0, 3).map((p, i) => (
-              <span key={p.g}>{i > 0 && ' · '}<b className="font-semibold text-foreground">G{p.g}</b> {p.min < 1 ? 'en menos de 1 min' : `en ~${Math.round(p.min)} min`}</span>
-            )) : 'sin estimación'}
+          {aviso && <p className="mt-0.5 text-[13px] leading-[18px] text-muted-foreground lg:hidden"><b className="font-semibold" style={{ color: colorAviso }}>{aviso.titulo}.</b> {aviso.detalle}</p>}
+          <div className="h-2" aria-hidden />
+          <canvas ref={lienzo} className="block w-full text-foreground" style={{ height: altoGates(0, !reducido) }} role="img" aria-label={vista ? descripcion(vista) : 'Gates y P0'} />
+          <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">
+            Arriba, piezas desde el último cierre. Línea gris: cierre. Abajo, pz/min, calibre, calidad y total a gates del turno{e && e.lotes.length > 1 ? ' y por lote' : ''}.{estimado ? ` Azul claro: aún no se sabe con cuántas cierra; se llena contra ${BIN_SUPUESTO}.` : ''}{pc ? '' : ' P, Premium; I, Industrial.'}
           </p>
         </div>
-        <canvas ref={lienzo} className="block w-full text-foreground" style={{ height: altoGates(0, !reducido) }} role="img" aria-label={vista ? descripcion(vista) : 'Gates y P0'} />
-        <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">
-          {pc ? 'Junto a' : 'Bajo'} cada gate, piezas desde el último cierre. Línea gris: cierre. Abajo, el total del turno{e && e.lotes.length > 1 ? ' y por lote' : ' y su lote'}.{estimado ? ` Azul claro: aún no se sabe con cuántas cierra; se llena contra ${BIN_SUPUESTO}.` : ''}{pc ? '' : ' P, Premium; I, Industrial.'}
-        </p>
-      </section>
+        <div className="grid min-w-0 gap-3 sm:grid-cols-3 xl:grid-cols-1 xl:content-start">
+          <Sub titulo="P0" nota={atrasada && e ? `10 min hasta las ${hhmm(e.tMs)}` : 'últimos 10 min'}>
+            <p className="text-[22px] font-semibold leading-7 text-foreground">{e?.p0.pct == null ? '—' : `${coma1(e.p0.pct)} %`}</p>
+            {e && <p>{milesPunto(e.p0.n)} de {milesPunto(e.p0.total)} pz</p>}
+            {e && e.causas.length > 0 && (
+              <ul className="mt-1" aria-label="Causas de P0 en 10 minutos">
+                {e.causas.slice(0, 4).map((c) => (
+                  <li key={`${c.dueno}${c.rotulo}`} className="flex items-baseline gap-1.5">
+                    <i className={cn('inline-block h-2 w-2 shrink-0', c.dueno === 'mantencion' ? 'rounded-[2px]' : 'rounded-full')} style={{ background: COLOR_DUENO[c.dueno] }} title={DUENO[c.dueno]} aria-label={DUENO[c.dueno]} role="img" />
+                    <span className="min-w-0 flex-1">{c.rotulo}</span><b className="font-semibold text-foreground">{c.n}</b>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {p0 && (
+              <div className="mt-1.5 border-t border-border pt-1.5">
+                <Dato k="Turno" v={`${milesPunto(p0.g0)}${p0.p0Pct == null ? '' : ` · ${coma1(p0.p0Pct)} %`}`} />
+                <Dato k="Seteo" v={milesPunto(p0.seteoPz)} />
+                <Dato k="Fotocélula" v={milesPunto(p0.mantencionPz)} />
+                {sinClasificar > 0 && <Dato k="Sin clasificar" v={milesPunto(sinClasificar)} />}
+              </div>
+            )}
+          </Sub>
+          <Sub titulo="Próximos cierres">
+            {!atrasada && e && e.prox.length > 0
+              ? e.prox.slice(0, 3).map((p) => <Dato key={p.g} k={`G${p.g}`} v={p.min < 1 ? 'menos de 1 min' : `~${Math.round(p.min)} min`} />)
+              : <p>Sin estimación</p>}
+          </Sub>
+          {lotes.length === 1 ? (
+            <Sub titulo={`Lote ${lotes[0]!.lote || 'sin nombre'}`}>
+              <Dato k="Piezas" v={milesPunto(lotes[0]!.piezas)} />
+              <Dato k="A gates" v={milesPunto(lotes[0]!.piezas - lotes[0]!.p0)} />
+              <Dato k="A P0" v={p0DeLote(lotes[0]!)} />
+            </Sub>
+          ) : lotes.length > 1 && (
+            <Sub titulo="Lotes" nota="piezas y P0">
+              {lotes.slice(0, 3).map((l) => <Dato key={l.lote} k={l.lote || 'sin nombre'} v={milesPunto(l.piezas)} nota={p0DeLote(l)} />)}
+            </Sub>
+          )}
+        </div>
+      </div>
     </>
   )
 }

@@ -7343,7 +7343,7 @@ function MonitorDelToken() {
                   <div id="aviso-gates" className="min-w-0 empty:hidden" />
                 </>
               ) : null}
-              bajoRitmo={tarjetasEvEntrada && gatesVivo && vista?.shiftDocId ? <Suspense fallback={null}><GatesP0 gates={gatesVivo} turno={vista.shiftDocId} /></Suspense> : null}
+              bajoRitmo={tarjetasEvEntrada && gatesVivo && vista?.shiftDocId ? <Suspense fallback={null}><GatesP0 gates={gatesVivo} turno={vista.shiftDocId} p0={graderVigente} /></Suspense> : null}
               abrirDetalleEv={tarjetasEvEntrada ? (tipo, ms, paro) => setPedidoEv((a) => ({ tipo, ms, paro, n: (a?.n ?? 0) + 1 })) : undefined}
               /* La tarjeta Ritmo y su detalle: aporte de cada Baader al promedio y cómo se compara consigo misma. Con las referencias que
                  EXCLUYEN el turno que se está mirando (mirando un turno pasado «vs último» se comparaba consigo mismo). */

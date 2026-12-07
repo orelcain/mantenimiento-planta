@@ -253,6 +253,14 @@ export function estadoGates(a: GatesAbierto, tMs: number): EstadoGates {
   }
 }
 
+/** Lo leído de cada lote, el actual primero: piezas en total y a P0. No se ajusta al reloj: calza con el P0 del turno. */
+export function lotesLeidos(pub: GatesPublico): Array<{ lote: string; piezas: number; p0: number }> {
+  return (Array.isArray(pub.lotes) ? pub.lotes : []).map(({ l, n }) => {
+    const c = String(n ?? '').split(',').map((x) => Number(x) || 0)
+    return { lote: l, piezas: c.reduce((t, x) => t + x, 0), p0: c[0] ?? 0 }
+  })
+}
+
 /** El bin de la gate y sus cierres en `t`: minutos enteros + las piezas y cierres del minuto de `t`. */
 function binEn(a: GatesAbierto, g: number, t: number): { bin: number; cierres: number[] } {
   const x = a.pub.g[g]!
