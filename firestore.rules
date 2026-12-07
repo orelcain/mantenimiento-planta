@@ -2134,6 +2134,12 @@ service cloud.firestore {
       allow read: if resource.data.expiresAt is string
         && timestamp.value(resource.data.expiresAt) > request.time;
       allow write: if false;
+
+      // El Grader en vivo del turno (`espejoGraderPublicarVivo`): mismos totales que `live.grader`, en un doc chico.
+      match /vivo/{id} {
+        allow get: if timestamp.value(get(/databases/$(database)/documents/publicShiftMonitors/$(token)).data.expiresAt) > request.time;
+        allow list, write: if false;
+      }
     }
 
     // Turnos pasados que pidió «Ver otro día» del monitor público, ya armados

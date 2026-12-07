@@ -47,17 +47,37 @@ function horasDeVentana(startMs, endMs) {
   return out
 }
 
-/** Cadenas `filas` de una subcolección del espejo (`horas` o `p0`) en las horas dadas. */
-async function leerFilas(db, linea, horas, sub) {
+/** Cuánto vale en memoria una hora ya pasada: los huecos y las filas tardías llegan igual, a más tardar en esto. */
+const CACHE_HORA_MS = 10 * 60_000
+
+/**
+ * Cadenas `filas` de una subcolección del espejo (`horas` o `p0`) en las horas dadas. Con `cache` (Map de la instancia), las
+ * horas que terminaron hace más de una hora se releen cada 10 min: el refresco de cada lectura baja 2 horas y no el turno.
+ */
+async function leerFilas(db, linea, horas, sub, { cache = null, ahoraWallMs = NaN } = {}) {
   if (horas.length === 0) return []
-  const refs = horas.map((h) => db.doc(`graderEspejo/${linea}__${h.fecha}/${sub}/${h.hh}`))
-  const snaps = await db.getAll(...refs)
-  const out = []
-  for (const s of snaps) {
-    const filas = s.exists ? s.data()?.filas : null
-    if (!Array.isArray(filas)) continue
-    for (const f of filas) if (typeof f === 'string') out.push(f)
+  const ahora = Date.now()
+  const rutas = horas.map((h) => `graderEspejo/${linea}__${h.fecha}/${sub}/${h.hh}`)
+  const pasada = (h) => Date.parse(`${h.fecha}T${h.hh}:00:00Z`) + 2 * HORA_MS <= ahoraWallMs
+  const porRuta = new Map()
+  horas.forEach((h, i) => {
+    const c = cache && pasada(h) ? cache.get(rutas[i]) : null
+    if (c && ahora - c.en < CACHE_HORA_MS) porRuta.set(rutas[i], c.filas)
+  })
+  const faltan = rutas.filter((r) => !porRuta.has(r))
+  if (faltan.length > 0) {
+    const snaps = await db.getAll(...faltan.map((r) => db.doc(r)))
+    snaps.forEach((s, i) => {
+      const filas = s.exists ? s.data()?.filas : null
+      porRuta.set(faltan[i], Array.isArray(filas) ? filas.filter((f) => typeof f === 'string') : [])
+    })
   }
+  if (cache) {
+    if (cache.size > 100) cache.clear()
+    horas.forEach((h, i) => { if (pasada(h) && faltan.includes(rutas[i])) cache.set(rutas[i], { en: ahora, filas: porRuta.get(rutas[i]) }) })
+  }
+  const out = []
+  for (const r of rutas) for (const f of porRuta.get(r)) out.push(f)
   return out
 }
 
@@ -82,15 +102,17 @@ async function leerP0Excel(db, shiftDocId) {
  * Resumen del turno `shiftDocId` para publicar en `live.grader`; `null` si la línea no pasa por el grader, no hay
  * ventana o no hay piezas leídas; `undefined` si la lectura falló (no se sabe si hay Grader).
  */
-async function resumenGraderDeLive(db, { plantSlug, plantLineId, shiftDocId }, live) {
+async function resumenGraderDeLive(db, { plantSlug, plantLineId, shiftDocId }, live, opciones = {}) {
   try {
     const linea = lineaDelEspejo(plantSlug, plantLineId)
     const ventana = ventanaDeLive(live)
     if (!linea || !ventana || !shiftDocId) return null
-    const horas = horasDeVentana(ventana.startMs, ventana.endMs)
+    // Las horas que aún no empiezan no tienen nada que leer (una de holgura).
+    const { ahoraWallMs = NaN } = opciones
+    const horas = horasDeVentana(ventana.startMs, ahoraWallMs + HORA_MS < ventana.endMs ? ahoraWallMs + HORA_MS : ventana.endMs)
     const [filasPiezas, filasP0, p0Excel] = await Promise.all([
-      leerFilas(db, linea, horas, 'horas'),
-      leerFilas(db, linea, horas, 'p0'),
+      leerFilas(db, linea, horas, 'horas', opciones),
+      leerFilas(db, linea, horas, 'p0', opciones),
       live.shiftClosed ? leerP0Excel(db, shiftDocId) : Promise.resolve(null),
     ])
     return resumirGraderPublico({ filasPiezas, filasP0, p0Excel, ...ventana })
@@ -127,4 +149,41 @@ async function historialConGrader(db, { plantSlug, plantLineId }, history) {
   }))
 }
 
-module.exports = { conGrader, historialConGrader, resumenGraderDeLive, lineaDelEspejo, ventanaDeLive, horasDeVentana, leerFilas }
+/** Horas pasadas en memoria de la instancia (solo el trigger en vivo; el sync de 5 min relee todo, como siempre). */
+const cacheVivo = new Map()
+/** Lo único del monitor que hace falta: el documento pesa ~400 KB. */
+const CAMPOS_MONITOR = ['plantSlug', 'plantLineId', 'mode', 'expiresAt', 'shiftDocId', 'live.scheduledStart', 'live.scheduledEnd', 'live.plannedEnd', 'live.effectiveEnd', 'live.shiftClosed']
+
+/**
+ * Publica el Grader en `publicShiftMonitors/{token}/vivo/grader` tras una lectura de piezas (`before`/`after` = el estado del
+ * lector). Sella el turno (`shiftDocId`) para que la PWA descarte el de otro. Sin piezas nuevas solo renueva `leidoEn`: así
+ * una línea detenida no se ve como un lector caído. Devuelve cuántos monitores escribió.
+ */
+async function publicarGraderVivo(db, before, after, { ahoraWallMs, sello, cache = cacheVivo }) {
+  const ms = (d) => d?.ultimoLatido?.toMillis?.() ?? null
+  if (!after || ms(after) == null || ms(after) === ms(before)) return 0
+  // Solo el lector de la línea; leyendo historia (recarga) o con error no hay nada nuevo del turno.
+  const lineas = Object.keys(LINEA_ESPEJO).filter((id) => LINEA_ESPEJO[id] === after.linea)
+  if (lineas.length === 0 || after.estado?.error) return 0
+  const snap = await db.collection('publicShiftMonitors').where('plantLineId', 'in', lineas).select(...CAMPOS_MONITOR).get()
+  const ahoraIso = new Date().toISOString()
+  const porTurno = new Map()
+  let n = 0
+  for (const d of snap.docs) {
+    const m = d.data()
+    if (String(m.expiresAt || '') <= ahoraIso || !m.shiftDocId || !m.live || m.live.shiftClosed) continue
+    const ref = db.doc(`publicShiftMonitors/${d.id}/vivo/grader`)
+    const base = { shiftDocId: m.shiftDocId, leidoEn: after.leidoEn ?? null, at: sello }
+    if (!porTurno.has(m.shiftDocId)) {
+      porTurno.set(m.shiftDocId, Number(after.estado?.leidas) > 0 ? await resumenGraderDeLive(db, m, m.live, { cache, ahoraWallMs }) : null)
+    }
+    const grader = porTurno.get(m.shiftDocId)
+    // Con resumen se reemplaza el documento; sin él se conserva el de antes (si es de otro turno, `graderTurno` lo dice).
+    if (grader) await ref.set({ ...base, graderTurno: m.shiftDocId, grader })
+    else await ref.set(base, { merge: true })
+    n++
+  }
+  return n
+}
+
+module.exports = { publicarGraderVivo, conGrader, historialConGrader, resumenGraderDeLive, lineaDelEspejo, ventanaDeLive, horasDeVentana, leerFilas }

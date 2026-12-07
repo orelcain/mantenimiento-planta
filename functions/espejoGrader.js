@@ -219,6 +219,49 @@ function vivoDeControl(hastaMs, ahoraMs) {
   return { vivoHasta: new Date(hastaMs).toISOString(), vivoSeg: seg }
 }
 
+// Lectura en vivo AUTOMÁTICA (07-12): con el grader pasando piezas, la ingesta manda `vivoSeg` sola y el lector relee cada
+// ~100 s (60 de espera + ~40 de lectura) en vez de cada 5 min y medio. Se decide con la última pieza del propio latido.
+const VIVO_AUTO_SEG = 600
+/** Con la última pieza más vieja que esto, la línea está detenida: sin vivo (y el lector rellena huecos). */
+const VIVO_AUTO_ULTIMA_MS = 12 * 60 * 1000
+/** En vivo el lector no rellena huecos: cada 2 h se abre una ventana (una respuesta sin vivo). */
+const VENTANA_HUECOS_CADA_MS = 2 * 60 * 60 * 1000
+/** Si en esa ventana encontró huecos («rellenando …»), se le deja seguir hasta este tope. */
+const VENTANA_HUECOS_MAX_MS = 15 * 60 * 1000
+
+/** «AAAA-MM-DD HH:MM:SS» (hora de planta) → ms wall-clock-as-UTC; NaN si no tiene esa forma. */
+function msDeUltima(ultima) {
+  return typeof ultima === 'string' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(ultima)
+    ? Date.parse(`${ultima.replace(' ', 'T')}Z`) : NaN
+}
+
+/**
+ * ¿Va en vivo este envío? `previo` = documento `graderEspejoEstado/{equipo}` antes del envío (el de Puerta 0 no trae la
+ * última pieza, se usa la de ahí). `ventanaMs` (hora real del servidor) = última vez que el lector pudo rellenar huecos; se
+ * guarda en `vivoAuto.ventanaMs`. Solo un envío de pieza leído entero puede abrir la ventana: es el que el lector evalúa.
+ * @returns {{vivo: boolean, ventanaMs: number}}
+ */
+function vivoAutomatico({ informe, estado, previo, ahoraMs, ahoraWallMs }) {
+  const guardada = previo?.vivoAuto?.ventanaMs
+  const ventanaMs = typeof guardada === 'number' && guardada <= ahoraMs ? guardada : ahoraMs
+  const st = informe === 'pieza' ? estado : previo?.estado
+  const edad = ahoraWallMs - msDeUltima(st?.ultima)
+  const produciendo = edad <= VIVO_AUTO_ULTIMA_MS && edad >= -VIVO_AUTO_ULTIMA_MS
+  // Recargando historia manda el ritmo propio de la recarga.
+  if (!produciendo || /^(?!terminada|cancelada)\S/.test(String(st?.recarga ?? ''))) return { vivo: false, ventanaMs: produciendo ? ventanaMs : ahoraMs }
+  if (informe !== 'pieza' || st.parcial === true || st.error) return { vivo: true, ventanaMs }
+  if (ahoraMs - ventanaMs >= VENTANA_HUECOS_CADA_MS) return { vivo: false, ventanaMs: ahoraMs }
+  const rellenando = String(st.huecos ?? '').startsWith('rellenando')
+  if (rellenando && ahoraMs - ventanaMs < VENTANA_HUECOS_MAX_MS) return { vivo: false, ventanaMs }
+  return { vivo: true, ventanaMs }
+}
+
+/** Lo que va en la respuesta: el vivo pedido a mano manda; si no, el automático. */
+function respuestaVivo(manual, auto, ahoraMs) {
+  if (manual) return manual
+  return auto?.vivo ? { vivoHasta: new Date(ahoraMs + VIVO_AUTO_SEG * 1000).toISOString(), vivoSeg: VIVO_AUTO_SEG } : null
+}
+
 // e1.7: el lector compara las filas por hora de Matrix con las del espejo para rellenar huecos. Pide los conteos con
 // GET ?conteos=AAAA-MM-DD[,AAAA-MM-DD…]: como mucho 8 fechas distintas (el lector revisa hasta 7 días).
 const MAX_FECHAS_CONTEOS = 8
@@ -355,6 +398,9 @@ module.exports = {
   conteoPorHora,
   VIVO_MAX_MS,
   vivoDeControl,
+  VIVO_AUTO_SEG,
+  vivoAutomatico,
+  respuestaVivo,
   RE_VERSION,
   VIGENCIA_ALTA_MS,
   LECTOR_RUTA,
