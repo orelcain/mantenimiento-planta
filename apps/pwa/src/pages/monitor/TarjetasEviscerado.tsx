@@ -11,7 +11,7 @@ import { ChevronLeft, Clock3, Gauge, Hash, Layers, Target } from 'lucide-react'
 import { Sheet } from '@/components/piel/Sheet'
 import { cn } from '@/lib/utils'
 import {
-  DESFASE_GRADER_MIN, HORA_MS, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
+  DESFASE_GRADER_MIN, HORA_MS, apilar, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
   referenciasRitmo, ritmoDeHora, ritmoTurno, versusMaquina, versusTurnos,
   type DondeSeFueron, type FilaHora, type Paro, type SerieBaader, type TipoParo,
 } from './tarjetasEvDatos'
@@ -709,7 +709,7 @@ function Detalle({ d, raiz, abierto, onCerrar }: { d: Datos; raiz: string | null
   const [pila, setPila] = useState<string[]>([])
   const actual = pila.length > 0 ? pila : raiz ? [raiz] : []
   const id = actual[actual.length - 1]
-  const ir = (x: string) => setPila([...actual, x])
+  const ir = (x: string) => setPila(apilar(actual, x))
   const v = id ? vista(id, d, ir) : null
   const ant = actual.length > 1 ? vista(actual[actual.length - 2]!, d, ir).titulo : null
   const nivel = actual.length + 1

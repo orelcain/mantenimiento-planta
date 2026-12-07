@@ -452,3 +452,24 @@ export function graderEnEje(args: { grader: GraderMinutos | null | undefined; se
     manualFinal: manual[manual.length - 1]!.v,
   }
 }
+
+/**
+ * Profundidad fija de cada vista (06-12): el nivel no crece al ir de lado (minuto → detención → Baader…).
+ * Al abrir una vista se sacan de la pila las de igual o mayor profundidad; así el máximo es el nivel 5.
+ */
+export const PROFUNDIDAD: Record<string, number> = {
+  piezas: 2, ritmo: 2, meta: 2, donde: 2,
+  p0: 3, gates: 3, peso: 3, lotes: 3, ev: 3, manual: 3, turnos: 3, mant: 3, tipo: 3, linea: 3, maq: 3, hora: 3,
+  hdet: 4, tramo: 4, min: 4,
+  paro: 5,
+}
+const prof = (id: string) => PROFUNDIDAD[id.split(':')[0]!] ?? 5
+
+/** La pila al abrir `x`: si ya está, se vuelve a ella; si no, se quitan las vistas de su profundidad o más hondas. */
+export function apilar(pila: string[], x: string): string[] {
+  const ya = pila.indexOf(x)
+  if (ya >= 0) return pila.slice(0, ya + 1)
+  const out = [...pila]
+  while (out.length > 1 && prof(out[out.length - 1]!) >= prof(x)) out.pop()
+  return [...out, x]
+}

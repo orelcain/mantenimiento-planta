@@ -1,3 +1,4 @@
+import { apilar } from '../tarjetasEvDatos'
 import { describe, expect, it } from 'vitest'
 import fx from './fixtureEviscerado0512.json'
 import {
@@ -144,5 +145,23 @@ describe('El Grader en Ritmo en vivo', () => {
   it('sin Grader por minuto (doc v1) no hay líneas', () => {
     expect(graderEnEje({ grader: null, serie: fx.serie, iniMs: ini, finMs: finProd })).toBeNull()
     expect(graderEnEje({ grader: { ...grader, n: grader.n.map(() => 0) }, serie: fx.serie, iniMs: ini, finMs: finProd })).toBeNull()
+  })
+})
+
+describe('Niveles del detalle: apilar', () => {
+  it('baja de nivel en nivel hasta el 5', () => {
+    expect(apilar(['ritmo', 'hora:1'], 'min:2')).toEqual(['ritmo', 'hora:1', 'min:2'])
+    expect(apilar(['ritmo', 'hora:1', 'min:2'], 'paro:7')).toEqual(['ritmo', 'hora:1', 'min:2', 'paro:7'])
+  })
+  it('ir de lado no suma niveles', () => {
+    const a = apilar(['ritmo', 'hora:1', 'min:2', 'paro:7'], 'maq:0')
+    expect(a).toEqual(['ritmo', 'maq:0'])
+    expect(apilar(apilar(a, 'tipo:micro'), 'paro:3')).toEqual(['ritmo', 'tipo:micro', 'paro:3'])
+    expect(apilar(['donde', 'hdet:1', 'paro:2'], 'paro:5')).toEqual(['donde', 'hdet:1', 'paro:5'])
+  })
+  it('nunca pasa de 4 vistas (nivel 5) y vuelve a una ya abierta', () => {
+    let p = ['piezas']
+    for (const x of ['hora:1', 'min:2', 'paro:3', 'maq:0', 'hdet:1', 'paro:4', 'maq:1', 'tipo:micro', 'paro:9']) { p = apilar(p, x); expect(p.length).toBeLessThanOrEqual(4) }
+    expect(apilar(['piezas', 'hora:1', 'min:2'], 'hora:1')).toEqual(['piezas', 'hora:1'])
   })
 })
