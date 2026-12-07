@@ -46,6 +46,21 @@ interface LiveTarjetas {
 }
 
 /** Arma la entrada de las tarjetas; null si faltan la ventana del turno o las máquinas. */
+/**
+ * El resumen del Grader solo si es de ESTE turno (07-12): el doc público llegó a traer el del turno anterior (18.036 pz a las 00:11
+ * del turno 1). Con el detalle por minuto (v2), su inicio `min.t0Min` debe caer en la ventana del turno (con 2 h de holgura antes);
+ * un resumen v1 sin minutos se acepta tal cual.
+ */
+export function graderDelTurno<G extends { min?: { t0Min: number } | null }>(g: G | null | undefined, scheduledStart: string | null | undefined, scheduledEnd: string | null | undefined): G | null {
+  if (!g) return null
+  const t0Min = g.min?.t0Min
+  const ini = Date.parse(scheduledStart ?? '')
+  const fin = Date.parse(scheduledEnd ?? '')
+  if (t0Min == null || !Number.isFinite(t0Min) || !Number.isFinite(ini) || !Number.isFinite(fin)) return g
+  const t0 = t0Min * 60_000
+  return t0 >= ini - 2 * 3_600_000 && t0 < fin ? g : null
+}
+
 export function entradaDesdeLive(args: {
   live: LiveTarjetas
   dateKey: string
@@ -75,7 +90,7 @@ export function entradaDesdeLive(args: {
     maquinas: maquinas.map((m) => ({ id: m.id, name: m.name, pieces: m.pieces })),
     andandoMin: live.timeBreakdown?.producingMin ?? 0,
     meta: args.meta,
-    grader: live.grader ?? null,
+    grader: graderDelTurno(live.grader, live.scheduledStart, live.scheduledEnd),
     serie: args.serie ? { desde: args.serie.desde, maquinas: args.serie.maquinas.map((m) => ({ id: m.id, nombre: maquinas.find((q) => q.id === m.id)?.name ?? m.id, cycles: m.cycles })) } : null,
     stopEvents: (live.stopEvents ?? []).map((e) => ({ r: e.r, f: e.f, s: e.s, m: e.m ?? -1 })),
     stopReasons: live.stopReasons ?? [],

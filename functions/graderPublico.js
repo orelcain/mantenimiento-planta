@@ -104,11 +104,9 @@ async function resumenGraderDeLive(db, { plantSlug, plantLineId, shiftDocId }, l
 async function conGrader(db, ref, live) {
   if (!live) return live
   const grader = await resumenGraderDeLive(db, ref, live)
-  if (!grader) {
-    if (!('grader' in live)) return live
-    const { grader: _viejo, ...resto } = live
-    return resto
-  }
+  /* Sin resumen se escribe `grader: null`, nunca se omite la clave: el doc se publica con `set(..., { merge: true })`
+     y un mapa `live` sin `grader` deja el del turno anterior (07-12: el turno 1 mostró las 18.036 pz del turno 2 del 05-12). */
+  if (!grader) return { ...live, grader: null }
   return { ...live, grader }
 }
 
