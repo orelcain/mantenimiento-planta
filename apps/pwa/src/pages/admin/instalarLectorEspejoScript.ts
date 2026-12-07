@@ -1,5 +1,5 @@
 /**
- * Instalador del lector del espejo del grader (e1.15) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader».
+ * Instalador del lector del espejo del grader (e1.16.1) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader»; manda su log a pedido (solo líneas de recuperar, periodo y ciclo).
  * Fuente: _HERRAMIENTAS/matrix-diagnostico/instalar-lector-espejo.ps1 (copiado TAL CUAL).
  * Si el .ps1 cambia, regenerar este archivo con generar-ts.mjs; no editarlo a mano.
  */
@@ -288,7 +288,14 @@ $ErrorActionPreference = 'Continue'
 #   · Textos nuevos de «matrix»: reiniciando, recuperado-reinicio…, detenido:reinicio-…, detenido:sin-filas, no-cerro y
 #     sin-registro. Sin claves nuevas en el latido.
 #   · Plomería probada con arnés; sin verificar en el Matrix de planta.
-$VERSION = 'e1.16'
+# e1.16.1 — leer lector.log a distancia (07-12: dudas del paso 4 y de «Recuperar solo» sin ir a planta).
+#   · Botón «Pedir log» de la ficha (graderEspejoPedidoLog/{linea}, solo admin): la función lo devuelve como \`logPedido\`
+#     (1 h) y \`logHasta\` opcional; el lector manda una vez, en un envío aparte \`{ log }\`, las líneas de «recuperar:»,
+#     «periodo» y «ciclo:» de lector.log.1 y lector.log hasta esa hora (80/30/40 como mucho). Quedan en
+#     graderEspejoLog/{linea}. Sin la llave ni rutas del usuario; cada línea hasta 1500 caracteres (cabeza y cola).
+#   · «Recuperar solo» anota cuándo empieza a contar y cuándo espera por el cupo de 30 min (antes no dejaba línea).
+#   · Sin claves nuevas en el latido (ya son 24).
+$VERSION = 'e1.16.1'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -387,6 +394,8 @@ $archivoRecuperaciones = Join-Path $dir 'recuperaciones.json'
 $archivoFallas = Join-Path $dir 'recuperar-fallas.txt'
 # e1.13: intentos de elegir el periodo en el ciclo normal (últimas 24 h).
 $archivoPeriodoRueda = Join-Path $dir 'periodo-rueda.json'
+# e1.16.1: último pedido de log atendido.
+$archivoLogPedido = Join-Path $dir 'log-pedido.txt'
 $TAREA ='Espejo del grader'
 if ($env:ESPEJO_TAREA) { $TAREA = $env:ESPEJO_TAREA }
 $UTF8 = New-Object System.Text.UTF8Encoding($false)
@@ -1239,6 +1248,9 @@ function Envia($filas, $estC, [string]$informe = 'pieza') {
     $script:recuperarCerrar = Campo-Verdadero $cuerpoResp 'recuperarCerrar'
     $script:recuperarAuto = Minutos-Auto $cuerpoResp
     $script:baaderProduce = Campo-Verdadero $cuerpoResp 'baaderProduce'
+    # e1.16.1: pedido de log a distancia (ISO crudo, vale 1 h) y su hora tope opcional. Sin campo = nada.
+    $script:logPedido = Iso-Pedido $cuerpoResp 'logPedido'
+    $script:logHasta = Hasta-Log $cuerpoResp
     # e1.4: cada 200 dice si sigue el modo vivo (sin vivoSeg = vuelve a ESPEJO_CADA). Un envío fallido no lo toca.
     $antes = $script:vivoFin
     $script:vivoFin = $null
@@ -3397,7 +3409,10 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $fa
     $recs = Lee-VecesDe $archivoRecuperaciones $ahora
     if ($recs.Count -ge $RECUP_TOPE_DIARIO) { return (Fin-Recup 0 'tope-diario') }
     $ultR = Ultima-Vez $recs
-    if (-not $inmediato -and $ultR -and ($ahora - $ultR).TotalMinutes -lt $RECUP_ESPACIO_AUTO_MIN) { return @{ resultado = ''; paso = 0; fin = $false; atendido = $false; silencio = $true } }
+    if (-not $inmediato -and $ultR -and ($ahora - $ultR).TotalMinutes -lt $RECUP_ESPACIO_AUTO_MIN) {
+      Log ('recuperar: auto en espera: la última fue hace ' + [int]($ahora - $ultR).TotalMinutes + ' min (1 cada ' + $RECUP_ESPACIO_AUTO_MIN + ' min).')
+      return @{ resultado = ''; paso = 0; fin = $false; atendido = $false; silencio = $true }
+    }
   }
   # Peldaño 0: barreras. Nunca se llama a UI Automation con Matrix colgado.
   $ruta = Ruta-Guardada
@@ -3585,7 +3600,13 @@ function Atiende-Recuperar([string]$errC, [bool]$clasico = $false) {
   # e1.13: el clásico «Pieza pieza Grader» se lee igual, pero para la regla automática cuenta como «otro-informe».
   $errAuto = $errC
   if (-not $errAuto -and $clasico) { $errAuto = 'otro-informe' }
-  if (@($RECUP_ERRORES_AUTO) -contains $errAuto) { if (-not $script:errDesde) { $script:errDesde = $ahora } } else { $script:errDesde = $null }
+  if (@($RECUP_ERRORES_AUTO) -contains $errAuto) {
+    if (-not $script:errDesde) {
+      $script:errDesde = $ahora
+      # e1.16.1: deja constancia de cuándo empieza a contar la regla automática (antes no dejaba línea).
+      if ([int]$script:recuperarAuto -ge 10) { Log ('recuperar: auto cuenta desde ahora (' + $errAuto + '); actúa a los ' + [int]$script:recuperarAuto + ' min.') }
+    }
+  } else { $script:errDesde = $null }
   # e1.16: el fusionado vacío cuenta solo mientras las Baader producen. Una lectura sana borra las fallas seguidas.
   $script:recupExigeFilas = $false
   if ($errAuto -eq 'sin-filas' -and $script:baaderProduce) { if (-not $script:sinFilasDesde) { $script:sinFilasDesde = $ahora } } else { $script:sinFilasDesde = $null }
@@ -3641,6 +3662,96 @@ function Atiende-Recuperar([string]$errC, [bool]$clasico = $false) {
   }
   if ([int]$r.paso -ge 1 -or [string]$r.resultado -eq 'tope-diario') { $script:matrixAbierto = $null } else { $script:matrixAbierto = $abierto }
   return $out
+}
+
+# ---- e1.16.1: log del lector a distancia ----
+# La PWA escribe graderEspejoPedidoLog/{linea}; la función lo devuelve en cada respuesta como \`logPedido\` (ISO, vale 1 h)
+# y \`logHasta\` (opcional, 'AAAA-MM-DD HH:MM' en hora de planta). El lector lo atiende UNA vez (log-pedido.txt): junta de
+# lector.log.1 y lector.log las líneas de «recuperar:», «periodo» y «ciclo:» hasta esa hora, con cupo propio por prefijo
+# (así 288 «espera-uso» al día no tapan las demás), las limpia (llave y rutas del usuario) y las manda en un envío
+# aparte \`{ log }\` que no es latido. El pedido queda atendido con 200 o 400; con otro código reintenta el ciclo siguiente.
+$LOG_PREFIJOS = [string[]]@('recuperar:', 'periodo', 'ciclo:')
+$LOG_CUPOS = [int[]]@(80, 30, 40)
+$LOG_LARGO = 1500
+
+function Hasta-Log([string]$crudo) {
+  if (-not $crudo) { return '' }
+  $m = [regex]::Match($crudo, '"logHasta"\\s*:\\s*"(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2})"')
+  if ($m.Success) { return $m.Groups[1].Value }
+  return ''
+}
+
+# Quita la llave y las rutas con el nombre de usuario; una línea larga conserva cabeza y cola (lo último de la l. del
+# paso 4, «al frente=… fusionado por nombre=…», va al final).
+function Limpia-LineaLog([string]$s) {
+  $t = [string]$s
+  if ($script:llave) { $t = $t.Replace($script:llave, '***') }
+  foreach ($par in @(@([string]$dir, '<dir>'), @([string]$env:LOCALAPPDATA, '%LOCALAPPDATA%'), @([string]$env:USERPROFILE, '%USERPROFILE%'))) {
+    if ($par[0].Length -ge 4) { $t = [regex]::Replace($t, [regex]::Escape($par[0]), $par[1], 'IgnoreCase') }
+  }
+  $t = [regex]::Replace($t, '(?i)[a-z]:\\\\(users|usuarios)\\\\[^\\\\\\s"''«»]+', '%USERPROFILE%')
+  if ($t.Length -gt $LOG_LARGO) { $t = $t.Substring(0, 1000) + ' … ' + $t.Substring($t.Length - ($LOG_LARGO - 1003)) }
+  return $t
+}
+
+# Puro: de las líneas del log, las de los prefijos de $LOG_PREFIJOS hasta $hasta ('' = hasta el final), las últimas
+# $LOG_CUPOS de cada uno, en el orden del archivo y limpias.
+function Lineas-Log([string[]]$lineas, [string]$hasta) {
+  $re = '^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}):\\d{2} (' + ((@($LOG_PREFIJOS) | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')'
+  $cuenta = New-Object 'int[]' $LOG_PREFIJOS.Count
+  $tope = 0
+  foreach ($c in $LOG_CUPOS) { $tope += $c }
+  $sel = New-Object System.Collections.Generic.List[int]
+  for ($i = @($lineas).Count - 1; $i -ge 0 -and $sel.Count -lt $tope; $i--) {
+    $m = [regex]::Match([string]$lineas[$i], $re)
+    if (-not $m.Success) { continue }
+    if ($hasta -and [string]::CompareOrdinal($m.Groups[1].Value, $hasta) -gt 0) { continue }
+    $k = [array]::IndexOf($LOG_PREFIJOS, $m.Groups[2].Value)
+    if ($k -lt 0 -or $cuenta[$k] -ge $LOG_CUPOS[$k]) { continue }
+    $cuenta[$k]++
+    $sel.Add($i)
+  }
+  $sel.Reverse()
+  $out = New-Object System.Collections.Generic.List[string]
+  foreach ($i in $sel) { $out.Add((Limpia-LineaLog ([string]$lineas[$i]))) }
+  return ,[string[]]$out.ToArray()
+}
+
+function Lee-LineasLog {
+  $todas = New-Object System.Collections.Generic.List[string]
+  foreach ($a in @(($archivoLog + '.1'), $archivoLog)) {
+    try { if (Test-Path -LiteralPath $a) { $todas.AddRange([string[]][IO.File]::ReadAllLines($a, $UTF8)) } } catch { }
+  }
+  return ,[string[]]$todas.ToArray()
+}
+
+# Fina (se reemplaza en las pruebas): POST del cuerpo y solo el código HTTP (-1 sin respuesta). Nunca termina el lector.
+function Post-Log([byte[]]$bytes) {
+  try {
+    $r = Invoke-WebRequest -Uri $url -Method Post -Headers @{ Authorization = ('Bearer ' + $script:llave) } -ContentType 'application/json; charset=utf-8' -Body $bytes -UseBasicParsing -TimeoutSec 60
+    return [int]$r.StatusCode
+  } catch {
+    $resp = $_.Exception.Response
+    if ($resp) { try { return [int]$resp.StatusCode } catch { } }
+    return -1
+  }
+}
+
+# Atiende el pedido de log vigente una vez. Devuelve '' si no había nada que hacer, o el código HTTP del envío.
+function Atiende-Log {
+  $pedido = [string]$script:logPedido
+  if (-not $pedido) { return '' }
+  $ult = ''
+  try { if (Test-Path -LiteralPath $archivoLogPedido) { $ult = ([IO.File]::ReadAllText($archivoLogPedido)).Trim() } } catch { }
+  if ($pedido -eq $ult) { return '' }
+  $hasta = [string]$script:logHasta
+  $lineas = [string[]]@(Lineas-Log (Lee-LineasLog) $hasta)
+  $cuerpo = @{ v = 1; equipo = $equipo; log = @{ pedido = $pedido; hasta = $hasta; lineas = [object[]]$lineas } }
+  $bytes = $UTF8.GetBytes((ConvertTo-Json -InputObject $cuerpo -Depth 5 -Compress))
+  $code = [int](Post-Log $bytes)
+  if ($code -eq 200 -or $code -eq 400) { try { [IO.File]::WriteAllText($archivoLogPedido, $pedido, $UTF8) } catch { } }
+  Log ('log: pedido ' + $pedido + ' hasta «' + $hasta + '»: ' + $lineas.Count + ' líneas, HTTP ' + $code)
+  return [string]$code
 }
 
 # ---- e1.13: «Últimas 24 horas» en el ciclo normal ----
@@ -3802,6 +3913,8 @@ $script:amplioInutil = $false
 $script:recuperarPedido = ''
 $script:recuperarCerrar = $false
 $script:recuperarAuto = 0
+$script:logPedido = ''
+$script:logHasta = ''
 $script:errDesde = $null
 $script:recupPedido = ''
 $script:recupHasta = $null
@@ -4053,6 +4166,17 @@ while (-not $terminar) {
       break
     }
     Log ('recuperar: error ' + $_.Exception.Message)
+  }
+  # e1.16.1: pedido de log a distancia, en cualquier ciclo (también fallido, en recarga o con la sesión bloqueada). Envío
+  # aparte: no toca el latido ni los pedidos que trae cada respuesta.
+  try { [void](Atiende-Log) } catch {
+    if ([string]$_.Exception.Message -eq 'DETENER') {
+      try { Remove-Item -LiteralPath $archivoDetener -Force } catch { }
+      Log 'Archivo DETENER: el lector termina.'
+      $terminar = $true
+      break
+    }
+    Log ('log: error ' + $_.Exception.Message)
   }
   try { Minimiza-Matrix } catch { }
   # Una versión nueva no se pone en marcha a mitad de un tramo ni de una recarga (la recarga la retoma igual al volver).
