@@ -405,6 +405,67 @@ export function porLote(g: GraderMinutos): Array<{ lote: string; desdeMs: number
 
 // ── El Grader en «Ritmo en vivo» ────────────────────────────────────────────
 
+/** Un minuto de la serie de las Baader visto en el Grader. `pm` = Puerta 0 de Mantención (fotocélula); null sin clasificar. */
+export interface MinutoGrader { n: number; p0: number; pm: number | null; g: number; kg: number }
+
+/**
+ * El Grader en la hora de la Baader, la ÚNICA convención del gráfico, su globo y el detalle del minuto: el índice es el minuto desde `desdeMs`
+ * (inicio de la serie), corrido `DESFASE_GRADER_MIN`; lo que cae antes de la serie se cuenta en su primer minuto (como `horasDelTurno`). Llega
+ * hasta el último minuto con piezas del Grader: más allá no hay dato, no es cero.
+ */
+export function graderAlineado(g: GraderMinutos, desdeMs: number): MinutoGrader[] {
+  let ult = g.n.length - 1
+  while (ult >= 0 && !((g.n[ult] ?? 0) > 0)) ult--
+  const out: MinutoGrader[] = []
+  for (let i = 0; i <= ult; i++) {
+    const k = Math.max(0, Math.round(((g.t0Min + i - DESFASE_GRADER_MIN) * MIN_MS - desdeMs) / MIN_MS))
+    while (out.length <= k) out.push({ n: 0, p0: 0, pm: g.pm ? 0 : null, g: 0, kg: 0 })
+    const m = out[k]!
+    m.n += g.n[i] ?? 0
+    m.p0 += g.p0[i] ?? 0
+    m.g += g.g[i] ?? 0
+    m.kg += (g.kg[i] ?? 0) / 100
+    if (g.pm) m.pm! += g.pm[i] ?? 0
+  }
+  return out
+}
+
+/** La Puerta 0 por seteo: lo que no es de Mantención, nunca negativa. null sin clasificar. */
+export const p0Seteo = (m: { p0: number; pm: number | null }) => (m.pm == null ? null : Math.max(0, m.p0 - m.pm))
+
+/** «4 pz de 40 (10,0 %)»: la Puerta 0 de un minuto o de una barra. */
+export function textoP0(m: { n: number; p0: number }): string {
+  if (m.n <= 0) return 'sin piezas en el Grader'
+  return `${m.p0.toLocaleString('es-CL')} pz de ${m.n.toLocaleString('es-CL')} (${((m.p0 / m.n) * 100).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %)`
+}
+
+/** Minutos por barra de la fila «Puerta 0»: los que hagan falta para que mida 4 px o más (1 con zoom; 5 en «Turno» en el PC; 10 en el celular). */
+export const minutosPorBarraP0 = (pxPorMin: number) => [1, 5, 10, 15, 30].find((c) => c * pxPorMin >= 4) ?? 60
+
+/** Una barra de la fila «Puerta 0»: `[desdeMin, hastaMin)` en minutos del eje, cortada en múltiplos del reloj. */
+export interface BarraP0 { desdeMin: number; hastaMin: number; n: number; p0: number; pm: number | null }
+
+export function barrasP0(args: { minutos: readonly MinutoGrader[]; offsetMin: number; iniMs: number; totalMin: number; cada: number }): BarraP0[] {
+  const { cada, totalMin } = args
+  const ini = Math.round(args.iniMs / MIN_MS)
+  const ultimoMin = Math.max(0, Math.ceil(totalMin) - 1)
+  const out: BarraP0[] = []
+  args.minutos.forEach((m, k) => {
+    /* Lo que el Grader cuente fuera del eje va a su borde: el total de la fila es el del turno. */
+    const min = clamp(args.offsetMin + k, 0, ultimoMin)
+    const desdeMin = Math.floor((ini + min) / cada) * cada - ini
+    let b = out[out.length - 1]
+    if (!b || b.desdeMin !== desdeMin) { b = { desdeMin, hastaMin: desdeMin + cada, n: 0, p0: 0, pm: m.pm == null ? null : 0 }; out.push(b) }
+    b.n += m.n
+    b.p0 += m.p0
+    if (b.pm != null) b.pm += m.pm ?? 0
+  })
+  return out
+}
+
+/** El tope redondo de la escala de la fila «Puerta 0». */
+export const topeP0 = (max: number) => [2, 4, 6, 8, 10, 15, 20, 30, 40, 60, 80, 100].find((t) => t >= max) ?? Math.ceil(max / 50) * 50
+
 /** Un punto del acumulado del gráfico: minutos desde el inicio del eje y piezas. */
 export interface PuntoEje { min: number; v: number }
 
@@ -413,14 +474,14 @@ export interface GraderEnEje {
   grader: PuntoEje[]
   /** Grader − Baader en cada uno de esos minutos (la línea manual; puede salir negativa en los primeros minutos). */
   manual: PuntoEje[]
-  /** Puerta 0 por hora, la misma de la tabla del detalle (`horasDelTurno`): inicio de la hora en minutos del eje. */
-  p0Hora: Array<{ min: number; p0: number }>
+  /** Lo que contó el Grader en cada minuto de la serie de las Baader (`graderAlineado`): de aquí sale la fila «Puerta 0». */
+  minutos: MinutoGrader[]
   total: number
   manualFinal: number
 }
 
 /**
- * Las líneas Grader y Manual y la Puerta 0 por hora para «Ritmo en vivo». `iniMs` es el inicio del eje. El Grader se
+ * Las líneas Grader y Manual y la Puerta 0 por minuto para «Ritmo en vivo». `iniMs` es el inicio del eje. El Grader se
  * corre `DESFASE_GRADER_MIN` atrás (lo que tarda una pieza de la Baader al Grader) y los minutos que caen antes de la
  * serie de las Baader se cuentan en su primer minuto, igual que `horasDelTurno`. Se corta en el último minuto con piezas
  * del Grader: en vivo llega atrasado y alargarlo plano haría caer la manual en falso. Con el turno `cerrado`, el último punto
@@ -457,11 +518,10 @@ export function graderEnEje(args: { grader: GraderMinutos | null | undefined; se
     else { grader.push({ min, v: acc }); manual.push({ min, v: acc - baaderHasta(j) }) }
   }
   if (args.cerrado) manual[manual.length - 1]!.v = acc - b
-  const horas = horasDelTurno({ serie: args.serie, finMs: args.finMs, grader: g })
   return {
     grader,
     manual,
-    p0Hora: horas.map((f) => ({ min: aMin(f.ms), p0: f.p0 ?? 0 })),
+    minutos: graderAlineado(g, desde),
     total: acc,
     manualFinal: manual[manual.length - 1]!.v,
   }
