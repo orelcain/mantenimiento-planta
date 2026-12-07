@@ -58,7 +58,7 @@ const causaTxt = (p: Paro) => (p.tipo === 'sinCausa' ? 'Detención sin causa' : 
 // ── Piezas sueltas de la UI ─────────────────────────────────────────────────
 
 /** La marca «tiene más dentro» (06-12, Orel): ícono de capas, la misma en tarjetas, filas y tablas. */
-const Capas = () => <span className="inline-grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-muted text-primary align-middle" aria-hidden><Layers className="h-3.5 w-3.5" /></span>
+const Capas = () => <span className="inline-grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-muted text-primary align-middle transition-transform duration-200 group-hover:scale-125" aria-hidden><Layers className="h-3.5 w-3.5" /></span>
 
 function Fila({ k, nota, v, onIr }: { k: ReactNode; nota?: ReactNode; v: ReactNode; onIr?: () => void }) {
   const cuerpo = (
@@ -71,7 +71,7 @@ function Fila({ k, nota, v, onIr }: { k: ReactNode; nota?: ReactNode; v: ReactNo
     </>
   )
   const cls = 'flex min-h-[44px] w-full items-center justify-between gap-3 border-t border-border/60 py-2'
-  return onIr ? <button type="button" onClick={onIr} className={cn(cls, 'hover:bg-primary/10')}>{cuerpo}</button> : <div className={cls}>{cuerpo}</div>
+  return onIr ? <button type="button" onClick={onIr} title="Abrir detalle" className={cn(cls, 'group cursor-pointer transition-colors hover:bg-primary/10')}>{cuerpo}</button> : <div className={cls}>{cuerpo}</div>
 }
 
 function Cifra({ n, u, sub }: { n: string; u: string; sub?: ReactNode }) {
@@ -96,7 +96,7 @@ function Tabla({ cols, filas, pie }: { cols: string[]; filas: Array<{ c: ReactNo
         <thead><tr>{cols.map((c, i) => <th key={c} className={cn('h-8 px-1 font-normal text-muted-foreground', i ? 'text-right' : 'text-left')}>{c}</th>)}</tr></thead>
         <tbody>
           {filas.map((f) => (
-            <tr key={f.key} onClick={f.ir} onKeyDown={(ev) => { if (ev.key === 'Enter' && f.ir) f.ir() }} tabIndex={f.ir ? 0 : undefined} className={cn('border-t border-border/60', f.ir && 'cursor-pointer hover:bg-primary/10')}>
+            <tr key={f.key} onClick={f.ir} onKeyDown={(ev) => { if (ev.key === 'Enter' && f.ir) f.ir() }} tabIndex={f.ir ? 0 : undefined} title={f.ir ? 'Abrir detalle' : undefined} className={cn('border-t border-border/60', f.ir && 'group cursor-pointer transition-colors hover:bg-primary/10')}>
               {f.c.map((x, i) => <td key={i} className={cn('h-11 whitespace-nowrap px-1', i ? 'text-right' : 'text-left')}>{x}{i === 0 && f.ir ? <span className="ml-1.5"><Capas /></span> : null}</td>)}
             </tr>
           ))}
@@ -114,9 +114,9 @@ function Barras({ items, max, raya, alto = 150 }: { items: Array<{ k: string; l:
       {items.map((x) => {
         const Tag = x.ir ? 'button' : 'div'
         return (
-          <Tag key={x.k} type={x.ir ? 'button' : undefined} onClick={x.ir} className={cn('min-w-0 rounded-[10px]', x.ir && 'hover:bg-primary/10')} aria-label={`${x.l}: ${x.v}`}>
+          <Tag key={x.k} type={x.ir ? 'button' : undefined} onClick={x.ir} title={`${x.l.replace(/\s+/g, ' ')}: ${x.v}${x.ir ? ' · abrir' : ''}`} className={cn('group min-w-0 rounded-[10px]', x.ir && 'cursor-pointer transition-colors hover:bg-primary/10')} aria-label={`${x.l}: ${x.v}`}>
             <em className={cn('block not-italic leading-[18px]', x.sel && 'font-semibold')}>{x.v}</em>
-            <div className="flex flex-col justify-end border-b border-border" style={{ height: alto }}>
+            <div className="flex origin-bottom flex-col justify-end border-b border-border transition-transform duration-200 group-hover:scale-y-[1.04]" style={{ height: alto }}>
               {x.seg.map(([v, o], i) => <i key={i} className="mx-0.5 block first:rounded-t-[4px]" style={{ height: `${max > 0 ? (v / max) * 100 : 0}%`, background: x.tono ?? 'var(--v2-acento)', opacity: o }} />)}
             </div>
             <span className={cn('block whitespace-pre-line pt-1 leading-[15px] text-muted-foreground', x.sel && 'font-semibold text-foreground')}>{x.l}</span>
@@ -147,6 +147,7 @@ function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; lo
   const [vista, setVista] = useState({ a: 0, n: total })
   const ref = useRef<HTMLDivElement>(null)
   const arr = useRef<{ x: number; a: number; mov: number } | null>(null)
+  const [hov, setHov] = useState<number | null>(null)
   const ini = Date.parse(serie.desde)
   const fija = (a: number, n: number) => { const m = Math.min(total, Math.max(6, n)); setVista({ n: m, a: Math.min(total - m, Math.max(0, a)) }) }
   const zoom = (k: number) => fija(vista.a + vista.n / 2 - (vista.n * k) / 2, vista.n * k)
@@ -158,6 +159,7 @@ function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; lo
     const q = val(ms)
     barras.push(
       <div key={i} className="pointer-events-none absolute bottom-0 top-0 flex flex-col justify-end" style={{ left: `${((i - vista.a) / vista.n) * 100}%`, width: `calc(${100 / vista.n}% - 1px)` }}>
+        {hov === i && <span className="absolute inset-0 rounded-[3px] bg-foreground/10" />}
         {vista.n <= 16 && <em className="text-center text-[12px] not-italic tabular-nums">{q.reduce((s, v) => s + v, 0)}</em>}
         {[...q].reverse().map((v, k) => <i key={k} className="block" style={{ height: `${(v / max) * 100}%`, background: 'var(--v2-acento)', opacity: OPA[q.length - 1 - k] ?? 0.3 }} />)}
       </div>,
@@ -179,15 +181,28 @@ function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; lo
       </div>
       <div
         ref={ref}
-        className="relative mt-3 h-[160px] cursor-grab touch-pan-y select-none overflow-hidden border-b border-border"
+        className="relative mt-3 h-[160px] cursor-pointer active:cursor-grabbing touch-pan-y select-none overflow-hidden border-b border-border"
         onWheel={(ev) => { const f = xRel(ev.clientX); const k = ev.deltaY > 0 ? 1.2 : 1 / 1.2; const c = vista.a + vista.n * f; fija(c - vista.n * k * f, vista.n * k) }}
         onPointerDown={(ev) => { try { ref.current?.setPointerCapture(ev.pointerId) } catch { /* sin captura */ } arr.current = { x: xRel(ev.clientX), a: vista.a, mov: 0 } }}
-        onPointerMove={(ev) => { const s = arr.current; if (!s) return; const x = xRel(ev.clientX); s.mov = Math.max(s.mov, Math.abs(x - s.x)); if (s.mov > 0.02) fija(s.a - (x - s.x) * vista.n, vista.n) }}
+        onPointerLeave={() => setHov(null)}
+        onPointerMove={(ev) => { const s = arr.current; if (!s) { const k = Math.floor(vista.a + xRel(ev.clientX) * vista.n); setHov(k >= 0 && k < total ? k : null); return } const x = xRel(ev.clientX); s.mov = Math.max(s.mov, Math.abs(x - s.x)); if (s.mov > 0.02) fija(s.a - (x - s.x) * vista.n, vista.n) }}
         onPointerUp={(ev) => { const s = arr.current; arr.current = null; if (s && s.mov <= 0.02) onMinuto(loMs + Math.floor(vista.a + xRel(ev.clientX) * vista.n) * MIN_MS) }}
         role="img"
         aria-label="Piezas de las Baader por minuto. Toca un minuto para abrirlo."
       >
         {barras}
+        {hov != null && (() => {
+          const ms = loMs + hov * MIN_MS
+          const q = val(ms)
+          const izq = ((hov - vista.a + 0.5) / vista.n) * 100
+          return (
+            <div className="pointer-events-none absolute top-1 z-10 min-w-[120px] rounded-[10px] border border-border bg-card px-2.5 py-1.5 text-[12px] tabular-nums shadow-lg" style={izq > 60 ? { right: `${100 - izq + 1}%` } : { left: `${izq + 1}%` }}>
+              <b className="block text-[13px]">{hhmm(ms)} · {q.reduce((s, v) => s + v, 0)} pz</b>
+              {q.map((v, k) => <span key={k} className="block text-muted-foreground">{corto(serie.maquinas[k]?.nombre ?? `Ev ${k + 1}`)} {v} pz</span>)}
+              <span className="block text-primary">Toca para abrir</span>
+            </div>
+          )
+        })()}
       </div>
       <p className="mt-1 flex justify-between text-[12px] tabular-nums text-muted-foreground">
         {[vista.a, vista.a + vista.n / 2, vista.a + vista.n].map((m, i) => <span key={i}>{hhmm(loMs + m * MIN_MS)}</span>)}
@@ -728,7 +743,7 @@ function CarrilesMini({ d, n, loMs, hiMs }: { d: DondeSeFueron; n: number; loMs:
  */
 function Compacta({ titulo, icono, n, u, onAbrir, children }: { titulo: string; icono: ReactNode; n: string; u: string; onAbrir: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className="v2-tarjeta flex min-w-0 flex-col rounded-card p-3 text-left transition-opacity active:opacity-70 lg:p-4">
+    <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className="v2-tarjeta group flex min-w-0 flex-col rounded-card p-3 text-left transition-[transform,opacity] duration-200 hover:-translate-y-0.5 active:opacity-70 lg:p-4">
       <span className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-primary">{icono}</span><span className="leading-tight">{titulo}</span></span>
         <Capas />
