@@ -27,6 +27,10 @@ export interface EntradaTarjetasEv {
   planta?: string | null
   /** Total de micro del turno con las de 0 s (`microN` de mantención); null sin dato. */
   microTotal?: number | null
+  /** Piezas estimadas al cierre (`pace.projectedPieces`, la misma de «Ritmo en vivo»); solo en vivo. */
+  proyeccion?: number | null
+  /** La línea está detenida: la proyección queda en pausa. */
+  detenida?: boolean
 }
 
 // ── Desde el documento del monitor ──────────────────────────────────────────
@@ -97,6 +101,8 @@ export function entradaDesdeLive(args: {
   meta: number | null
   editorMeta?: ReactNode
   planta?: string | null
+  proyeccion?: number | null
+  detenida?: boolean
 }): EntradaTarjetasEv | null {
   const { live } = args
   const iniMs = Date.parse(live.scheduledStart ?? '')
@@ -127,6 +133,8 @@ export function entradaDesdeLive(args: {
     mantencion: live.mantencion?.porMaquina?.map((m) => ({ nombre: m.name, disp: m.dispTecnicaPct, fallas: m.eventosFalla })) ?? null,
     editorMeta: args.editorMeta,
     planta: args.planta ?? null,
+    proyeccion: cerrado ? null : args.proyeccion ?? null,
+    detenida: args.detenida ?? false,
     microTotal: live.mantencion?.porMaquina && live.mantencion.porMaquina.length > 0 ? live.mantencion.porMaquina.reduce((a, x) => a + (x.microN ?? 0), 0) : null,
   }
 }

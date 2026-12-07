@@ -1272,6 +1272,7 @@ html[data-v2-capa] [data-glass='v2'] :is(.v2-tarjeta, .v2-ritmo > section, .v2-c
 .flote { position: absolute; left: 0; top: 2px; font-size: 17px; line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: rgb(var(--brand-ink)); opacity: 0; pointer-events: none; }
 @media (max-width: 767px) { .flote { font-size: 15px; } }
 .flote-tv { font-size: 28px; }
+.flote-linea { font-size: 12px; top: auto; bottom: -1px; left: 3px; }
 
 /* La franja de rango: 44 de alto, radio 10; ventana con borde 1,5 `--v2-bien` y relleno brand/.10; asas de 4 × 20 a la vista y 44 al toque. */
 .rv-rango-caja { margin-top: 10px; }
