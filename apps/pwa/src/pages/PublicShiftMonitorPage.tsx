@@ -7313,7 +7313,7 @@ function MonitorDelToken() {
               graderTurno={conGrader && live.grader ? <TarjetaGraderTurno g={live.grader} /> : null}
               /* Las 4 tarjetas de Eviscerado (06-12): con Grader reemplazan la franja, la tarjeta Grader y la cascada en piezas. */
               tarjetasEv={tarjetasEvEntrada ? <TarjetasEviscerado entrada={tarjetasEvEntrada} pedido={pedidoEv} /> : null}
-              abrirDetalleEv={tarjetasEvEntrada ? (tipo, ms) => setPedidoEv((a) => ({ tipo, ms, n: (a?.n ?? 0) + 1 })) : undefined}
+              abrirDetalleEv={tarjetasEvEntrada ? (tipo, ms, paro) => setPedidoEv((a) => ({ tipo, ms, paro, n: (a?.n ?? 0) + 1 })) : undefined}
               /* La tarjeta Ritmo y su detalle: aporte de cada Baader al promedio y cómo se compara consigo misma. Con las referencias que
                  EXCLUYEN el turno que se está mirando (mirando un turno pasado «vs último» se comparaba consigo mismo). */
               aporte={armarAporte({

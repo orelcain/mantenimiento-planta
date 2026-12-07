@@ -56,7 +56,7 @@ import { etiquetaMaquina, paradasDetalle, type ParadaDetalle } from './ritmoVivo
 import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
 import { useZoomGesto, type Ventana } from './useZoomGesto'
 import { FranjaRango } from './FranjaRango'
-import { graderEnEje, type GraderEnEje, type GraderMinutos } from './tarjetasEvDatos'
+import { graderEnEje, type GraderEnEje, type GraderMinutos, type ParoPedido } from './tarjetasEvDatos'
 import type { MinutoTurno, MonitorV2Props } from './MonitorV2'
 
 // ── Datos que la página le pasa ──────────────────────────────────────────────
@@ -1492,7 +1492,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   /** Con las tarjetas de Eviscerado (06-12) el resumen de las causas de las micro vive en «Dónde se fueron», no bajo el gráfico. */
   sinResumenMicro?: boolean
   /** Con las tarjetas de Eviscerado (06-12): el minuto elegido muestra enlaces que abren la hoja de las tarjetas en ese minuto, su hora o su detención. */
-  onAbrirDetalle?: (tipo: 'min' | 'hora' | 'paro', ms: number) => void
+  onAbrirDetalle?: (tipo: 'min' | 'hora' | 'paro', ms: number, paro?: ParoPedido) => void
   /** El reloj de datos del monitor (el mismo de la cifra grande). */
   reloj: RelojDeDatos
   /** El detalle de «Ampliar» (`RitmoVivoAmpliado`). */
@@ -1931,6 +1931,8 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   const enlaces = modelo && elegido && infoElegido && !infoElegido.futuro && onAbrirDetalle ? (() => {
     const ms = modelo.iniMs + Math.floor(elegido.min) * 60_000
     const h = new Date(ms).getUTCHours()
+    const q = infoElegido.parada
+    const paro: ParoPedido | undefined = q ? { desdeMs: modelo.iniMs + q.desdeMin * 60_000, hastaMs: modelo.iniMs + q.hastaMin * 60_000, maquinaId: q.maquinaId ?? null } : undefined
     const items: Array<[string, 'min' | 'hora' | 'paro']> = [
       [`Ver el minuto ${infoElegido.hora}`, 'min'],
       [`Ver la hora ${String(h).padStart(2, '0')} a ${String((h + 1) % 24).padStart(2, '0')} h`, 'hora'],
@@ -1939,7 +1941,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     return (
       <nav className="rv-enlaces mt-2 flex flex-wrap gap-2" data-globo-minuto="" aria-label={`Detalle de las ${infoElegido.hora}`}>
         {items.map(([t, tipo]) => (
-          <button key={tipo} type="button" onClick={() => onAbrirDetalle(tipo, ms)} className="inline-flex min-h-[44px] max-w-full items-center gap-1 rounded-full px-3.5 text-left text-[13px] leading-4 text-primary transition-opacity active:opacity-70" style={{ background: 'var(--v2-relleno)' }}>
+          <button key={tipo} type="button" onClick={() => (tipo === 'paro' ? onAbrirDetalle(tipo, ms, paro) : onAbrirDetalle(tipo, ms))} className="inline-flex min-h-[44px] max-w-full items-center gap-1 rounded-full px-3.5 text-left text-[13px] leading-4 text-primary transition-opacity active:opacity-70" style={{ background: 'var(--v2-relleno)' }}>
             <span className="min-w-0 truncate tabular-nums">{t}</span><ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
           </button>
         ))}

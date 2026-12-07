@@ -186,6 +186,20 @@ describe('pilaDePedido · Ritmo en vivo abre la hoja de las tarjetas', () => {
     expect(pilaDePedido({ tipo: 'paro', ms: H + 19 * 60_000 }, ctx)).toEqual(['donde', 'paro:1'])
     expect(pilaDePedido({ tipo: 'paro', ms: H + 40 * 60_000 }, ctx)).toBeNull()
   })
+  it('la detención que nombra el enlace, aunque otra más larga toque el mismo minuto (07-12)', () => {
+    const m = H + 13 * 60_000
+    const cortas = [
+      { maquina: 0, desdeMs: m - 10_000, hastaMs: m + 5_000, min: 0.25, causa: 'x', tipo: 'micro' as const },
+      { maquina: 1, desdeMs: m + 50_000, hastaMs: m + 80_000, min: 0.5, causa: 'x', tipo: 'micro' as const },
+    ]
+    const c = { ...ctx, paros: cortas, maquinaIds: ['a', 'b'] }
+    expect(pilaDePedido({ tipo: 'paro', ms: m, paro: { desdeMs: m - 10_000, hastaMs: m + 5_000, maquinaId: 'a' } }, c)).toEqual(['donde', 'paro:0'])
+    expect(pilaDePedido({ tipo: 'paro', ms: m, paro: { desdeMs: m - 10_000, hastaMs: m + 5_000, maquinaId: null } }, c)).toEqual(['donde', 'paro:0'])
+    /* Dos Baader paradas a la vez: manda la máquina. Sin coincidencia, vuelve a la más larga del minuto. */
+    const juntas = { ...ctx, maquinaIds: ['a', 'b'], paros: [cortas[0]!, { ...cortas[0]!, maquina: 1 }] }
+    expect(pilaDePedido({ tipo: 'paro', ms: m, paro: { desdeMs: m - 10_000, hastaMs: m + 5_000, maquinaId: 'b' } }, juntas)).toEqual(['donde', 'paro:1'])
+    expect(pilaDePedido({ tipo: 'paro', ms: m, paro: { desdeMs: H, hastaMs: H + 1000, maquinaId: 'a' } }, c)).toEqual(['donde', 'paro:1'])
+  })
   it('fuera del turno no hay a dónde ir', () => {
     expect(pilaDePedido({ tipo: 'hora', ms: H + 3 * 3_600_000 }, ctx)).toBeNull()
   })

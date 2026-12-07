@@ -810,7 +810,7 @@ export function TarjetasEviscerado({ entrada, pedido }: { entrada: EntradaTarjet
   const nPedido = pedido?.n
   useEffect(() => {
     if (!pedido) return
-    const pila = pilaDePedido(pedido, { horas: d.horas, serieDesdeMs: d.serie ? Date.parse(d.serie.desde) : null, paros: d.donde.paros })
+    const pila = pilaDePedido(pedido, { horas: d.horas, serieDesdeMs: d.serie ? Date.parse(d.serie.desde) : null, paros: d.donde.paros, maquinaIds: d.e.maquinas.map((m) => m.id) })
     if (pila) setBase((a) => ({ pila, apertura: (a?.apertura ?? 0) + 1 }))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar un pedido nuevo (`n`), no con cada lectura
   }, [nPedido])
