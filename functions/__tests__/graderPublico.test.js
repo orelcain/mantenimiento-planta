@@ -58,7 +58,8 @@ test('solo Eviscerado Chonchi tiene lector; un link viejo sin línea de Chonchi 
 test('conGrader publica solo totales y lee únicamente las horas del turno (1 + 1 documentos)', async () => {
   const db = dbFalso()
   const out = await G.conGrader(db, ref, live)
-  assert.equal(out.grader.v, 1)
+  assert.equal(out.grader.v, 2)
+  assert.equal(out.grader.min.n.reduce((a, b) => a + b, 0), out.grader.piezas, 'el detalle por minuto suma el total')
   assert.equal(out.grader.g0, fx.independiente.g0)
   assert.equal(out.grader.piezasSalida, fx.independiente.salida)
   assert.equal(out.grader.mantencionPz, fx.independiente.motivosP0['No leído por fotocélula'])

@@ -1,0 +1,87 @@
+/** La entrada de `TarjetasEviscerado` y su armado desde el `live` del doc público (aparte: un .tsx solo exporta componentes). */
+import type { ReactNode } from 'react'
+import type { GraderMinutos, SerieBaader, StopEvent, TurnoStat } from './tarjetasEvDatos'
+
+export interface EntradaTarjetasEv {
+  dateKey: string
+  shiftId: string
+  iniMs: number
+  finMs: number
+  /** Fin de las piezas (fin real si cerró; si no, ahora). */
+  finPiezasMs: number
+  cerrado: boolean
+  baader: number
+  maquinas: Array<{ id: string; name: string; pieces: number }>
+  andandoMin: number
+  meta: number | null
+  grader: { piezas: number; g0: number; mantencionPz: number; seteoPz: number; piezasSalida: number; kgSalida: number; pesoMedioKg: number | null; p0Pct: number | null; lote: string | null; min?: GraderMinutos | null } | null
+  serie: SerieBaader | null
+  stopEvents: StopEvent[]
+  stopReasons: string[]
+  stopMachines: string[]
+  shiftStats: TurnoStat[]
+  mantencion: Array<{ nombre: string; disp: number | null; fallas: number }> | null
+  /** Editor de la meta (solo admin y turno vigente); null = solo lectura. */
+  editorMeta?: ReactNode
+}
+
+// ── Desde el documento del monitor ──────────────────────────────────────────
+
+/** Lo que se lee del `live` del doc público (tipado estructural: el tipo del monitor es más ancho). */
+interface LiveTarjetas {
+  scheduledStart?: string | null
+  scheduledEnd?: string | null
+  effectiveEnd?: string | null
+  shiftClosed?: boolean | null
+  shiftPieces?: number | null
+  totalPieces?: number | null
+  quotaPieces?: number | null
+  timeBreakdown?: { producingMin?: number | null } | null
+  machines?: Array<{ id: string; name: string; pieces: number }> | null
+  stopEvents?: Array<{ r: number; f: string; s: number; m?: number }> | null
+  stopReasons?: string[] | null
+  stopMachines?: string[] | null
+  grader?: EntradaTarjetasEv['grader'] | null
+  mantencion?: { porMaquina?: Array<{ name: string; dispTecnicaPct: number | null; eventosFalla: number }> | null } | null
+}
+
+/** Arma la entrada de las tarjetas; null si faltan la ventana del turno o las máquinas. */
+export function entradaDesdeLive(args: {
+  live: LiveTarjetas
+  dateKey: string
+  shiftId: string
+  serie: { desde: string; maquinas: Array<{ id: string; cycles: number[] }> } | null | undefined
+  shiftStats: TurnoStat[] | null | undefined
+  meta: number | null
+  editorMeta?: ReactNode
+}): EntradaTarjetasEv | null {
+  const { live } = args
+  const iniMs = Date.parse(live.scheduledStart ?? '')
+  const finMs = Date.parse(live.scheduledEnd ?? '')
+  const maquinas = live.machines ?? []
+  if (!Number.isFinite(iniMs) || !Number.isFinite(finMs) || maquinas.length === 0) return null
+  const cerrado = Boolean(live.shiftClosed)
+  const finReal = Date.parse(live.effectiveEnd ?? '')
+  // Fin de las piezas: el real (`effectiveEnd`, la última producción; en vivo avanza con cada refresco) o el programado.
+  const finPiezasMs = Number.isFinite(finReal) ? finReal : finMs
+  return {
+    dateKey: args.dateKey,
+    shiftId: args.shiftId,
+    iniMs,
+    finMs,
+    finPiezasMs,
+    cerrado,
+    baader: live.shiftPieces ?? live.totalPieces ?? maquinas.reduce((s, m) => s + m.pieces, 0),
+    maquinas: maquinas.map((m) => ({ id: m.id, name: m.name, pieces: m.pieces })),
+    andandoMin: live.timeBreakdown?.producingMin ?? 0,
+    meta: args.meta,
+    grader: live.grader ?? null,
+    serie: args.serie ? { desde: args.serie.desde, maquinas: args.serie.maquinas.map((m) => ({ id: m.id, nombre: maquinas.find((q) => q.id === m.id)?.name ?? m.id, cycles: m.cycles })) } : null,
+    stopEvents: (live.stopEvents ?? []).map((e) => ({ r: e.r, f: e.f, s: e.s, m: e.m ?? -1 })),
+    stopReasons: live.stopReasons ?? [],
+    stopMachines: live.stopMachines ?? maquinas.map((m) => m.id),
+    shiftStats: args.shiftStats ?? [],
+    mantencion: live.mantencion?.porMaquina?.map((m) => ({ nombre: m.name, disp: m.dispTecnicaPct, fallas: m.eventosFalla })) ?? null,
+    editorMeta: args.editorMeta,
+  }
+}

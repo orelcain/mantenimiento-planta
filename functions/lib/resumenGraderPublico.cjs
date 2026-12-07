@@ -690,8 +690,53 @@ function elegirFuenteP0(excel, espejo, ventana) {
   return { registros: excel, fuente: "excel" };
 }
 
+// apps/pwa/src/pages/monitor/tarjetasEvDatos.ts
+var MIN_MS = 6e4;
+var minAbs = (ms2) => Math.floor(ms2 / MIN_MS);
+function graderPorMinuto(piezas, iniMs, finMs, mant) {
+  const t0 = minAbs(iniMs) * MIN_MS;
+  const N = Math.ceil((finMs - t0) / MIN_MS);
+  if (!(finMs > iniMs) || !(N > 0)) return null;
+  const z = () => new Array(N).fill(0);
+  const out = { t0Min: t0 / MIN_MS, n: z(), p0: z(), g: z(), kg: z(), lotes: [] };
+  if (mant) out.pm = z();
+  const lotes = /* @__PURE__ */ new Map();
+  for (const p of piezas) {
+    const ms2 = Date.parse(p.ts);
+    if (!(ms2 >= iniMs && ms2 < finMs) || !(p.cantidad > 0)) continue;
+    const i = Math.floor((ms2 - t0) / MIN_MS);
+    let l = lotes.get(p.lote);
+    if (!l) {
+      l = { lote: p.lote, desde: i, hasta: i + 1, n: 0, p0: 0, g: 0, kg: 0 };
+      lotes.set(p.lote, l);
+    }
+    l.desde = Math.min(l.desde, i);
+    l.hasta = Math.max(l.hasta, i + 1);
+    out.n[i] += p.cantidad;
+    l.n += p.cantidad;
+    if (p.gate === 0) {
+      out.p0[i] += p.cantidad;
+      l.p0 += p.cantidad;
+    } else {
+      out.g[i] += p.cantidad;
+      l.g += p.cantidad;
+      if (p.pesoKg != null) {
+        const c = Math.round(p.pesoKg * 100);
+        out.kg[i] += c;
+        l.kg += c;
+      }
+    }
+  }
+  out.lotes = [...lotes.values()].sort((a, b) => a.desde - b.desde);
+  if (mant && out.pm) for (const q of mant) {
+    const ms2 = Date.parse(q.ts);
+    if (ms2 >= iniMs && ms2 < finMs) out.pm[Math.floor((ms2 - t0) / MIN_MS)] += q.cantidad;
+  }
+  return out;
+}
+
 // apps/pwa/src/pages/monitor/resumenGraderPublico.ts
-var VERSION_RESUMEN_GRADER = 1;
+var VERSION_RESUMEN_GRADER = 2;
 var CALIBRES_PUBLICADOS = 3;
 function resumirGraderPublico(args) {
   const { startMs, endMs } = args;
@@ -744,7 +789,8 @@ function resumirGraderPublico(args) {
     pesoMedioKg: conPeso > 0 ? kgSalida / conPeso : null,
     calibres: principales.map(([calibre, n]) => ({ calibre, pct: pct2(n) })),
     otrosPct: pct2(orden.slice(CALIBRES_PUBLICADOS).reduce((s, [, n]) => s + n, 0)),
-    lote: lote && lote !== "" ? lote : null
+    lote: lote && lote !== "" ? lote : null,
+    min: graderPorMinuto(pz, startMs, endMs, reparto.porPieza.filter((q) => q.dueno === "mantencion"))
   };
 }
 // Annotate the CommonJS export names for ESM import in node:

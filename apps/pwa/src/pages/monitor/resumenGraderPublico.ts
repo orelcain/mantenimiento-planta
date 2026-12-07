@@ -16,9 +16,11 @@ import { clasificarP0 } from '@/services/grader/espejo/motivoP0'
 import { elegirFuenteP0, registrosP0 } from '@/services/grader/espejo/espejoP0'
 import { loteVivo } from '@/services/grader/espejo/pescaVivo'
 import type { StoredGate0Record } from '@/services/grader/graderGate0Store'
+import { graderPorMinuto, type GraderMinutos } from './tarjetasEvDatos'
 
 /** Versión del formato publicado (`monitor.grader.v`). Subirla si cambia el significado de un campo. */
-export const VERSION_RESUMEN_GRADER = 1
+/** v2 (06-12): suma `min`, los totales por minuto y por lote de las 4 tarjetas de Eviscerado. Un doc v1 no lo trae. */
+export const VERSION_RESUMEN_GRADER = 2
 
 /** Cuántos calibres se publican (los de más salida); el resto se suma en `otrosPct`. */
 export const CALIBRES_PUBLICADOS = 3
@@ -50,6 +52,11 @@ export interface ResumenGraderPublico {
   otrosPct: number
   /** Lote en curso al final de lo leído. */
   lote: string | null
+  /**
+   * v2: totales por minuto del turno (piezas, Puerta 0, P0 de Mantención, a gates y kg en centésimas) y por lote. Son
+   * conteos, nunca piezas sueltas: la pieza se lee con sesión. Ausente en documentos v1.
+   */
+  min?: GraderMinutos | null
 }
 
 /** Cadenas del espejo (piezas y Puerta 0) → resumen, sobre la ventana `[startMs, endMs)` del turno. */
@@ -119,5 +126,6 @@ export function resumirGraderPublico(args: {
     calibres: principales.map(([calibre, n]) => ({ calibre, pct: pct(n) })),
     otrosPct: pct(orden.slice(CALIBRES_PUBLICADOS).reduce((s, [, n]) => s + n, 0)),
     lote: lote && lote !== '' ? lote : null,
+    min: graderPorMinuto(pz, startMs, endMs, reparto.porPieza.filter((q) => q.dueno === 'mantencion')),
   }
 }

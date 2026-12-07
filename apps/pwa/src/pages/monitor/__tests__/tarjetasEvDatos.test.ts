@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+import fx from './fixtureEviscerado0512.json'
+import {
+  contraOtrosTurnos, dondeSeFueron, graderPorMinuto, horaMetaCumplida, horasDelTurno, hhmm, hhmmss, interseccion, porLote,
+  referenciasRitmo, ritmoDeHora, ritmoTurno, tipoDeCausa, versusMaquina, versusTurnos, type GraderMinutos,
+} from '../tarjetasEvDatos'
+
+const L = fx.live
+const ini = Date.parse(L.scheduledStart)
+const fin = Date.parse(L.scheduledEnd)
+const finProd = Date.parse(L.effectiveEnd)
+const r1 = (n: number | null) => (n == null ? null : Number(n.toFixed(1)))
+const donde = dondeSeFueron({ stopEvents: L.stopEvents, stopReasons: L.stopReasons, nMaquinas: 3, iniMs: ini, finMs: fin })
+const grader = fx.graderMin as GraderMinutos
+
+describe('Dónde se fueron las piezas (05-12, ventana de Shoplogix 07:15–15:00)', () => {
+  it('cuadra los minutos de control', () => {
+    expect(r1(donde.totalMin)).toBe(251.3)
+    expect(donde.porMaquina.map((m) => r1(m.sinCausa.min))).toEqual([33, 74.7, 81.7])
+    expect(donde.porMaquina.map((m) => m.micro.min)).toEqual([7.5, 5.25, 6])
+    expect(r1(donde.porTipo.programada.min)).toBe(43.2)
+    expect(donde.porMaquina.map((m) => r1(m.programada.min))).toEqual([43.2, 0, 0])
+    expect(donde.porTipo.micro.n).toBe(38)
+    expect(donde.porTipo.sinCausa.n).toBe(14)
+    expect(r1(donde.lineaEntera.min)).toBe(71.7)
+    expect(r1(donde.lineaSinCausa.min)).toBe(30.5)
+    expect(donde.lineaSinCausa.tramos.map(([a, b]) => `${hhmmss(a)}–${hhmmss(b)}`)).toEqual(['11:40:00–12:01:18', '14:50:50–15:00:00'])
+  })
+  it('clasifica las causas', () => {
+    expect(tipoDeCausa('Detencion')).toBe('sinCausa')
+    expect(tipoDeCausa('Micro Detencion')).toBe('micro')
+    expect(tipoDeCausa('COLACION')).toBe('programada')
+  })
+  it('intersección vacía y sin listas', () => {
+    expect(interseccion([])).toEqual([])
+    expect(interseccion([[[0, 10]], [[10, 20]]])).toEqual([])
+  })
+})
+
+describe('Ritmo (andando)', () => {
+  const r = ritmoTurno({ grader: L.grader.piezas, baader: L.shiftPieces, maquinas: L.machines, andandoMin: L.producingMin })
+  it('línea, Baader, manual y cada Baader', () => {
+    expect([r1(r.linea), r1(r.baader), r1(r.manual)]).toEqual([45.9, 42.1, 3.8])
+    expect(r.porMaquina.map((m) => r1(m.cpm))).toEqual([15.1, 12.8, 14.2])
+  })
+  it('mejor y normal en base andando (43,7 y 39,1), sin el turno actual', () => {
+    const ref = referenciasRitmo(fx.shiftStats, 'Turno 2', '2026-12-05')!
+    expect([r1(ref.mejor), r1(ref.normal), ref.turnos]).toEqual([43.7, 39.1, 8])
+  })
+  it('sin turnos anteriores no hay referencia', () => {
+    expect(referenciasRitmo([], 'Turno 2', null)).toBeNull()
+    expect(versusTurnos([], 'Turno 2', null, 40)).toEqual({ vsUltimo: null, vsProm5: null })
+  })
+  it('versus el último turno de día', () => {
+    const v = versusTurnos(fx.shiftStats, 'Turno 2', '2026-12-05', L.shiftPieces / L.producingMin)
+    expect(r1(v.vsUltimo)).toBe(1.2)
+    expect(r1(v.vsProm5)).toBe(5.5)
+    const e1 = versusMaquina(fx.shiftStats, 'Turno 2', '2026-12-05', 'Evisceradora 1', 5917 / 393)
+    expect([r1(e1.vsUltimo), r1(e1.vsProm5)]).toEqual([2, 3.1])
+  })
+})
+
+describe('Hora a hora (hora corregida 4 min)', () => {
+  const horas = horasDelTurno({ serie: fx.serie, finMs: finProd, grader })
+  it('horas 07 a 14, con Baader y Grader corridos', () => {
+    expect(horas.map((h) => h.h)).toEqual([7, 8, 9, 10, 11, 12, 13, 14])
+    expect(horas.map((h) => h.baaderTotal)).toEqual([1538, 2537, 2451, 2719, 295, 2341, 2499, 2159])
+    expect(horas.map((h) => h.grader)).toEqual([1626, 2773, 2696, 2958, 413, 2515, 2679, 2376])
+    expect(horas.map((h) => h.p0)).toEqual([20, 45, 38, 65, 13, 53, 41, 26])
+    expect(horas.reduce((s, h) => s + h.grader!, 0)).toBe(18036)
+    expect(horas[0]!.baader).toEqual([611, 376, 551])
+    expect(horas.map((h) => h.andandoMin)).toEqual([40, 60, 58, 60, 8, 59, 60, 51])
+  })
+  it('ritmo por hora: 11 h sin ritmo de línea', () => {
+    expect(r1(ritmoDeHora(horas[0]!).linea)).toBe(40.6)
+    expect(ritmoDeHora(horas[4]!).linea).toBeNull()
+    expect(r1(ritmoDeHora(horas[4]!).maquinas[0]!)).toBe(12.9)
+  })
+  it('sin Grader las columnas quedan null', () => {
+    const h = horasDelTurno({ serie: fx.serie, finMs: finProd })
+    expect(h[0]!.grader).toBeNull()
+    expect(h[0]!.manual).toBeNull()
+  })
+})
+
+describe('Resultado del turno', () => {
+  it('la pieza 15.000 de las Baader pasó a las 14:14', () => {
+    expect(hhmm(horaMetaCumplida(fx.serie, 15000, finProd)!)).toBe('14:14')
+    expect(horaMetaCumplida(fx.serie, 99999, finProd)).toBeNull()
+  })
+  it('contra los 10 turnos de día anteriores', () => {
+    const c = contraOtrosTurnos(fx.shiftStats, 'Turno 2', { dateKey: '2026-12-05', total: 16539 }, 15000)
+    expect(c.de).toBe(11)
+    expect(c.lugar).toBe(4)
+    expect(c.llegaron).toBe(4)
+    expect(Math.round(c.promedio!)).toBe(14943)
+    expect(c.mejor?.total).toBe(19455)
+    expect(c.barras[c.barras.length - 1]!.actual).toBe(true)
+  })
+})
+
+describe('Grader por minuto desde piezas', () => {
+  const t = (hm: string) => `2026-12-05T${hm}.000Z`
+  const pz = [
+    { ts: t('07:15:10'), cantidad: 1, gate: 3, pesoKg: 3.5, lote: 'A' },
+    { ts: t('07:15:40'), cantidad: 1, gate: 0, pesoKg: 2, lote: 'A' },
+    { ts: t('07:16:05'), cantidad: 0, gate: 5, pesoKg: 9, lote: 'A' },
+    { ts: t('07:17:00'), cantidad: 1, gate: 4, pesoKg: null, lote: 'B' },
+    { ts: t('07:30:00'), cantidad: 1, gate: 4, pesoKg: 4, lote: 'B' },
+  ]
+  const g = graderPorMinuto(pz, Date.parse(t('07:15:00')), Date.parse(t('07:20:00')), [{ ts: t('07:15:40'), cantidad: 1 }])!
+  it('cuenta piezas, P0, kg y lotes; ignora cantidad 0 y fuera de ventana', () => {
+    expect(g.n).toEqual([2, 0, 1, 0, 0])
+    expect(g.p0).toEqual([1, 0, 0, 0, 0])
+    expect(g.kg).toEqual([350, 0, 0, 0, 0])
+    expect(g.pm).toEqual([1, 0, 0, 0, 0])
+    expect(porLote(g).map((l) => [l.lote, l.n, l.p0, l.aGates, l.kg])).toEqual([['A', 2, 1, 1, 3.5], ['B', 1, 0, 1, 0]])
+  })
+  it('ventana vacía', () => {
+    expect(graderPorMinuto([], 10, 10)).toBeNull()
+  })
+})
