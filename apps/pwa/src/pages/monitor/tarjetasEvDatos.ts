@@ -27,7 +27,8 @@ export interface SerieBaader {
 
 /** El Grader por minuto desde `t0` (resumen público v2 o armado en el cliente con sesión). */
 export interface GraderMinutos {
-  t0: string
+  /** Minuto del primer índice, en minutos desde 1970 (wall-clock-as-UTC). Número y no ISO: el doc público no lleva horas con segundos. */
+  t0Min: number
   /** Piezas (todas las gates), Puerta 0, piezas a gates 1-12 y sus kg en centésimas. */
   n: number[]
   p0: number[]
@@ -276,7 +277,7 @@ export function horasDelTurno(args: { serie: SerieBaader; finMs: number; grader?
   const g = args.grader
   if (g && filas.length > 0) {
     for (const f of filas) { f.grader = 0; f.p0 = 0; f.aGates = 0; f.kg = 0; f.p0Mant = g.pm ? 0 : null }
-    const t0 = minAbs(Date.parse(g.t0))
+    const t0 = g.t0Min
     for (let i = 0; i < g.n.length; i++) {
       const hh = Math.floor((t0 + i - DESFASE_GRADER_MIN) * MIN_MS / HORA_MS)
       const f = filas[clamp(hh - h0, 0, filas.length - 1)]!
@@ -345,7 +346,8 @@ export function graderPorMinuto(piezas: readonly PiezaMin[], iniMs: number, finM
   const N = Math.ceil((finMs - t0) / MIN_MS)
   if (!(finMs > iniMs) || !(N > 0)) return null
   const z = () => new Array<number>(N).fill(0)
-  const out: GraderMinutos = { t0: new Date(t0).toISOString(), n: z(), p0: z(), g: z(), kg: z(), pm: mant ? z() : undefined, lotes: [] }
+  const out: GraderMinutos = { t0Min: t0 / MIN_MS, n: z(), p0: z(), g: z(), kg: z(), lotes: [] }
+  if (mant) out.pm = z()
   const lotes = new Map<string, NonNullable<GraderMinutos['lotes']>[number]>()
   for (const p of piezas) {
     const ms = Date.parse(p.ts)
@@ -374,6 +376,6 @@ export function graderPorMinuto(piezas: readonly PiezaMin[], iniMs: number, finM
 
 /** Totales del Grader por lote, con su hora de inicio y de fin. */
 export function porLote(g: GraderMinutos): Array<{ lote: string; desdeMs: number; hastaMs: number; n: number; p0: number; aGates: number; kg: number }> {
-  const t0 = Date.parse(g.t0)
+  const t0 = g.t0Min * MIN_MS
   return (g.lotes ?? []).map((l) => ({ lote: l.lote, desdeMs: t0 + l.desde * MIN_MS, hastaMs: t0 + l.hasta * MIN_MS, n: l.n, p0: l.p0, aGates: l.g, kg: l.kg / 100 }))
 }
