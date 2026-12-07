@@ -1828,9 +1828,11 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   const globoMinutoMovilRef = useRef<HTMLDivElement>(null)
   const minutoMovil = chico && cursor ? Math.floor(cursor.min) : null
   useEffect(() => {
-    const el = globoMinutoMovilRef.current?.firstElementChild
+    /* El globo y, debajo, los enlaces a las tarjetas (06-12): se trae a la vista el bloque entero para que los enlaces no queden bajo el pliegue. */
+    const el = onAbrirDetalle ? globoMinutoMovilRef.current : globoMinutoMovilRef.current?.firstElementChild
     if (minutoMovil == null || !(el instanceof HTMLElement)) return
     traerALaVista(el)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al cambiar de minuto
   }, [minutoMovil])
   /* Sin hora de término (bloque sin turno en Shoplogix): desde cuándo corre y que sigue, nunca un cierre inventado. */
   const sub = p.cerrado && finReal != null
@@ -2045,10 +2047,11 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
           {lectura
             ? <GloboMinuto lectura={lectura} tam={tam} compacto parcial={info.parcial} microAbierta={microSel?.id ?? null} onMicroClick={alternarMicroDeGlobo} onCerrar={() => setCursor(null)} />
             : <Globo info={info} compacto onCerrar={() => setCursor(null)} />}
+          {enlaces}
         </div>
       )}
 
-      {enlaces}
+      {!(modelo && info && chico) && enlaces}
 
       {ampliado != null && (
         <CapaAmpliada abierta={ampliada} onCerrar={() => setAmpliada(false)} origen={tarjetaRef} titulo="Ritmo en vivo" sub={sub}>
