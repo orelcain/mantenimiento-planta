@@ -316,6 +316,13 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                 <Tabla cols={['Hora', 'Turno', '− P0', 'A gates']} filas={horas.map((f) => ({ key: String(f.ms), ir: horaTabla(f), c: [hh(f.ms), int(f.grader ?? 0), int(f.p0 ?? 0), int(f.aGates ?? 0)] }))} pie={['Total', int(g.piezas), int(g.g0), int(g.piezasSalida)]} />
               </Sec>
             ) : sinGrader}
+            {g.calibres && g.calibres.length > 0 && (
+              <Sec t="Por calibre">
+                <Barras max={Math.max(...g.calibres.map((c) => c.pct), g.otrosPct ?? 0) * 1.1} items={[...g.calibres.map((c) => ({ k: c.calibre, l: c.calibre.replace(/\s*-\s*/, '–\n'), v: `${dec(c.pct, 0)} %`, seg: [[c.pct, 1]] as Array<[number, number]> })), ...(g.otrosPct ? [{ k: 'otros', l: 'Otros', v: `${dec(g.otrosPct, 0)} %`, seg: [[g.otrosPct, 0.4]] as Array<[number, number]> }] : [])]} alto={110} />
+                <Tabla cols={['Calibre', '%', 'Piezas aprox.']} filas={[...g.calibres.map((c) => ({ key: c.calibre, c: [c.calibre, dec(c.pct), int(Math.round((c.pct / 100) * g.piezasSalida))] })), ...(g.otrosPct ? [{ key: 'otros', c: ['Otros', dec(g.otrosPct), int(Math.round((g.otrosPct / 100) * g.piezasSalida))] }] : [])]} />
+                <Nota>De las piezas que fueron a gates. Lo que cayó en cada gate (1 a 12) todavía no viene en el enlace público.</Nota>
+              </Sec>
+            )}
             {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'A gates']} filas={d.lotes.map((l) => ({ key: l.lote, ir: () => ir('lotes'), c: [l.lote, int(l.aGates)] }))} /></Sec>}
           </>
         ),
