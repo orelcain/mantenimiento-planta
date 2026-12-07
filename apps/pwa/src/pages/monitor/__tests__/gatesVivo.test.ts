@@ -5,8 +5,8 @@ import { parsearFila, type PiezaEspejo } from '@/services/grader/espejo/espejoFi
 import { clasificarP0 } from '@/services/grader/espejo/motivoP0'
 import { filasReales, lecturasHasta, publicadoA } from './__fixtures__/gatesReales'
 import { PUB_PIEZAS_S, esCierre, nombreGates, publicarGates } from '../gatesPublicar'
-import { columnasGates, filasTotales, gateAngosta, suavizarGates } from '../gatesCanvas'
-import { abrirGates, estadoGates, gatesAtrasadas, haceTexto, instanteGates, metaDeBin, nivelP0 } from '../gatesVivo'
+import { columnasGates, filasTotales, gateSinPiezas } from '../gatesCanvas'
+import { abrirGates, estadoGates, gatesAtrasadas, haceTexto, instanteGates, lotesLeidos, metaDeBin, nivelP0 } from '../gatesVivo'
 import { resumirGraderPublico } from '../resumenGraderPublico'
 
 const a = (f: string, h: string) => Date.parse(`${f}T${h}Z`)
@@ -64,14 +64,22 @@ it('datos atrasados: desde 6 min, y la edad se lee en horas', () => {
   expect([gatesAtrasadas(360), gatesAtrasadas(361)]).toEqual([false, true])
   expect([haceTexto(100), haceTexto(20373)]).toEqual(['hace 1:40', 'hace 5 h 39 min'])
 })
-it('la gate sin piezas se angosta, la que dejó de recibir no; las columnas usan todo el ancho', () => {
+it('las 12 gates miden lo mismo, aunque una no reciba, y usan todo el ancho', () => {
   const e = estadoGates(lecturasHasta('2026-12-07', '01:53:50', 15), a('2026-12-07', '01:52:10'))
-  expect([1, 9, 6].map((g) => gateAngosta(e, g))).toEqual([true, false, false])
-  for (const W of [343, 1612]) {
-    const c = columnasGates(W, suavizarGates(null, e, 1).abre)
-    expect(c[0]!.cx + c[0]!.w / 2).toBeCloseTo(W, 5)
-    expect(c[1]!.w).toBeLessThan(c[9]!.w)
+  expect([1, 9, 6].map((g) => gateSinPiezas(e, g))).toEqual([true, false, false])
+  for (const W of [343, 900, 1280]) {
+    const [p0, ...c] = columnasGates(W)
+    expect([p0, c.length]).toEqual([null, 12])
+    c.forEach((x) => expect(x!.w).toBe(c[0]!.w))
+    expect(c[11]!.cx + c[11]!.w / 2).toBeCloseTo(W, 5)
   }
+})
+it('lo leído de los lotes suma el turno', () => {
+  const pub = publicadoA('2026-12-07', '01:53:50')
+  const suma = (f: (x: { piezas: number; p0: number }) => number) => lotesLeidos(pub).reduce((s, x) => s + f(x), 0)
+  expect(suma((x) => x.p0)).toBe(pub.g[0]!.tot)
+  expect(suma((x) => x.piezas)).toBe(pub.g.reduce((s, x) => s + x.tot, 0))
+  expect(lotesLeidos({ ...pub, lotes: undefined })).toEqual([])
 })
 
 it('05-12 04:50: P0 alto y el hueco de peso CALCULADO', () => {
