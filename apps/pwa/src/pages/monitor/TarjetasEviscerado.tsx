@@ -125,7 +125,7 @@ function Barras({ items, max, raya, alto = 150 }: { items: Array<{ k: string; l:
       })}
       {raya != null && max > 0 && (
         <u className="pointer-events-none absolute inset-x-0 border-t-2 border-dashed no-underline" style={{ bottom: `${32 + (raya / max) * alto}px`, borderColor: 'var(--v2-atento)' }}>
-          <q className="absolute bottom-0.5 left-0 rounded-[10px] bg-card px-1 text-[12px] text-foreground before:content-none after:content-none">meta {int(raya)}</q>
+          <q className="absolute left-0 top-0.5 rounded-[10px] bg-card px-1 text-[12px] text-foreground before:content-none after:content-none">meta {int(raya)}</q>
         </u>
       )}
     </div>
