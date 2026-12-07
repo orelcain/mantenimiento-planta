@@ -1,0 +1,93 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tarjetas de Eviscerado · alto y contenido</title>
+<style>
+*{box-sizing:border-box;margin:0}body{font:15px/1.4 -apple-system,"Segoe UI",sans-serif;background:#F2F2F7;color:#000;padding:20px 20px 48px}
+h1{font-size:22px}h2{font-size:17px;margin:26px 0 2px}p.i{color:rgba(60,60,67,.78);margin:4px 0 0;max-width:900px;font-size:14px}
+.rec{display:inline-block;font-size:12px;background:#2E75B6;color:#fff;border-radius:999px;padding:2px 9px;vertical-align:2px;font-weight:400}
+.alto{display:inline-block;font-size:12px;background:rgba(120,120,128,.16);border-radius:999px;padding:2px 9px;vertical-align:2px;font-weight:400;font-variant-numeric:tabular-nums}
+.tema{--f:#F2F2F7;--c:#fff;--t:#000;--s:rgba(60,60,67,.72);--m:rgba(120,120,128,.16);--a:#2E75B6;--x:#C4271B;--w:#B25000;background:var(--f);color:var(--t);border-radius:20px;padding:12px;margin-top:8px;border:1px solid rgba(120,120,128,.2)}
+.tema.o{--f:#1C1C1E;--c:#2C2C2E;--t:#fff;--s:rgba(235,235,245,.65);--m:rgba(120,120,128,.36);--a:#5AA0DC;--x:#FF6961;--w:#FFB340}
+.g{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.k{background:var(--c);border-radius:20px;padding:14px 16px;min-width:0;position:relative}
+.ti{font-size:13px;color:var(--s);display:flex;justify-content:space-between;align-items:center}
+.cap{width:24px;height:24px;border-radius:999px;background:var(--m);display:grid;place-items:center;flex:none}
+.cap svg{width:13px;height:13px;stroke:var(--s);fill:none;stroke-width:1.8}
+.n{font-size:30px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums;position:relative;display:inline-block;white-space:nowrap}
+.n small{font-size:13px;font-weight:400;color:var(--s)}
+.l{font-size:13px;line-height:18px;color:var(--s);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.l b{color:var(--t);font-weight:600}.ok{color:var(--a);font-weight:600}
+.niv{font-size:12px;color:var(--a);margin-top:6px}
+.fl{position:absolute;left:100%;top:2px;margin-left:6px;color:var(--a);font-size:17px;font-weight:600;opacity:0;white-space:nowrap}
+.bar{height:6px;border-radius:999px;background:var(--m);overflow:hidden;display:flex}.bar i{display:block;height:100%;background:var(--a)}.bar i+i{background:var(--s);opacity:.55}
+/* Actual */
+.act .k{min-height:165px}.act .bar{margin:5px 0}
+/* A · franja */
+.A .k{display:flex;align-items:center;gap:16px;padding:12px 16px;min-height:76px}
+.A .izq{flex:none}.A .ti{justify-content:flex-start;gap:6px}.A .der{min-width:0;flex:1;border-left:1px solid var(--m);padding-left:16px}
+.A .cap{position:absolute;right:12px;top:12px}.A .der{padding-right:30px}
+/* C · media con visual */
+.C .k{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:18px;align-items:end;min-height:112px}
+.C .ti{grid-column:1/-1;align-self:start}.C .vis{min-width:0;align-self:center}
+.esc{position:relative;height:30px;margin-top:2px}.esc::before{content:"";position:absolute;left:0;right:0;top:14px;height:2px;background:var(--m)}
+.esc span{position:absolute;top:8px;width:2px;height:14px;background:var(--s)}.esc span.h{background:var(--a);width:4px;top:5px;height:20px;border-radius:2px}
+.esc em{position:absolute;top:-6px;font-size:11px;font-style:normal;color:var(--s);transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
+.car{display:grid;gap:3px}.car u{display:block;height:5px;border-radius:999px;background:var(--m);position:relative;overflow:hidden;text-decoration:none}
+.car u i{position:absolute;top:0;bottom:0;background:var(--x)}.car u i.w{background:var(--w)}
+/* B · mismo alto, más contenido */
+.B .k{min-height:165px}.B table{width:100%;border-collapse:collapse;margin-top:6px;font-size:12px;font-variant-numeric:tabular-nums;color:var(--s)}
+.B td{padding:2px 0;border-top:1px solid var(--m)}.B td+td{text-align:right;color:var(--t)}
+.nota{font-size:13px;color:rgba(60,60,67,.78);margin-top:6px;max-width:900px}
+table.d{border-collapse:collapse;margin-top:8px;font-size:14px;font-variant-numeric:tabular-nums;background:#fff;border-radius:14px;overflow:hidden}
+table.d td,table.d th{padding:8px 14px;text-align:left;border-top:1px solid rgba(120,120,128,.16)}table.d th{font-weight:600;border-top:0}
+@media(max-width:900px){.g{grid-template-columns:1fr 1fr}}
+</style></head><body>
+<h1>Tarjetas de Eviscerado: alto y contenido</h1>
+<p class="i">Cifras reales del turno 1 del lunes 07-12 a las 02:16 (las de la captura). Ancho real del monitor en PC: 4 tarjetas de unos 435 px. El número de piezas sube con el «+N» en todas las opciones. La tarjeta «Resultado» ya usa la proyección al cierre que está en revisión en la rama del monitor en vivo.</p>
+<p class="i"><b>Lo que saldría sin pensar:</b> rellenar el hueco de cada tarjeta con un mini gráfico. Lo descarto como recomendación porque el gráfico grande de «Ritmo en vivo» está justo debajo y repetiría sus datos, contra la regla de un dato por tarjeta.</p>
+
+<h2>Hoy <span class="alto">165 px de alto</span></h2>
+<div id="act"></div>
+
+<h2>A. Franja de una fila <span class="rec">Recomendada</span> <span class="alto">76 px · libera 89 px para el gráfico</span></h2>
+<p class="i">La cifra a la izquierda y sus dos líneas al lado, en el espacio que hoy queda vacío. No agrega datos: el detalle sigue a un toque. En el celular quedan 2 por fila.</p>
+<div id="A"></div>
+
+<h2>C. Media, con un visual propio <span class="alto">112 px · libera 53 px</span></h2>
+<p class="i">La mitad derecha lleva un dibujo que no está en el gráfico de abajo: reparto Baader y manual, el ritmo de hoy contra los turnos anteriores, la tendencia al cierre y los carriles de detención (aquí dibujados a ojo desde la captura).</p>
+<div id="C"></div>
+
+<h2>B. Mismo alto, con más contenido <span class="alto">165 px · no libera</span></h2>
+<p class="i">Cada tarjeta suma una tabla corta de su primer nivel de detalle. Se ve llena, pero repite lo que aparece al abrir la tarjeta y parte de lo que muestra el gráfico (ritmo por Baader).</p>
+<div id="B"></div>
+
+<h2>Desfase medido en Firestore (07-12, 02:21)</h2>
+<table class="d"><tr><th>Fuente</th><th>Último dato</th><th>Atraso</th><th>Por qué</th></tr>
+<tr><td>Baader (pulso de Shoplogix)</td><td>minuto 02:18 a 02:19</td><td>2 a 3 min</td><td>Shoplogix cierra el minuto; el pulso corre cada 1 min</td></tr>
+<tr><td>Baader (total de la tarjeta)</td><td>sync de las 02:17:19</td><td>hasta 5 min</td><td>el sync completo corre cada 5 min</td></tr>
+<tr><td>Grader en el PC de planta</td><td>pieza de las 02:20:02, leída 02:20:13</td><td>11 s al leer; lee cada 5 min 40 s</td><td>el modo vivo estaba apagado</td></tr>
+<tr><td>Grader en el monitor público</td><td>pieza de las 02:12</td><td>9 min (va de 5 a 11)</td><td>solo se publica en el sync de 5 min, con la lectura anterior</td></tr></table>
+<p class="nota">El atraso del Grader no está en el lector: está en la publicación. La rama del monitor en vivo ya lo corrige (lectura en vivo automática, publicación en cada lectura y un solo reloj con la Baader).</p>
+
+<script>
+const cap='<span class="cap"><svg viewBox="0 0 16 16"><path d="M8 2 2 5l6 3 6-3-6-3ZM2 8l6 3 6-3M2 11l6 3 6-3"/></svg></span>';
+const bar='<div class="bar" role="img" aria-label="Baader 5.334, manual 465"><i style="width:92%"></i><i style="width:8%"></i></div>';
+const pz='<span class="gr">5.799</span><span class="fl"></span>';
+const tend='<svg viewBox="0 0 150 44" preserveAspectRatio="none" style="width:100%;height:44px;display:block" aria-hidden="true"><line x1="0" x2="150" y1="6" y2="6" stroke="currentColor" opacity=".45" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/><polyline points="0,42 12,39 24,36 36,33 44,30" fill="none" stroke="var(--a)" stroke-width="2.2" vector-effect="non-scaling-stroke"/><line x1="44" y1="30" x2="147" y2="4.5" stroke="var(--a)" stroke-width="2" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/></svg>';
+const esc='<div class="esc" role="img" aria-label="Hoy 47,5; promedio de 5 turnos 41,1; mejor 41,3"><span style="left:30%"></span><em style="left:26%">prom. 41,1 · mejor 41,3</em><span style="left:32%"></span><span class="h" style="left:88%"></span><em style="left:86%">hoy</em></div>';
+const car='<div class="car" role="img" aria-label="Detenciones por Baader en el turno">'+[[[0,3],[22,1],[28,1,1]],[[0,3],[22,2]],[[0,3],[25,2],[29,1,1]]].map(r=>'<u>'+r.map(s=>`<i class="${s[2]?'w':''}" style="left:${s[0]}%;width:${s[1]}%"></i>`).join('')+'</u>').join('')+'</div>';
+const D=[
+ ['Piezas del turno',pz,'pz',['Baader <b>5.334</b> · manual <b>465</b>','Puerta 0 1,5 % · 86 pz'],bar,[['A gates','5.713'],['Puerta 0','86']]],
+ ['Ritmo','47,5','pz/min andando',['Baader <b>43,7</b> · manual <b>3,8</b>','vs prom. 5 <span class="ok">▲ 6,4</span> · mejor 41,3'],esc,[['Ev 1','17,1 de 17'],['Ev 2','16,2 de 16'],['Ev 3','16,0 de 16']]],
+ ['Resultado del turno','15.676','pz al cierre',['<span class="ok">▲ llega: 676 sobre la meta</span>','meta 15.000 · faltan 9.666'],tend,[['Lugar','6.º de 6 turnos'],['Fallas','0']]],
+ ['Dónde se fueron','44,8','min detenidas',['sin causa <b>42,6</b> · línea entera <b>10,1</b>','4 detenciones · 39 micro'],car,[['Sin causa','42,6 min'],['Con causa','2,2 min'],['Línea entera','10,1 min']]]];
+const L=a=>a.map(x=>`<div class="l">${x}</div>`).join('');
+const T={
+ act:d=>`<div class="k"><div class="ti">${d[0]}${cap}</div><span class="n">${d[1]} <small>${d[2]}</small></span>${d[0][0]=='P'?bar:''}${L(d[3])}<div class="niv">Niveles 2–5</div></div>`,
+ A:d=>`<div class="k"><div class="izq"><div class="ti">${d[0]}</div><span class="n">${d[1]} <small>${d[2]}</small></span></div><div class="der">${L(d[3])}</div>${cap}</div>`,
+ C:d=>`<div class="k"><div class="ti">${d[0]}${cap}</div><div><span class="n">${d[1]} <small>${d[2]}</small></span>${L([d[3][0]])}</div><div class="vis">${d[4]}${d[0][0]=='P'?'<div class="l" style="margin-top:6px">Puerta 0 1,5 % · 86 pz</div>':''}</div></div>`,
+ B:d=>`<div class="k"><div class="ti">${d[0]}${cap}</div><span class="n">${d[1]} <small>${d[2]}</small></span>${L(d[3])}<table>${d[5].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('')}</table></div>`};
+for(const k in T)document.getElementById(k).innerHTML=['','o'].map(o=>`<div class="tema ${o} ${k}"><div class="g">${D.map(T[k]).join('')}</div></div>`).join('');
+let v=5799;const quieto=matchMedia('(prefers-reduced-motion: reduce)').matches;
+setInterval(()=>{const n=1+Math.floor(Math.random()*3);v+=n;const t=v.toLocaleString('es-CL');
+ document.querySelectorAll('.gr').forEach(e=>e.textContent=t);
+ if(!quieto)document.querySelectorAll('.fl').forEach(e=>{e.textContent='+'+n;e.animate([{opacity:0,transform:'translateY(4px)'},{opacity:1,offset:.12},{opacity:1,offset:.65},{opacity:0,transform:'translateY(-12px)'}],{duration:1100,easing:'cubic-bezier(.22,.9,.24,1)'})})},1300);
+</script></body></html>
