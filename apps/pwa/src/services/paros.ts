@@ -57,8 +57,20 @@ export function sensorStopKey(args: {
   machineid: string
   startAt: Date
 }): string {
+  return `${sensorStopPrefix(args)}${args.machineid}__${args.startAt.getTime()}`
+}
+
+/** Comienzo común de las claves de un turno (lo repite `functions/imputacionesPublicas.js`). */
+function sensorStopPrefix(args: { plantSlug: string; dateKey: string; shiftId: string }): string {
   const shift = args.shiftId.replace(/[^\w-]+/g, '-')
-  return `slx__${args.plantSlug}__${args.dateKey}__${shift}__${args.machineid}__${args.startAt.getTime()}`
+  return `slx__${args.plantSlug}__${args.dateKey}__${shift}__`
+}
+
+/** Las causas anotadas a los paros del sensor de UN turno. */
+export async function getParosDeTurno(args: { plantSlug: string; dateKey: string; shiftId: string }): Promise<ParoEtapa[]> {
+  const prefijo = sensorStopPrefix(args)
+  const snap = await getDocs(query(collection(db, COLLECTION), where('stopKey', '>=', prefijo), where('stopKey', '<', `${prefijo}\uf8ff`)))
+  return snap.docs.map((d) => mapParo(d.id, d.data() as Record<string, unknown>))
 }
 
 /**
@@ -81,6 +93,8 @@ export async function annotateSensorStop(args: {
   causa: string
   categoria: NonNullable<ParoEtapa['categoria']>
   tecnico?: string
+  /** La causa se eligió de una lista (no es texto libre): se puede publicar en el monitor sin sesión. */
+  deLista?: boolean
 }): Promise<string> {
   const stopKey = sensorStopKey(args)
   const payload: Record<string, unknown> = {
@@ -97,6 +111,7 @@ export async function annotateSensorStop(args: {
     createdAt: serverTimestamp(),
   }
   if (args.tecnico) payload.tecnico = args.tecnico
+  if (args.deLista) payload.deLista = true
   await setDoc(doc(db, COLLECTION, stopKey), payload)
   return stopKey
 }
