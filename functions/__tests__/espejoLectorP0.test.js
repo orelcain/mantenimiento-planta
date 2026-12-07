@@ -78,7 +78,7 @@ function correr(guion, extra = '') {
 }
 
 test('la versión del lector es e1.11, posterior a e1.10 (la primera que el monitor reconoce como «con Puerta 0»)', () => {
-  assert.strictEqual(VERSION, 'e1.16.1')
+  assert.strictEqual(VERSION, 'e1.16.2')
   const ts = fs.readFileSync(path.join(__dirname, '..', '..', 'apps', 'pwa', 'src', 'services', 'grader', 'espejo', 'espejoP0.ts'), 'utf8')
   assert.ok(ts.includes("VERSION_CON_P0 = 'e1.10'"))
 })
