@@ -676,7 +676,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
               </>
             )}
             <Sec t="Al mismo tiempo">
-              {otras.length === 0 ? <Nota>Las otras Baader andaban.</Nota> : otras.map((q, i) => <Fila key={i} k={corto(nombres[q.maquina]!)} nota={`${hhmmss(q.desdeMs)} a ${hhmmss(q.hastaMs)}`} v={causaTxt(q)} onIr={() => ir(`paro:${d.donde.paros.indexOf(q)}`)} />)}
+              {otras.length === 0 ? <Nota>Las otras Baader andaban.</Nota> : otras.map((q, i) => <Fila key={i} k={corto(nombres[q.maquina]!)} nota={`${hhmmss(q.desdeMs)} a ${hhmmss(q.hastaMs)} · ${causaTxt(q)}`} v={`${minTxt(q.min)} min`} onIr={() => ir(`paro:${d.donde.paros.indexOf(q)}`)} />)}
             </Sec>
             {d.imputar && imputable(p) && <Button className="mt-5 h-[50px] w-full" onClick={() => ir(`imputar:${a1}`)}>{p.tipo === 'imputada' ? 'Cambiar causa' : 'Imputar'}</Button>}
           </>
