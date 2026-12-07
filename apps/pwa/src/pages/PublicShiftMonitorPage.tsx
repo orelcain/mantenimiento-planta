@@ -42,7 +42,7 @@ import { refrescarPulso, type PulsoMonitor } from '@/services/shoplogix/publicSh
 import { TarjetaGraderTurno } from './monitor/TarjetaGraderTurno'
 import { TarjetasEviscerado } from './monitor/TarjetasEviscerado'
 import type { PedidoEv } from './monitor/tarjetasEvDatos'
-import { entradaDesdeLive } from './monitor/tarjetasEvEntrada'
+import { entradaDesdeLive, graderDelTurno } from './monitor/tarjetasEvEntrada'
 import { aWallClockMs, elegirContador, pulsoVivo } from './monitor/contadorCrudo'
 import type { PulsoVivoElegido } from './monitor/contadorCrudo'
 import { horaExtraDelTurno } from './monitor/horaExtra'
@@ -6232,7 +6232,9 @@ function MonitorDelToken() {
 
   /* Las 4 tarjetas de Eviscerado (06-12): solo con Grader. La meta se edita en «Resultado del turno» con el MISMO editor y
      guardado del clásico (admin, turno vigente). */
-  const tarjetasEvEntrada = conGrader && live.grader && vista?.dateKey && vista.shiftId
+  /* El Grader solo si es de este turno: el doc llegó a traer el del turno anterior (07-12). */
+  const graderVigente = graderDelTurno(live.grader, live)
+  const tarjetasEvEntrada = conGrader && graderVigente && vista?.dateKey && vista.shiftId
     ? entradaDesdeLive({
       live,
       dateKey: vista.dateKey,
@@ -7161,7 +7163,7 @@ function MonitorDelToken() {
                 minuto: barrasMinuto,
                 perillas: live.perillas ?? null,
                 /* El Grader por minuto (resumen público v2): líneas Grader y Manual y Puerta 0 por hora. Solo con las tarjetas de Eviscerado. */
-                grader: tarjetasEvEntrada ? (live.grader?.min ?? null) : null,
+                grader: tarjetasEvEntrada ? (graderVigente?.min ?? null) : null,
                 primeraPiezaMs,
                 /* Detenida por el estado que ya existe: todas las máquinas paradas (pulso fresco) o el estado del corte. Cerrado, nunca. */
                 detenidaEstado: esActual && !turnoTerminadoV2 && (vivoV2
@@ -7310,7 +7312,7 @@ function MonitorDelToken() {
               }}
               /* Bajo el gráfico solo queda el control del pulso: la tabla «Cada máquina · aporte» es ahora la tarjeta Ritmo de la franja. */
               ritmoLinea={<ReglaDeRitmo {...reglaPropsBase} parte="maquinas" />}
-              graderTurno={conGrader && live.grader ? <TarjetaGraderTurno g={live.grader} /> : null}
+              graderTurno={conGrader && graderVigente ? <TarjetaGraderTurno g={graderVigente} /> : null}
               /* Las 4 tarjetas de Eviscerado (06-12): con Grader reemplazan la franja, la tarjeta Grader y la cascada en piezas. */
               tarjetasEv={tarjetasEvEntrada ? <TarjetasEviscerado entrada={tarjetasEvEntrada} pedido={pedidoEv} /> : null}
               abrirDetalleEv={tarjetasEvEntrada ? (tipo, ms, paro) => setPedidoEv((a) => ({ tipo, ms, paro, n: (a?.n ?? 0) + 1 })) : undefined}
@@ -7749,7 +7751,7 @@ function MonitorDelToken() {
         </TarjetaTablero>
 
         {/* Resumen del Grader (propuesta A): viene en el documento público, sirve sin sesión. */}
-        {!modoPantalla && conGrader && <TarjetaGraderTurno g={live.grader} />}
+        {!modoPantalla && conGrader && <TarjetaGraderTurno g={graderVigente} />}
 
         {/* Cadencia */}
         {(() => {
