@@ -99,6 +99,22 @@ describe('estadoRecuperar', () => {
     expect(v.detalle).toContain('al empezar a producir el lector lee solo')
     expect(v.detalle).toContain('Diagnóstico: it=21/23,pr=1,hab=22,min=1,act=1,enc=+0,nom=21/23,fg=1,vis=21:puerta_0_+_pie')
   })
+  it('e1.15: reinicio de Matrix (en curso, recuperado y detenido) y el informe que sigue vacío', () => {
+    const auto = (r: string, paso = 6) => base(`recup auto paso=${paso}/6 ${r} 01:42`, null, 'e1.15')
+    expect([auto('reiniciando', 2).modo, auto('reiniciando', 2).titulo]).toEqual(['en-curso', 'Cerrando y abriendo Matrix'])
+    for (const [r, frase] of [['', 'Últimas 24 horas'], ['-periodo-amplio', 'Última semana'], ['-periodo-a-mano', 'a mano']] as const) {
+      const e = auto(`recuperado-reinicio${r}`)
+      expect([e.modo, e.auto]).toEqual(['recuperado', true])
+      expect(e.detalle).toMatch(/^Cerró y abrió Matrix\. /)
+      expect(e.detalle).toContain(frase)
+    }
+    const d = auto('detenido:reinicio-no-cargo-fusionado|it=3/9,enc=+0', 4)
+    expect(d.titulo).toBe('Se detuvo en el paso 4: el informe fusionado no cargó')
+    expect(d.detalle).toMatch(/^Cerró y abrió Matrix, pero no bastó\..*Diagnóstico: it=3\/9/)
+    expect(auto('detenido:sin-filas').titulo).toContain('sigue vacío aunque las Baader producen')
+    expect(auto('detenido:no-cerro', 2).titulo).toContain('no se dejó cerrar')
+    expect(auto('detenido:sin-registro', 2).detalle).toContain('Matrix quedó como estaba')
+  })
   it('en espera: PC en uso o sesión bloqueada (el pedido sigue vigente y se reintenta)', () => {
     expect(base(`recup ${ISO} paso=0/6 espera-uso 06:33`).modo).toBe('espera')
     expect(base(`recup ${ISO} paso=0/6 bloqueada 06:33`).modo).toBe('espera')

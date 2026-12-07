@@ -1,5 +1,5 @@
 /**
- * Instalador del lector del espejo del grader (e1.14.1) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader».
+ * Instalador del lector del espejo del grader (e1.15) que se copia desde Diagnóstico Matrix: trae un código de alta de un solo uso, deja el lector oculto con una tarea programada que lo arranca y lo repara, mantiene la sesión despierta, abre Matrix si no corre (y lo minimiza), rellena los huecos del espejo, lee el informe fusionado «Puerta 0 + Pieza pieza grader + extras» (piezas y Puerta 0 de una sola tabla) y lee «Puerta 0» (pasiva siempre; con el archivo ALTERNAR cambia de informe y vuelve verificando); acciona solo la casilla «Limitar», «Actualizar», con PERIODO la opción de periodo y con ALTERNAR los controles de nombre exacto «Puerta 0» y «Pieza pieza Grader».
  * Fuente: _HERRAMIENTAS/matrix-diagnostico/instalar-lector-espejo.ps1 (copiado TAL CUAL).
  * Si el .ps1 cambia, regenerar este archivo con generar-ts.mjs; no editarlo a mano.
  */
@@ -265,7 +265,21 @@ $ErrorActionPreference = 'Continue'
 #   · El diagnóstico de la clave «matrix» suma nom=<ítem hallado>/<ítems con nombre>, fg=<ventana al frente> y los nombres
 #     de los ítems vistos, recortados (pulsados primero, luego los de puerta/pieza/extra, luego los últimos), sin pasar
 #     de 200. La lista entera va a lector.log. Sin claves nuevas en el latido (ya son 24).
-$VERSION = 'e1.14.1'
+# e1.15 — «Recuperar solo» reinicia Matrix y actúa enseguida tras abrirlo (07-12: dos escaleras fallidas en el paso 4).
+#   · Reinicio: si la recuperación AUTOMÁTICA falla 2 veces seguidas porque el fusionado no carga o Matrix no responde, la
+#     cierra (CloseMainWindow; Kill solo si sigue viva a los 20 s), la abre y completa la escalera. Solo si las Baader
+#     producen, nadie usa el PC hace 10 min, sin licencia, sin bloqueo, sin RECARGA, con la ruta guardada y con cupo para
+#     reabrir. Tope común con el botón: 3 cierres en 24 h (cierres.json). El contador (recuperar-fallas.txt) sobrevive al
+#     reinicio del lector y vuelve a 0 al recuperarse o al reiniciar Matrix.
+#   · «Las Baader producen» es \`baaderProduce\` de la respuesta de la función; ausente o con el último envío fallido = no.
+#   · «sin-filas» 30 min seguidos con las Baader produciendo cuenta como falla recuperable, y la escalera exige ver filas
+#     tras «Actualizar» («detenido:sin-filas» si no). Con la planta detenida no hace nada.
+#   · Si el lector acaba de abrir Matrix y quedó en otro informe, recupera sin esperar los N min ni los 30 de espacio, una
+#     vez por apertura; siguen el tope diario, el uso del PC y el interruptor.
+#   · Textos nuevos de «matrix»: reiniciando, recuperado-reinicio…, detenido:reinicio-…, detenido:sin-filas, no-cerro y
+#     sin-registro. Sin claves nuevas en el latido.
+#   · Plomería probada con arnés; sin verificar en el Matrix de planta.
+$VERSION = 'e1.15'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -360,6 +374,8 @@ $archivoFusion = Join-Path $dir 'fusion-al-dia.txt'
 $archivoRecuperar = Join-Path $dir 'recuperar.json'
 $archivoCierres = Join-Path $dir 'cierres.json'
 $archivoRecuperaciones = Join-Path $dir 'recuperaciones.json'
+# e1.15: fallas seguidas de la recuperación automática.
+$archivoFallas = Join-Path $dir 'recuperar-fallas.txt'
 # e1.13: intentos de elegir el periodo en el ciclo normal (últimas 24 h).
 $archivoPeriodoRueda = Join-Path $dir 'periodo-rueda.json'
 $TAREA ='Espejo del grader'
@@ -1188,6 +1204,8 @@ function Envia($filas, $estC, [string]$informe = 'pieza') {
   $bytes = $UTF8.GetBytes($json)
   $code = -1
   $cuerpoResp = ''
+  # e1.15: vale solo lo que diga la respuesta de ESTE envío; si falla, se toma como «no producen».
+  $script:baaderProduce = $false
   try {
     $r = Invoke-WebRequest -Uri $url -Method Post -Headers @{ Authorization = ('Bearer ' + $script:llave) } -ContentType 'application/json; charset=utf-8' -Body $bytes -UseBasicParsing -TimeoutSec 60
     $code = [int]$r.StatusCode
@@ -1211,6 +1229,7 @@ function Envia($filas, $estC, [string]$informe = 'pieza') {
     $script:recuperarPedido = Iso-Pedido $cuerpoResp 'recuperar'
     $script:recuperarCerrar = Campo-Verdadero $cuerpoResp 'recuperarCerrar'
     $script:recuperarAuto = Minutos-Auto $cuerpoResp
+    $script:baaderProduce = Campo-Verdadero $cuerpoResp 'baaderProduce'
     # e1.4: cada 200 dice si sigue el modo vivo (sin vivoSeg = vuelve a ESPEJO_CADA). Un envío fallido no lo toca.
     $antes = $script:vivoFin
     $script:vivoFin = $null
@@ -1739,6 +1758,8 @@ function Abre-Matrix([datetime]$ahora, [bool]$sinEspera = $false) {
   if (-not (Lanza-Minimizado $ruta)) { Log ('matrix: no se pudo abrir ' + $ruta); return 'no-abre fallo' }
   # e1.10: tras el latido, 60 s minimizando las ventanas que abra (Qt suele ignorar el minimizado del arranque).
   $script:minimizar = @{ desde = $ahora; hasta = (Get-Date).AddSeconds(60) }
+  # e1.15: si queda en otro informe, «Recuperar solo» actúa enseguida, una vez por apertura.
+  $script:matrixAbierto = $ahora
   Log ('matrix: no corría; el lector lo abrió minimizado (' + $ruta + ', vez ' + $veces.Count + ' en 24 h). No toca nada más de Matrix.')
   return ('abierto-por-lector ' + $ahora.ToString('yyyy-MM-dd HH:mm'))
 }
@@ -2502,6 +2523,12 @@ $RECUP_COLUMNAS_SEG = 10
 # Errores que, sostenidos, disparan la regla automática. «Sin filas nuevas» NO está: puede ser colación o planta parada.
 $RECUP_ERRORES_AUTO = @('sin-matrix', 'sin-tabla', 'tabla-vacia', 'otro-informe', 'excepcion', 'tope-10-min', 'tabla-inestable')
 
+# e1.15: fallas seguidas que llevan a reiniciar Matrix, minutos de «sin-filas» con las Baader produciendo y cuánto vale
+# la marca de «recién abierto».
+$RECUP_FALLAS_REINICIO = 2
+$RECUP_SIN_FILAS_MIN = 30
+$RECUP_ABIERTO_MIN = 30
+
 # Enteros y booleanos de la respuesta CRUDA de la función (como Iso-Pedido: sin convertir tipos).
 function Campo-Entero([string]$crudo, [string]$campo) {
   if (-not $crudo) { return 0 }
@@ -2610,6 +2637,31 @@ function Guarda-EstadoRecuperar([string]$ultimo) {
     [IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject @{ ultimo = $ultimo } -Compress), $UTF8)
     Move-Item -LiteralPath $tmp -Destination $archivoRecuperar -Force
   } catch { Log ('recuperar.json no guardado: ' + $_.Exception.Message) }
+}
+
+# e1.15: fallas seguidas de la recuperación automática (0 sin archivo o ilegible). Guarda-Fallas dice si quedó guardado.
+function Lee-Fallas {
+  try {
+    $s = ([IO.File]::ReadAllText($archivoFallas)).Trim()
+    if ($s -match '^\\d{1,3}$') { return [int]$s }
+  } catch { }
+  return 0
+}
+function Guarda-Fallas([int]$n) {
+  try {
+    if ($n -gt 0) { [IO.File]::WriteAllText($archivoFallas, [string]$n, $UTF8) }
+    elseif (Test-Path -LiteralPath $archivoFallas) { Remove-Item -LiteralPath $archivoFallas -Force -ErrorAction Stop }
+  } catch { Log ('recuperar: contador de fallas no guardado: ' + $_.Exception.Message) }
+  return ((Lee-Fallas) -eq $n)
+}
+# ¿El resultado es «no cargó el fusionado» o «Matrix no responde»? (lo que un reinicio de Matrix puede arreglar)
+function Es-Falla-Recup([string]$resultado) {
+  return ($resultado -match '^detenido:(no-cargo-fusionado|fusionado-sin-columnas|tabla-vacia|sin-filas|no-responde)(\\||$)')
+}
+# Suma, deja o borra el contador según cómo terminó una recuperación automática. Barreras y topes no lo tocan.
+function Anota-Fallas([string]$resultado) {
+  if (Es-Falla-Recup $resultado) { [void](Guarda-Fallas ((Lee-Fallas) + 1)) }
+  elseif ($resultado -like 'recuperado*' -or $resultado -like 'detenido:*') { [void](Guarda-Fallas 0) }
 }
 
 # ---- e1.12: recuperar Matrix a distancia (Windows y UI Automation) ----
@@ -2902,7 +2954,13 @@ function Avisa-Recup([int]$paso, [string]$resultado) {
   return $resp
 }
 function Fin-Recup([int]$paso, [string]$resultado, [bool]$atendido = $true) {
-  [void](Avisa-Recup $paso $resultado)
+  # e1.15: si en esta recuperación se reinició Matrix, el texto lo dice (el resultado que se devuelve no cambia).
+  $t = $resultado
+  if ($script:recupReinicio) {
+    if ($t -like 'recuperado*') { $t = 'recuperado-reinicio' + $t.Substring(10) }
+    elseif ($t -like 'detenido:*') { $t = 'detenido:reinicio-' + $t.Substring(9) }
+  }
+  [void](Avisa-Recup $paso $t)
   Log ('recuperar: ' + $script:matrixTexto)
   return @{ resultado = $resultado; paso = $paso; fin = [bool]$script:recupFin; atendido = $atendido; silencio = $false }
 }
@@ -3155,19 +3213,97 @@ function Recup-Pulsa-Item($v, [int]$idx) {
   return 'detenido:informe-fuera-de-vista'
 }
 
+# Cierra los procesos de Matrix de la ruta guardada, con el tope de 3 en 24 h. '' = cerrado | resultado que detiene.
+function Cierra-Matrix([string]$porque) {
+  $cierres = Lee-VecesDe $archivoCierres (Get-Date)
+  if ($cierres.Count -ge $RECUP_TOPE_CIERRES) { return 'tope-cierres' }
+  $pids = @(Pids-Matrix @(Procesos-Matrix) (Ruta-Guardada))
+  if ($pids.Count -eq 0) { return 'detenido:sin-pid' }
+  Anota-VecesDe $archivoCierres $cierres (Get-Date)
+  # e1.15: si el cierre no quedó anotado no hay tope que valga: no se cierra.
+  if ((Lee-VecesDe $archivoCierres (Get-Date)).Count -lt $cierres.Count) { return 'detenido:sin-registro' }
+  foreach ($id in $pids) {
+    $c = [string](Cierra-Pid ([int]$id) $RECUP_CIERRE_ESPERA_SEG)
+    Log ('recuperar: ' + $porque + '; pid ' + $id + ' cerrado (' + $c + ').')
+  }
+  Espera 3
+  return ''
+}
+
+# e1.15: «Actualizar» y mirar si el fusionado trae filas.
+function Recup-Hay-Filas($v) {
+  $b = Boton-Actualizar $v
+  if ($b -and (Invoca-Boton $b)) { Espera $RECUP_ACTUALIZA_SEG }
+  $f = Foto
+  return [bool]($f.fusion -and [int]$f.filas -gt 0)
+}
+function Existe-Archivo([string]$ruta) { return [bool](Test-Path -LiteralPath $ruta -PathType Leaf) }
+
+# e1.15: '' = se puede reiniciar Matrix ahora | por qué no. Se mira todo justo antes de cerrar: si no se podría reabrir,
+# no se cierra.
+function Motivo-No-Reinicia([datetime]$ahora) {
+  if (-not $script:baaderProduce) { return 'baader-sin-producir' }
+  $mr = [string](Marca-Recarga)
+  if ($script:recarga -or ($mr -and $mr -ne [string]$script:recargaHecha)) { return 'recarga' }
+  if ($script:bloqueada -or (Sesion-Bloqueada)) { return 'bloqueada' }
+  if (-not $script:abrirMatrix) { return 'no-abre-apagado' }
+  if ((Lee-Aperturas $ahora).Count -ge 6) { return 'tope-aperturas' }
+  $ruta = Ruta-Guardada
+  if (-not $ruta -or -not (Existe-Archivo $ruta)) { return 'sin-ruta' }
+  $procs = @(Procesos-Matrix)
+  if (@(Pids-Matrix $procs $ruta).Count -eq 0) { return 'sin-pid' }
+  if ((Lee-VecesDe $archivoCierres $ahora).Count -ge $RECUP_TOPE_CIERRES) { return 'tope-cierres' }
+  $colgado = $false
+  foreach ($p in @(Relevantes $procs $ruta)) { if (-not $p.Responde) { $colgado = $true } }
+  if (-not $colgado) {
+    $f = Foto
+    if ($f.licencia -or $f.error -eq 'licencia-en-pantalla') { return 'licencia' }
+  }
+  if ([int](Segundos-Sin-Uso) -lt $RECUP_USO_MIN_SEG) { return 'espera-uso' }
+  return ''
+}
+
+# e1.15: cierra y abre Matrix y completa la recuperación. $null = no correspondía (no se tocó nada).
+function Reinicia-Matrix {
+  $m = [string](Motivo-No-Reinicia (Get-Date))
+  if ($m) {
+    Log ('recuperar: no reinicia Matrix: ' + $m)
+    if ($m -eq 'tope-cierres') { return (Fin-Recup 2 'tope-cierres') }
+    return $null
+  }
+  # A 0 ANTES de cerrar: otro reinicio pide otras dos fallas. Si no se puede guardar, no se cierra.
+  if (-not (Guarda-Fallas 0)) { return $null }
+  # La escalera ya gastó minutos: el latido local se renueva (con su mismo tipo) para que el vigilante no corte a medias.
+  $tipo = 'vivo'
+  try { $tipo = @(([IO.File]::ReadAllText($archivoLatido)).Trim().Split(' '))[-1] } catch { }
+  Escribe-Latido $tipo
+  [void](Avisa-Recup 2 'reiniciando')
+  if ($script:recupFin) { return @{ resultado = 'fin'; paso = 2; fin = $true; atendido = $true; silencio = $false } }
+  $c = [string](Cierra-Matrix 'la recuperación automática falló dos veces')
+  if ($c) { return (Fin-Recup 2 $c) }
+  if (@(Pids-Matrix @(Procesos-Matrix) (Ruta-Guardada)).Count -gt 0) { return (Fin-Recup 2 'detenido:no-cerro') }
+  $script:recupReinicio = $true
+  # Se reabre siempre, aunque alguien acabe de tocar el PC: las barreras se miran después, antes de los clics.
+  $r1 = [string](Recup-Abre-Y-Espera (Get-Date))
+  if ($r1) { return (Fin-Recup 1 $r1) }
+  return (Recuperar-Matrix '' $false $false $true)
+}
+
 # La escalera. $pedido = ISO del pedido manual ('' = regla automática). Devuelve @{ resultado; paso; fin; atendido; silencio }.
-function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
+# e1.15: $inmediato = sin los 30 min de espacio (Matrix recién abierto); $sigue = completa un reinicio (no cuenta otra vez).
+function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $false, [bool]$sigue = $false) {
   $script:recupPedido = $pedido
+  if (-not $sigue) { $script:recupReinicio = $false }
   $script:recupFin = $false
   $ahora = Get-Date
   $auto = (-not $pedido)
   # Regla automática: como mucho 1 cada 30 min y 6 en 24 h (recuperaciones.json).
   $recs = $null
-  if ($auto) {
+  if ($auto -and -not $sigue) {
     $recs = Lee-VecesDe $archivoRecuperaciones $ahora
     if ($recs.Count -ge $RECUP_TOPE_DIARIO) { return (Fin-Recup 0 'tope-diario') }
     $ultR = Ultima-Vez $recs
-    if ($ultR -and ($ahora - $ultR).TotalMinutes -lt $RECUP_ESPACIO_AUTO_MIN) { return @{ resultado = ''; paso = 0; fin = $false; atendido = $false; silencio = $true } }
+    if (-not $inmediato -and $ultR -and ($ahora - $ultR).TotalMinutes -lt $RECUP_ESPACIO_AUTO_MIN) { return @{ resultado = ''; paso = 0; fin = $false; atendido = $false; silencio = $true } }
   }
   # Peldaño 0: barreras. Nunca se llama a UI Automation con Matrix colgado.
   $ruta = Ruta-Guardada
@@ -3184,7 +3320,7 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
   # 20 min seguidos sin nadie en el PC. La espera queda solo para la regla automática.
   if ($auto -and $sin -lt $RECUP_USO_MIN_SEG) { return (Fin-Recup 0 'espera-uso' $false) }
   if (-not $auto -and $sin -lt $RECUP_USO_MIN_SEG) { Log ('recuperar: pedido manual con el PC usado hace ' + $sin + ' s: sigue igual (e1.12.2).') }
-  if ($auto) { Anota-VecesDe $archivoRecuperaciones $recs $ahora }
+  if ($auto -and -not $sigue) { Anota-VecesDe $archivoRecuperaciones $recs $ahora }
 
   # Peldaños 1 y 2 (con un solo cierre y reapertura si no responde y se permitió cerrar).
   $pasada = 0
@@ -3197,16 +3333,8 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
     if ($script:recupFin) { return @{ resultado = 'fin'; paso = 2; fin = $true; atendido = $true; silencio = $false } }
     if (Matrix-Responde) { break }
     if (-not $cerrar -or $pasada -ge 1) { return (Fin-Recup 2 'detenido:no-responde') }
-    $cierres = Lee-VecesDe $archivoCierres (Get-Date)
-    if ($cierres.Count -ge $RECUP_TOPE_CIERRES) { return (Fin-Recup 2 'tope-cierres') }
-    $pids = @(Pids-Matrix @(Procesos-Matrix) (Ruta-Guardada))
-    if ($pids.Count -eq 0) { return (Fin-Recup 2 'detenido:sin-pid') }
-    Anota-VecesDe $archivoCierres $cierres (Get-Date)
-    foreach ($id in $pids) {
-      $c = [string](Cierra-Pid ([int]$id) $RECUP_CIERRE_ESPERA_SEG)
-      Log ('recuperar: Matrix no respondía; pid ' + $id + ' cerrado (' + $c + ').')
-    }
-    Espera 3
+    $c = [string](Cierra-Matrix 'Matrix no respondía')
+    if ($c) { return (Fin-Recup 2 $c) }
     $pasada++
   }
 
@@ -3348,6 +3476,8 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar) {
   # Peldaño 6: el ciclo siguiente pulsa Actualizar, re-ancla por contenido y lee.
   $script:reanclar = $true
   $script:refrescarYa = $true
+  # e1.15: si lo que fallaba era el fusionado sin filas, tenerlo a la vista no basta.
+  if ($script:recupExigeFilas -and -not (Recup-Hay-Filas $v)) { return (Fin-Recup 6 'detenido:sin-filas') }
   $script:errDesde = $null
   return (Fin-Recup 6 $(if ($aMano) { 'recuperado-periodo-a-mano' } elseif ($amplio) { 'recuperado-periodo-amplio' } else { 'recuperado' }))
 }
@@ -3362,6 +3492,11 @@ function Atiende-Recuperar([string]$errC, [bool]$clasico = $false) {
   $errAuto = $errC
   if (-not $errAuto -and $clasico) { $errAuto = 'otro-informe' }
   if (@($RECUP_ERRORES_AUTO) -contains $errAuto) { if (-not $script:errDesde) { $script:errDesde = $ahora } } else { $script:errDesde = $null }
+  # e1.15: el fusionado vacío cuenta solo mientras las Baader producen. Una lectura sana borra las fallas seguidas.
+  $script:recupExigeFilas = $false
+  if ($errAuto -eq 'sin-filas' -and $script:baaderProduce) { if (-not $script:sinFilasDesde) { $script:sinFilasDesde = $ahora } } else { $script:sinFilasDesde = $null }
+  if (-not $errAuto) { [void](Guarda-Fallas 0) }
+  if (-not $errAuto -or $errAuto -eq 'sin-filas') { $script:matrixAbierto = $null }
   if ($script:recarga) { return $out }
   $pedido = [string]$script:recuperarPedido
   if ($pedido) {
@@ -3379,15 +3514,38 @@ function Atiende-Recuperar([string]$errC, [bool]$clasico = $false) {
         return $out
       }
       if ($r.atendido) { Guarda-EstadoRecuperar $pedido }
+      if ([string]$r.resultado -like 'recuperado*') { [void](Guarda-Fallas 0) }
+      if ([int]$r.paso -ge 1) { $script:matrixAbierto = $null }
       $out.fin = [bool]$r.fin
       return $out
     }
   }
   $n = [int]$script:recuperarAuto
-  if ($n -ge 10 -and $script:errDesde -and ($ahora - $script:errDesde).TotalMinutes -ge $n) {
-    $r = Recuperar-Matrix '' ([bool]$script:recuperarCerrar)
-    $out.fin = [bool]$r.fin
+  if ($n -lt 10) { return $out }
+  $porError = [bool]($script:errDesde -and ($ahora - $script:errDesde).TotalMinutes -ge $n)
+  $porVacia = [bool]($script:sinFilasDesde -and ($ahora - $script:sinFilasDesde).TotalMinutes -ge [math]::Max($n, $RECUP_SIN_FILAS_MIN))
+  # e1.15: el lector acaba de abrir Matrix y quedó en otro informe.
+  $abierto = $script:matrixAbierto
+  $yaMismo = [bool]($abierto -and $errAuto -eq 'otro-informe' -and ($ahora - $abierto).TotalMinutes -lt $RECUP_ABIERTO_MIN)
+  if (-not ($porError -or $porVacia -or $yaMismo)) { return $out }
+  # La marca se gasta antes de intentar (aunque el intento reviente); vuelve solo si una barrera impidió intentarlo.
+  $script:matrixAbierto = $null
+  $script:recupExigeFilas = $porVacia
+  $r = Recuperar-Matrix '' ([bool]$script:recuperarCerrar) $yaMismo
+  $out.fin = [bool]$r.fin
+  $res = [string]$r.resultado
+  Anota-Fallas $res
+  if (-not $out.fin -and (Es-Falla-Recup $res) -and (Lee-Fallas) -ge $RECUP_FALLAS_REINICIO) {
+    $r2 = Reinicia-Matrix
+    if ($r2) {
+      $r = $r2
+      $out.fin = [bool]$r.fin
+      Anota-Fallas ([string]$r.resultado)
+      # La marca de esta apertura se conserva si una barrera frenó antes de los clics.
+      $abierto = $script:matrixAbierto
+    }
   }
+  if ([int]$r.paso -ge 1 -or [string]$r.resultado -eq 'tope-diario') { $script:matrixAbierto = $null } else { $script:matrixAbierto = $abierto }
   return $out
 }
 
@@ -3551,6 +3709,13 @@ $script:recupHasta = $null
 $script:recupFin = $false
 $script:estCActual = $null
 $script:refrescarYa = $false
+# e1.15: si las Baader producen (último envío), desde cuándo el fusionado está vacío produciendo, última apertura de Matrix
+# por el lector aún sin atender, si se reinició Matrix en esta recuperación y si la escalera debe ver filas.
+$script:baaderProduce = $false
+$script:sinFilasDesde = $null
+$script:matrixAbierto = $null
+$script:recupReinicio = $false
+$script:recupExigeFilas = $false
 try { [IO.File]::WriteAllText($archivoPid, [string]$PID, $UTF8) } catch { }
 $script:arranque = Modo-Arranque
 $script:actualiz = ''
@@ -3804,6 +3969,8 @@ while (-not $terminar) {
     $espera = 5
     $refrescar = (((Get-Date) - $script:ultRefresco).TotalSeconds -ge $cada)
   }
+  # e1.15: recién abierto Matrix, 5 min mirando cada minuto para recuperar apenas quede en otro informe.
+  if ([int]$script:recuperarAuto -ge 10 -and $script:matrixAbierto -and ((Get-Date) - $script:matrixAbierto).TotalMinutes -lt 5) { $espera = [math]::Min($espera, $ESPERA_VIVO) }
   # e1.12: tras recuperar, el ciclo siguiente va ya: pulsa «Actualizar» y re-ancla.
   if ($script:refrescarYa) { $script:refrescarYa = $false; $espera = 5; $refrescar = $true }
   try { Espera $espera } catch {

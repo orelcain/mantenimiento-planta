@@ -46,3 +46,31 @@ test('la ingesta lee los dos documentos sin caché, con try/catch, y los suma a 
   assert.ok(src.includes('espejoGraderMod.recuperarAutoDeConfig('))
   assert.ok(src.includes('...(recuperar || {}), ...(recuperarAuto || {})'))
 })
+
+// e1.15: pulso con lecturas cada minuto que terminan hace `hace` min; `cuentas` = acumulado de cada una.
+const pulso = (hace, cuentas) => {
+  const lecturas = cuentas.map((totalCycles, i) => ({ at: new Date(AHORA - (hace + cuentas.length - 1 - i) * 60_000).toISOString(), totalCycles }))
+  return { at: lecturas[lecturas.length - 1].at, lecturas }
+}
+
+test('baaderProduce: contador subiendo y fresco (≤5 min) = produce; basta un monitor', () => {
+  assert.deepStrictEqual(espejo.baaderProduce([pulso(1, [100, 140, 180])], AHORA), { baaderProduce: true })
+  assert.deepStrictEqual(espejo.baaderProduce([pulso(5, [100, 140, 180])], AHORA), { baaderProduce: true })
+  assert.deepStrictEqual(espejo.baaderProduce([{}, pulso(600, [1, 2]), pulso(1, [100, 140, 180])], AHORA), { baaderProduce: true })
+})
+
+test('baaderProduce: viejo, detenido, una sola subida, goteo, cambio de turno, lecturas antiguas o basura = no', () => {
+  for (const p of [pulso(6, [100, 140, 180]), pulso(-2, [100, 140, 180]), pulso(1, [180, 180, 180]), pulso(1, [100, 180, 180]), pulso(1, [100, 101, 102]), pulso(1, [900, 0, 0]), { at: 'x', lecturas: [] }, { at: new Date(AHORA).toISOString() }, null, undefined]) {
+    assert.strictEqual(espejo.baaderProduce([p], AHORA), null, JSON.stringify(p))
+  }
+  const reanuda = pulso(1, [100, 140, 180])
+  for (const l of reanuda.lecturas.slice(0, 2)) l.at = new Date(AHORA - 3 * 3600_000).toISOString()
+  assert.strictEqual(espejo.baaderProduce([reanuda], AHORA), null)
+  for (const malo of [null, undefined, {}, []]) assert.strictEqual(espejo.baaderProduce(malo, AHORA), null)
+})
+
+test('la ingesta pide el pulso solo con «Recuperar solo» encendido, con try/catch, y lo suma al final de la respuesta', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8')
+  assert.ok(/if \(recuperarAuto\) \{\s+try \{ produce = espejoGraderMod\.baaderProduce\(await espejoPulsos\(linea\), Date\.now\(\)\) \} catch/.test(src))
+  assert.ok(src.includes('...(recuperarAuto || {}), ...(produce || {}) })'))
+})
