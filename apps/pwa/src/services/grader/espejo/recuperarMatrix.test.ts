@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   UMBRAL_RANGO_HORAS,
   avisosMatrix,
+  botonEnEspera,
   estadoRecuperar,
   fraseRecuperacion,
   leeRecuperacion,
@@ -45,6 +46,22 @@ describe('lectorConRecuperar y minutos', () => {
 })
 
 describe('estadoRecuperar', () => {
+  it('e1.21: sin respuesta, el botón se libera a los 10 min; en curso, a los 20', () => {
+    const espera = (m: string, min: number) => { const t = P + min * 60_000; return botonEnEspera(base(m, P, 'e1.21', t), P, t) }
+    expect([espera('', 9), espera('', 11)]).toEqual([true, false])
+    expect(base('', P, 'e1.21', P + 11 * 60_000).detalle).toMatch(/pedirla de nuevo/)
+    const curso = `recup ${ISO} paso=3/6 en-curso 06:33`
+    expect([espera(curso, 15), espera(curso, 21)]).toEqual([true, false])
+    expect(espera(`recup ${ISO} paso=3/6 detenido:informes-no-despliega 06:33`, 3)).toBe(false)
+    expect([espera('recup auto paso=0/6 espera-uso 06:40', 11), espera('recup auto paso=2/6 en-curso 06:40', 11)]).toEqual([false, true])
+  })
+  it('e1.21: si «Recuperar solo» tapó la respuesta, a los 10 min se muestra lo que hizo', () => {
+    const m = 'recup auto paso=0/6 tope-diario 06:36'
+    expect(base(m, P, 'e1.21', P + 8 * 60_000).modo).toBe('pedida')
+    const e = base(m, P, 'e1.21', P + 11 * 60_000)
+    expect(e.modo).toBe('no-se-puede')
+    expect(e.detalle).toMatch(/cada 3 h/)
+  })
   it('sin pedido ni recuperación automática no hay estado', () => {
     expect(base(undefined, null).modo).toBe('ninguno')
     expect(base('abierto-por-lector 2026-12-05 06:00 esperando', null).modo).toBe('ninguno')

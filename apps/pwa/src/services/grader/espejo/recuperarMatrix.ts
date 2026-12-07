@@ -16,6 +16,10 @@ export const VERSION_CON_RECUPERAR = 'e1.12'
 export const VIGENCIA_PEDIDO_MS = 60 * 60 * 1000
 /** El lector toma el pedido en su próximo envío (cada 5 min). */
 export const ESPERA_ENVIO_MIN = 5
+/** Sin respuesta del lector en este plazo, el botón se libera. */
+export const LIBERA_BOTON_MIN = 10
+/** Una recuperación pedida que sigue «en curso» (puede incluir un reinicio de Matrix) bloquea el botón hasta aquí. */
+export const LIBERA_EN_CURSO_MIN = 20
 /** Sin filas nuevas con la tabla bien leída: desde aquí la ficha avisa (puede ser colación). */
 export const UMBRAL_SIN_FILAS_MIN = 30
 /** Rango de Matrix que vence en menos de estas horas: la ficha avisa. */
@@ -172,7 +176,7 @@ function desdeLectura(r: RecuperacionLeida, pedidoPor: string | null): EstadoRec
   }
   switch (r.resultado) {
     case 'reiniciando':
-      return { ...base, modo: 'en-curso', tono: 'info', etiqueta: 'En curso', titulo: 'Cerrando y abriendo Matrix', detalle: `${por} · falló dos veces seguidas y las Baader están produciendo.`, paso: 2 }
+      return { ...base, modo: 'en-curso', tono: 'info', etiqueta: 'En curso', titulo: 'Cerrando y abriendo Matrix', detalle: `${por} · Matrix no dejaba llegar al informe.`, paso: 2 }
     case 'en-curso': {
       const paso = Math.min(6, Math.max(1, r.paso))
       return {
@@ -210,7 +214,7 @@ function desdeLectura(r: RecuperacionLeida, pedidoPor: string | null): EstadoRec
     case 'tope-cierres':
       return { ...base, modo: 'no-se-puede', tono: 'warning', etiqueta: 'No se puede', titulo: 'Ya cerró Matrix 3 veces en 24 h', detalle: 'No lo cierra más hoy: hay que revisarlo en el PC de planta.', paso: null }
     case 'tope-diario':
-      return { ...base, modo: 'no-se-puede', tono: 'warning', etiqueta: 'No se puede', titulo: 'Ya llegó al tope de intentos de las últimas 24 h', detalle: 'Como mucho abre Matrix 6 veces al día y recupera 6 veces al día: hay que revisarlo en el PC de planta.', paso: null }
+      return { ...base, modo: 'no-se-puede', tono: 'warning', etiqueta: 'No se puede', titulo: 'Ya llegó al tope de intentos de las últimas 24 h', detalle: r.auto && r.paso === 0 ? 'Vuelve a intentar solo cada 3 h mientras las Baader produzcan.' : 'Como mucho abre Matrix 6 veces al día: hay que revisarlo en el PC de planta.', paso: null }
     default: {
       const crudo = r.resultado.startsWith('detenido:') ? r.resultado.slice('detenido:'.length) : r.resultado
       // Desde e1.12.1 el lector agrega «|<diagnóstico>» (ítem pulsado, encabezados que vio…) tras el motivo.
@@ -259,6 +263,9 @@ export function estadoRecuperar(e: EntradaEstadoRecuperar): EstadoRecuperar {
       }
     }
     if (leida && leida.pedido === iso) return desdeLectura(leida, nombre)
+    const libre = e.ahoraMs - e.pedidoEnMs! > LIBERA_BOTON_MIN * 60_000
+    // El lector escribe una sola clave: «Recuperar solo» puede haber tapado la respuesta del pedido. Se muestra lo último que hizo.
+    if (libre && leida?.auto) return desdeLectura(leida, null)
     const venceMs = e.pedidoEnMs! + ESPERA_ENVIO_MIN * 60_000
     return {
       ...NINGUNO,
@@ -266,11 +273,18 @@ export function estadoRecuperar(e: EntradaEstadoRecuperar): EstadoRecuperar {
       tono: 'neutral',
       etiqueta: 'Pedida',
       titulo: `Pedida a las ${hhmm(e.pedidoEnMs!)}${nombre ? ` por ${nombre}` : ''}`,
-      detalle: e.ahoraMs <= venceMs ? `El lector la toma en su próximo envío, hasta las ${hhmm(venceMs)}.` : 'El lector todavía no la tomó: revisa que esté vivo.',
+      detalle: e.ahoraMs <= venceMs ? `El lector la toma en su próximo envío, hasta las ${hhmm(venceMs)}.` : libre ? 'No llegó respuesta del lector. Puedes pedirla de nuevo.' : 'El lector todavía no la tomó: revisa que esté vivo.',
     }
   }
   if (leida && leida.auto) return desdeLectura(leida, null)
   return NINGUNO
+}
+
+/** ¿El botón «Recuperar Matrix» sigue esperando? Un pedido sin respuesta lo libera a los 10 min (antes, 1 h). */
+export function botonEnEspera(estado: EstadoRecuperar, pedidoEnMs: number | null, ahoraMs: number): boolean {
+  const min = pedidoEnMs === null ? Infinity : (ahoraMs - pedidoEnMs) / 60_000
+  if (estado.modo === 'en-curso') return estado.auto || min <= LIBERA_EN_CURSO_MIN
+  return (estado.modo === 'pedida' || estado.modo === 'espera') && min <= LIBERA_BOTON_MIN
 }
 
 /** Frase corta para la fila «Matrix» cuando la clave trae una recuperación (la usa `fraseMatrix`). */
