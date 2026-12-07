@@ -121,7 +121,7 @@ function hhmm(ms: number): string {
 function motivoDetenido(motivo: string): { causa: string; consejo: string } {
   switch (motivo) {
     case 'informes-no-despliega':
-      return { causa: '«Informes» no se desplegó', consejo: 'Hay que abrir «Informes» a mano una vez en el PC de planta y revisar que no haya un cuadro encima de Matrix.' }
+      return { causa: '«Informes» no se desplegó', consejo: 'Repite con la casilla de cerrarlo y abrirlo marcada.' }
     case 'lista-distinta':
       return { causa: 'la lista de «Informes» es distinta a la de siempre y no probó a ciegas', consejo: 'Revisa en el PC de planta que arriba a la derecha de Matrix diga STATICGRADER1 [3943] y elige el informe fusionado a mano.' }
     case 'otro-equipo':
@@ -150,7 +150,7 @@ function motivoDetenido(motivo: string): { causa: string; consejo: string } {
     case 'tabla-vacia':
       return { causa: 'Matrix muestra la tabla vacía y sin columnas', consejo: 'Hay que revisar Matrix en el PC de planta: puede estar sin conexión o con un cuadro encima.' }
     case 'no-responde':
-      return { causa: 'Matrix no responde', consejo: 'Repite con «Si no responde, cerrarlo y abrirlo» marcada, o ciérralo en el PC de planta.' }
+      return { causa: 'Matrix no responde', consejo: 'Repite con «Si no responde o «Informes» no abre, cerrarlo y abrirlo» marcada, o ciérralo en el PC de planta.' }
     case 'sin-pid':
       return { causa: 'no pudo identificar el proceso de Matrix', consejo: 'Ábrelo una vez a mano en el PC de planta para que el lector guarde su ruta.' }
     case 'sin-ventana':

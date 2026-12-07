@@ -151,8 +151,8 @@ export function MatrixEnPlantaVista({ lector, ahoraMs, pedido, auto, ocupado, er
           <RotateCcw aria-hidden />Recuperar Matrix
         </Button>
         <label className="flex min-h-11 items-center gap-3 text-footnote">
-          <Checkbox checked={cerrar} onCheckedChange={(v) => setCerrar(v === true)} aria-label="Si no responde, cerrarlo y abrirlo" />
-          <span>Si no responde, cerrarlo y abrirlo</span>
+          <Checkbox checked={cerrar} onCheckedChange={(v) => setCerrar(v === true)} aria-label="Si no responde o «Informes» no abre, cerrarlo y abrirlo" />
+          <span>Si no responde o «Informes» no abre, cerrarlo y abrirlo</span>
         </label>
         <p className="text-footnote text-muted-foreground">
           Deja Matrix en el informe fusionado con «Últimas 24 horas». El lector toma el pedido en su próximo envío, hasta {ESPERA_ENVIO_MIN} min. Nunca escribe al grader.

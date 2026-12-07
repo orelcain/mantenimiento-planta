@@ -5,8 +5,8 @@ import { VIGENCIA_ALTA_MIN, esVersionValida, instaladorConAlta, versionDeLector 
 const CODIGO = 'a'.repeat(43)
 
 describe('versionDeLector', () => {
-  it('el instalador real declara e1.19', () => {
-    expect(versionDeLector(INSTALAR_LECTOR_ESPEJO_PS1)).toBe('e1.19')
+  it('el instalador real declara e1.20', () => {
+    expect(versionDeLector(INSTALAR_LECTOR_ESPEJO_PS1)).toBe('e1.20')
   })
 
   it('lee la línea aunque no sea la primera y tolere CRLF', () => {

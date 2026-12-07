@@ -64,7 +64,7 @@ function quien(): { uid: string; nombre: string } {
   return { uid: u.uid, nombre: (u.displayName || u.email || '').slice(0, 60) }
 }
 
-/** «Recuperar Matrix»: `cerrar` solo si la persona marcó «Si no responde, cerrarlo y abrirlo». */
+/** «Recuperar Matrix»: `cerrar` solo si la persona marcó «Si no responde o «Informes» no abre, cerrarlo y abrirlo». */
 export async function pedirRecuperarMatrix(linea: string, cerrar: boolean): Promise<void> {
   const u = quien()
   await setDoc(doc(db, 'graderEspejoRecuperar', linea), {

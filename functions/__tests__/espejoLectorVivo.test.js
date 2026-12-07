@@ -84,7 +84,7 @@ test('Espera-Ciclo: 10 s mientras dura el plazo, ESPEJO_CADA fuera de él; nunca
 })
 
 test('el lector usa Espera-Ciclo para esperar, informa «vivo» en el latido y es e1.8', () => {
-  assert.match(LECTOR, /^\$VERSION = 'e1\.19'$/m)
+  assert.match(LECTOR, /^\$VERSION = 'e1\.20'$/m)
   assert.match(LECTOR, /^\$ESPERA_VIVO = 10$/m)
   assert.match(LECTOR, /^\$ESPERA_MINUTO = 60$/m)
   // e1.17: con error, envío fallido o sesión bloqueada no se insiste cada 10 s.
