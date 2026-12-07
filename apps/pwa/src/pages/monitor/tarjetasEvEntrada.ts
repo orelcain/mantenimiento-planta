@@ -81,6 +81,12 @@ export function graderDelTurno<G extends { min?: { t0Min: number } | null }>(g: 
   return t0 >= ventana.startMs - 2 * HORA_MS && t0 < ventana.endMs ? g : null
 }
 
+/** El Grader más nuevo del turno que se mira: el de la última lectura del PC de planta si es de ese turno y no va detrás del publicado. */
+export function graderMasNuevo<G extends { piezas: number }>(publicado: G | null | undefined, vivo: { graderTurno?: string; grader?: G | null } | null | undefined, shiftDocId: string | null | undefined): G | null {
+  const v = vivo?.grader && shiftDocId && vivo.graderTurno === shiftDocId ? vivo.grader : null
+  return v && v.piezas >= (publicado?.piezas ?? 0) ? v : publicado ?? null
+}
+
 /** Arma la entrada de las tarjetas; null si faltan la ventana del turno o las máquinas. */
 export function entradaDesdeLive(args: {
   live: LiveTarjetas

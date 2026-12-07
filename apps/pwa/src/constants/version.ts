@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.45.2' as const
+export const APP_VERSION = '4.46.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-07' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Monitor Eviscerado: Resultado del turno muestra la proyección al cierre' as const
+export const VERSION_NAME = 'Monitor en vivo: Baader y Grader avanzan juntos y Resultado dice cómo terminará el turno' as const
 
 /**
  * Nota:
