@@ -62,6 +62,10 @@ $archivoRecuperaciones = Join-Path $dir 'recuperaciones.json'
 $archivoRevocada = Join-Path $dir 'REVOCADA'
 $archivoFallas = Join-Path $dir 'recuperar-fallas.txt'
 $archivoLatido = Join-Path $dir 'latido.txt'
+$archivoRecupParadas = Join-Path $dir 'recuperaciones-paradas.json'
+$archivoLista = Join-Path $dir 'lista-informes.txt'
+[IO.File]::WriteAllText($archivoLista, '3', $UTF8)
+$script:listaMirada = $null
 function Escribe-Latido([string]$t) { }
 function Sesion-Bloqueada { return $false }
 $script:marcaRecarga = ''
@@ -208,7 +212,7 @@ const veces = (variable, ...horas) =>
   `[IO.File]::WriteAllText(${variable}, ('{"veces":["' + ($v -join '","') + '"]}'), $UTF8)`
 
 test('la versión del lector es e1.16 y Paso-Periodo (e1.9) no se tocó: la hermana forzada es otra función', () => {
-  assert.strictEqual(VERSION, 'e1.17')
+  assert.strictEqual(VERSION, 'e1.18')
   assert.ok(LECTOR.includes('function Elige-Periodo-Forzado('))
   const paso = funcion('Paso-Periodo')
   assert.ok(!paso.includes('forzar') && !paso.includes('Forzado'))
@@ -369,7 +373,7 @@ test('detiene en el 3 si «Informes» no se despliega: sin clic al ítem, sin pe
     'Resumen $r',
     "'reanclar=' + $script:reanclar",
   ].join('\n'))
-  assert.strictEqual(salida[0], 'res=detenido:informes-no-despliega paso=3 atendido=True bit=muestra,clic:cat,oculta')
+  assert.strictEqual(salida[0], 'res=detenido:informes-no-despliega paso=3 atendido=True bit=muestra,clic:cat,clic:cat,oculta')
   assert.strictEqual(salida[1], 'reanclar=False')
 })
 
@@ -459,6 +463,7 @@ test('e1.12.1 · nunca pulsa más de 3 ítems aunque haya 10, y nunca uno deshab
   const salida = correr([
     "$script:cargaFusion = $false",
     "function Recup-Informes($v) { return @{ cat = 'cat'; area = 'area'; items = @('i1','i2','i3','i4','i5','i6','i7','i8','i9','i10') } }",
+    'Guarda-Lista 10 $false',
     "function Info-Item($el) { if ($el -eq 'area') { return @{ habilitado = $true; rect = @{ x = 0.0; y = 0.0; w = 200.0; h = 300.0 } } }; $hab = ($el -ne 'i10' -and $el -ne 'i8'); return @{ habilitado = $hab; rect = @{ x = 0.0; y = 10.0; w = 200.0; h = 35.0 } } }",
     `$r = Recuperar-Matrix '${PEDIDO}' $false`,
     'Resumen $r',
@@ -636,7 +641,7 @@ test('regla automática: apagada, bajo el umbral y con «sin filas nuevas» (err
 
 test('regla automática: con el error sostenido ≥ N min y el PC sin uso actúa, SIN cerrar Matrix, y deja «recup auto …»', { skip: !PS }, () => {
   const salida = correr([
-    "$script:informe = 'otro'; $script:recuperarAuto = 15",
+    "$script:informe = 'otro'; $script:recuperarAuto = 15; $script:baaderProduce = $true",
     '$script:errDesde = (Get-Date).AddMinutes(-16)',
     "[void](Atiende-Recuperar 'otro-informe'); 'a: ' + ($script:bit -join ',')",
     "'texto=' + $script:matrixTexto.Split(' ')[1] + ' ' + $script:matrixTexto.Split(' ')[3]",
@@ -771,7 +776,7 @@ test('e1.13 · regla automática: el clásico leído sin error cuenta como «otr
     "[void](Atiende-Recuperar '' $true); 'a: [' + ($script:bit -join ',') + '] cuenta=' + [bool]$script:errDesde",
     '$script:errDesde = (Get-Date).AddMinutes(-16)',
     "[void](Atiende-Recuperar '' $true); 'b: ' + ($script:bit -join ',') + ' ' + $script:matrixTexto.Split(' ')[3]",
-    "$script:informe = 'pieza'; $script:bit.Clear(); Remove-Item $archivoRecuperaciones; $script:errDesde = (Get-Date).AddMinutes(-16)",
+    "$script:informe = 'pieza'; $script:bit.Clear(); Remove-Item $archivoRecupParadas; $script:errDesde = (Get-Date).AddMinutes(-16)",
     "[void](Atiende-Recuperar ''); 'c: [' + ($script:bit -join ',') + '] errDesde=[' + $script:errDesde + ']'",
   ].join('\n'))
   assert.strictEqual(salida[0], 'a: [] cuenta=True')
@@ -824,7 +829,7 @@ test('e1.14 · regla automática: «tabla-vacia» cuenta como error recuperable;
     "[void](Atiende-Recuperar 'sin-filas'); 'a: [' + ($script:bit -join ',') + '] ' + [bool]$script:errDesde",
     "$script:errDesde = (Get-Date).AddMinutes(-16); [void](Atiende-Recuperar 'tabla-vacia'); 'b: ' + ($script:bit -join ',')",
     "$script:bit.Clear(); $script:errDesde = (Get-Date).AddMinutes(-16); $script:informe = 'vacia'; [void](Atiende-Recuperar 'tabla-vacia'); 'c: [' + ($script:bit -join ',') + ']'",
-    "Remove-Item $archivoRecuperaciones; $script:recarga = @{}; [void](Atiende-Recuperar 'tabla-vacia'); 'd: [' + ($script:bit -join ',') + ']'",
+    "Remove-Item $archivoRecupParadas; $script:recarga = @{}; [void](Atiende-Recuperar 'tabla-vacia'); 'd: [' + ($script:bit -join ',') + ']'",
   ].join('\n'))
   assert.deepStrictEqual(salida, ['a: [] False', 'b: clic:i3,actualiza,periodo:Última semana,actualiza', 'c: []', 'd: []'])
 })
@@ -1013,7 +1018,7 @@ const REINICIO = [
   "$script:informe = 'otro'; $script:cargaFusion = $false; $script:recuperarAuto = 15; $script:baaderProduce = $true; $script:sirveReabrir = $true",
   "function Lanza-Minimizado([string]$ruta) { $script:bit.Add('abre'); Add-Proc 300 $ruta $true; $script:informe = 'otro'; $script:cargaFusion = [bool]$script:sirveReabrir; return $true }",
   "function Corta { return (@($script:bit | Where-Object { $_ -match '^(cierra|abre)' }) -join ',') }",
-  "function A([string]$e = 'otro-informe') { Remove-Item $archivoRecuperaciones -ErrorAction SilentlyContinue; $script:bit.Clear(); $script:errDesde = (Get-Date).AddMinutes(-60); [void](Atiende-Recuperar $e); return ('[' + (Corta) + '] f=' + (Lee-Fallas) + ' ' + ($script:matrixTexto.Split(' ')[3] -replace '\\|.*$', '')) }",
+  "function A([string]$e = 'otro-informe') { Remove-Item $archivoRecuperaciones, $archivoRecupParadas -ErrorAction SilentlyContinue; $script:bit.Clear(); $script:errDesde = (Get-Date).AddMinutes(-60); [void](Atiende-Recuperar $e); return ('[' + (Corta) + '] f=' + (Lee-Fallas) + ' ' + ($script:matrixTexto.Split(' ')[3] -replace '\\|.*$', '')) }",
   "function Cierres { return (Lee-VecesDe $archivoCierres (Get-Date)).Count }",
 ].join('\n')
 
@@ -1094,11 +1099,11 @@ test('e1.16 · el contador vuelve a cero con una lectura sana, al recuperar (sol
     "P; [void](Atiende-Recuperar ''); 'sana=' + (Lee-Fallas)",
     'P; $script:cargaFusion = $true; A',
     `P; $script:informe = 'otro'; $script:recuperarPedido = '${PEDIDO}'; [void](Atiende-Recuperar 'otro-informe'); 'mano=' + (Lee-Fallas); $script:recuperarPedido = ''`,
-    "P; $script:informe = 'otro'; $script:desplegado = $false; $script:catClicFunciona = $false; A",
+    "P; $script:informe = 'otro'; function Recup-Pulsa-Item($v, [int]$i) { return 'detenido:clic-no-enviado' }; A",
     'P; $script:sinUso = 5; A',
     "P; [void](Atiende-Recuperar 'sin-boton'); 'otro-error=' + (Lee-Fallas)",
   ].join('\n'))
-  assert.deepStrictEqual(salida, ['sana=0', '[] f=0 recuperado', 'mano=0', '[] f=0 detenido:informes-no-despliega', '[] f=1 espera-uso', 'otro-error=1'])
+  assert.deepStrictEqual(salida, ['sana=0', '[] f=0 recuperado', 'mano=0', '[] f=0 detenido:clic-no-enviado', '[] f=1 espera-uso', 'otro-error=1'])
 })
 
 test('e1.16 · el pedido manual fallido no cuenta ni reinicia', { skip: !PS }, () => {
@@ -1110,7 +1115,7 @@ test('e1.16 · el pedido manual fallido no cuenta ni reinicia', { skip: !PS }, (
 const ABRE = "$script:informe = 'otro'; $script:recuperarAuto = 15; [void](Abre-Matrix (Get-Date)); $script:bit.Clear(); function B([string]$e = 'otro-informe') { $script:bit.Clear(); [void](Atiende-Recuperar $e); return ('[' + ($script:bit -join ',') + ']') }"
 test('e1.16 · recién abierto por el lector y en otro informe: UN intento inmediato (sin N min ni los 30 de espacio) que cuenta en el tope', { skip: !PS }, () => {
   const salida = correr([
-    ABRE, '$script:cargaFusion = $false; $script:hayBoton = $false', veces('$archivoRecuperaciones', 0.1),
+    ABRE, '$script:cargaFusion = $false; $script:hayBoton = $false; $script:baaderProduce = $true', veces('$archivoRecuperaciones', 0.1),
     "B 'sin-tabla'", 'B', 'B', "'rec=' + (Lee-VecesDe $archivoRecuperaciones (Get-Date)).Count",
   ].join('\n'), { procs: false })
   assert.deepStrictEqual(salida, ['[]', '[clic:i3,clic:i2,clic:i1,clic:i3]', '[]', 'rec=2'])
@@ -1160,3 +1165,128 @@ test('e1.16 · Envia: `baaderProduce` vale solo en la respuesta de ese envío; s
   assert.deepStrictEqual(salida, ['True', 'False', 'True', 'False'])
 })
 // ---- fin e1.16 ----
+
+// ---- e1.18: lista distinta, Baader paradas e «Informes» que no abre ----
+const CANT = (n) => `$script:lst = @(1..${n} | ForEach-Object { 'i' + $_ }); function Recup-Informes($v) { return @{ cat = 'cat'; area = 'area'; items = $script:lst } }; function Info-Item($el) { return @{ habilitado = $true; rect = @{ x = 0.0; y = 10.0; w = 200.0; h = 35.0 } } }`
+const LISTA = "'lista=' + $(if (Test-Path $archivoLista) { [IO.File]::ReadAllText($archivoLista) } else { '-' })"
+
+test('e1.18 · lista distinta a la buena y sin nombres (07-12: 13 en vez de 23): no pulsa NADA, lo dice y deja la lista en duda', { skip: !PS }, () => {
+  const salida = correr([CANT(13), 'Guarda-Lista 23 $false', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', '$script:matrixTexto', LISTA].join('\n'))
+  assert.strictEqual(salida[0], 'res=detenido:lista-distinta|hay=13,hab=13,buena=23 paso=4 atendido=True bit=')
+  assert.ok(FORMATO_MATRIX.test(salida[1]) && salida[1].length <= 200, salida[1])
+  assert.strictEqual(salida[2], 'lista=23 ?')
+})
+
+test('e1.18 · primera vez, sin referencia: con los 23 de planta prueba y guarda; con otra cantidad no pulsa', { skip: !PS }, () => {
+  const va = correr([CANT(23), 'Remove-Item $archivoLista', "function Recup-Clic($el) { $script:bit.Add('clic:' + $el); if ($el -eq 'i23') { $script:informe = 'fusion' }; return '' }", `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', LISTA].join('\n'))
+  assert.deepStrictEqual(va, ['res=recuperado paso=6 atendido=True bit=clic:i23,periodo:Últimas 24 horas', 'lista=23'])
+  const no = correr(['Remove-Item $archivoLista', `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r'].join('\n'))
+  assert.strictEqual(no[0], 'res=detenido:lista-distinta|hay=3,hab=3,buena=23 paso=4 atendido=True bit=')
+})
+
+test('e1.18 · hallado por nombre, la lista distinta no estorba y queda como la buena', { skip: !PS }, () => {
+  const salida = correr(['Guarda-Lista 23 $false', `$script:nombresItems = @{ i3 = '${FUSION_NOMBRE}' }`, `$r = Recuperar-Matrix '${PEDIDO}' $false`, 'Resumen $r', LISTA].join('\n'))
+  assert.deepStrictEqual(salida, ['res=recuperado paso=6 atendido=True bit=clic:i3,periodo:Últimas 24 horas', 'lista=3'])
+})
+
+test('e1.18 · archivo de lista ilegible = sin referencia', { skip: !PS }, () => {
+  const salida = correr(["foreach ($x in @('', 'abc', '0', '23 x', '-4')) { [IO.File]::WriteAllText($archivoLista, $x, $UTF8); $l = Lee-Lista; '' + $l.n + ' ' + $l.duda }", "[IO.File]::WriteAllText($archivoLista, '17 ?', $UTF8); $l = Lee-Lista; '' + $l.n + ' ' + $l.duda"].join('\n'))
+  assert.deepStrictEqual(salida, ['23 True', '23 True', '23 True', '23 True', '23 True', '17 True'])
+})
+
+test('e1.18 · aprende la lista sin clics: solo en duda, con el fusionado sano a la vista, «Informes» desplegado y cada 30 min', { skip: !PS }, () => {
+  const salida = correr([
+    "$script:informe = 'fusion'", 'Guarda-Lista 9 $false',
+    `[void](Atiende-Recuperar ''); 'firme ' + (${LISTA})`,
+    'Guarda-Lista 9 $true',
+    `[void](Atiende-Recuperar 'otro-informe'); 'error ' + (${LISTA})`,
+    `[void](Atiende-Recuperar '' $true); 'clasico ' + (${LISTA})`,
+    `$script:bloqueada = $true; [void](Atiende-Recuperar ''); $script:bloqueada = $false; 'bloqueada ' + (${LISTA})`,
+    `$script:desplegado = $false; [void](Atiende-Recuperar ''); $script:desplegado = $true; 'plegado ' + (${LISTA})`,
+    `[void](Atiende-Recuperar ''); 'espacio ' + (${LISTA})`,
+    `$script:listaMirada = (Get-Date).AddMinutes(-31); [void](Atiende-Recuperar ''); 'aprende ' + (${LISTA})`,
+    "'bit=[' + ($script:bit -join ',') + ']'",
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['firme lista=9', 'error lista=9 ?', 'clasico lista=9 ?', 'bloqueada lista=9 ?', 'plegado lista=9 ?', 'espacio lista=9 ?', 'aprende lista=3', 'bit=[]'])
+})
+
+test('e1.18 · la lista distinta cuenta como falla: a la segunda reinicia (con sus barreras) y no pulsa a ciegas tampoco después', { skip: !PS }, () => {
+  const salida = correr([REINICIO, 'Guarda-Lista 23 $false', 'A', '$script:sinUso = 5; A; $script:sinUso = 900', 'A', "'clics=' + @($script:bit | Where-Object { $_ -like 'clic:*' }).Count"].join('\n'))
+  assert.deepStrictEqual(salida, ['[] f=1 detenido:lista-distinta', '[] f=1 espera-uso', '[cierra:100,abre] f=1 detenido:reinicio-lista-distinta', 'clics=0'])
+})
+
+// V: un intento automático con el espacio de 30 min ya cumplido (sin borrar las cuentas).
+const CUENTAS = [
+  "$script:informe = 'otro'; $script:cargaFusion = $false; $script:hayBoton = $false; $script:recuperarAuto = 15",
+  "function V { $script:bit.Clear(); $script:errDesde = (Get-Date).AddMinutes(-60); [void](Atiende-Recuperar 'otro-informe'); return ('' + [bool]($script:bit.Count) + ' dia=' + (Lee-VecesDe $archivoRecuperaciones (Get-Date)).Count + ' paradas=' + (Lee-VecesDe $archivoRecupParadas (Get-Date)).Count + ' ' + ($script:matrixTexto.Split(' ')[3] -replace '\\|.*$', '')) }",
+].join('\n')
+test('e1.18 · Baader paradas: no gasta el tope diario, tiene 3 intentos aparte y después espera; al producir vuelve a intentar', { skip: !PS }, () => {
+  const salida = correr([
+    CUENTAS, veces('$archivoRecupParadas', 2, 3), 'V', veces('$archivoRecupParadas', 1, 2, 3), 'V', 'V',
+    '$script:baaderProduce = $true', 'V',
+    '$script:baaderProduce = $false', 'V',
+  ].join('\n'))
+  assert.deepStrictEqual(salida, [
+    'True dia=0 paradas=3 detenido:no-cargo-fusionado',
+    'False dia=0 paradas=3 espera-baader',
+    'False dia=0 paradas=3 espera-baader',
+    // Las fallas con la planta parada cuentan: al producir, la siguiente ya reinicia Matrix.
+    'True dia=1 paradas=3 detenido:reinicio-no-cargo-fusionado',
+    'False dia=1 paradas=3 espera-baader',
+  ])
+})
+
+test('e1.18 · Baader paradas: el espacio de 30 min vale entre las dos cuentas, el tope diario manda y sin poder anotar no intenta', { skip: !PS }, () => {
+  const salida = correr([
+    CUENTAS, veces('$archivoRecupParadas', 0.2), "$script:baaderProduce = $true; V",
+    'Remove-Item $archivoRecupParadas', veces('$archivoRecuperaciones', 0.2), '$script:baaderProduce = $false; V',
+    veces('$archivoRecuperaciones', 1, 2, 3, 4, 5, 6), 'V',
+    'Remove-Item $archivoRecuperaciones', "$archivoRecupParadas = Join-Path $dir 'no-existe\\p.json'", 'V',
+  ].join('\n'))
+  assert.deepStrictEqual(salida.map((s) => s.trim()), ['False dia=0 paradas=1', 'False dia=1 paradas=0', 'False dia=6 paradas=0 tope-diario', 'False dia=0 paradas=0 espera-baader'])
+})
+
+test('e1.18 · Baader paradas: PC en uso no gasta ninguna cuenta, y el pedido manual no pasa por ellas', { skip: !PS }, () => {
+  const salida = correr([
+    CUENTAS, '$script:sinUso = 5', 'V', '$script:sinUso = 900', veces('$archivoRecupParadas', 1, 2, 3),
+    `$script:recuperarPedido = '${PEDIDO}'`, 'V',
+  ].join('\n'))
+  assert.deepStrictEqual(salida, ['False dia=0 paradas=0 espera-uso', 'True dia=0 paradas=3 detenido:no-cargo-fusionado'])
+})
+
+// Categoría simulada que ALTERNA con cada clic; $script:demora = segundos que tarda en mostrarse el cambio.
+const ALTERNA = [
+  "$script:abierto = $false; $script:sordos = 0; $script:demora = 0; $script:cambioEn = 0.0",
+  "function Recup-Clic($el) { $script:bit.Add('clic:' + $el); if ($el -eq 'cat') { if ($script:sordos -gt 0) { $script:sordos-- } else { $script:abierto = -not $script:abierto; $script:cambioEn = $script:tiempo + $script:demora } } elseif ($el -eq 'i3') { $script:informe = 'fusion' }; return '' }",
+  "function Recup-Informes($v) { $script:desplegado = [bool]$(if ($script:tiempo -ge $script:cambioEn) { $script:abierto } else { -not $script:abierto }); return @{ cat = 'cat'; area = 'area'; items = @('i1', 'i2', 'i3') } }",
+  "function Va { $r = Recuperar-Matrix '" + PEDIDO + "' $false; return ($r.resultado + ' ' + ($script:bit -join ',')) }",
+].join('\n')
+test('e1.18 · «Informes»: si el primer clic no llega, el segundo lo abre', { skip: !PS }, () => {
+  assert.strictEqual(correr([ALTERNA, '$script:desplegado = $false; $script:sordos = 1', 'Va'].join('\n'))[0], 'recuperado clic:cat,clic:cat,clic:i3,periodo:Últimas 24 horas')
+})
+
+test('e1.18 · «Informes»: un menú lento (hasta 10 s) no recibe el segundo clic, que lo plegaría', { skip: !PS }, () => {
+  for (const s of [0, 4, 6, 9]) {
+    assert.strictEqual(correr([ALTERNA, `$script:desplegado = $false; $script:demora = ${s}`, 'Va'].join('\n'))[0], 'recuperado clic:cat,clic:i3,periodo:Últimas 24 horas', `demora ${s}`)
+  }
+})
+
+test('e1.18 · «Informes»: con Matrix colgado no repite el clic; nunca más de dos', { skip: !PS }, () => {
+  const colgado = correr([ALTERNA, "$script:sordos = 9", "function Recup-Clic($el) { $script:bit.Add('clic:' + $el); $script:procs[0].Responde = $false; return '' }", 'Va'].join('\n'))
+  assert.strictEqual(colgado[0], 'detenido:informes-no-despliega clic:cat')
+  assert.strictEqual(correr([ALTERNA, '$script:sordos = 9', 'Va'].join('\n'))[0], 'detenido:informes-no-despliega clic:cat,clic:cat')
+})
+
+test('e1.18 · «Informes» no abre: deja en el log el menú y las ventanas de Matrix, con el prefijo que viaja en «Pedir log»', { skip: !PS }, () => {
+  const salida = correr([ALTERNA, '$script:sordos = 9', '[void](Va)', "$script:logs | Where-Object { $_ -like '*no abrió*' -or $_ -like '*ventanas de Matrix*' }"].join('\n'))
+  assert.strictEqual(salida.length, 2)
+  assert.match(salida[0], /^recuperar: «Informes» no abrió: clics=2, ítems=3, categoría en .*, minimizada=False, cuadros=\[.*\]$/)
+  assert.match(salida[1], /^recuperar: ventanas de Matrix: \d+ \[/)
+})
+
+test('e1.18 · «Informes» no abre dos veces seguidas en automático: reinicia Matrix y completa; sin producir o en uso, no', { skip: !PS }, () => {
+  const P = "$script:desplegado = $false; $script:catClicFunciona = $false; function Lanza-Minimizado([string]$ruta) { $script:bit.Add('abre'); Add-Proc 300 $ruta $true; $script:catClicFunciona = $true; $script:cargaFusion = $true; return $true }"
+  assert.deepStrictEqual(correr([REINICIO, P, 'A', 'A'].join('\n')), ['[] f=1 detenido:informes-no-despliega', '[cierra:100,abre] f=0 recuperado-reinicio'])
+  assert.deepStrictEqual(correr([REINICIO, P, '$script:baaderProduce = $false', 'A', 'A', '$script:baaderProduce = $true; $script:sinUso = 5', 'A'].join('\n')), ['[] f=1 detenido:informes-no-despliega', '[] f=2 detenido:informes-no-despliega', '[] f=2 espera-uso'])
+})
+// ---- fin e1.18 ----

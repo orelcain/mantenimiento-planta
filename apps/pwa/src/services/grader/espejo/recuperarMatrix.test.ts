@@ -115,6 +115,16 @@ describe('estadoRecuperar', () => {
     expect(auto('detenido:no-cerro', 2).titulo).toContain('no se dejó cerrar')
     expect(auto('detenido:sin-registro', 2).detalle).toContain('Matrix quedó como estaba')
   })
+  it('e1.18: lista de informes distinta (también tras reiniciar) y Baader paradas', () => {
+    const auto = (x: string, paso: number) => base(`recup auto paso=${paso}/6 ${x} 08:22`, null, 'e1.18')
+    const d = auto('detenido:lista-distinta|hay=13,hab=13,buena=23', 4)
+    expect(d.titulo).toBe('Se detuvo en el paso 4: la lista de «Informes» es distinta a la de siempre y no probó a ciegas')
+    expect(d.detalle).toContain('con qué usuario está abierto Matrix')
+    expect(d.detalle).toContain('Diagnóstico: hay=13,hab=13,buena=23.')
+    expect(auto('detenido:reinicio-lista-distinta|hay=13,hab=13,buena=23', 4).detalle).toMatch(/^Cerró y abrió Matrix, pero no bastó\./)
+    const e = auto('espera-baader', 0)
+    expect([e.modo, e.titulo, e.auto]).toEqual(['espera', 'Las Baader están paradas', true])
+  })
   it('en espera: PC en uso o sesión bloqueada (el pedido sigue vigente y se reintenta)', () => {
     expect(base(`recup ${ISO} paso=0/6 espera-uso 06:33`).modo).toBe('espera')
     expect(base(`recup ${ISO} paso=0/6 bloqueada 06:33`).modo).toBe('espera')

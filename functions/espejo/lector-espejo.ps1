@@ -211,7 +211,16 @@ $ErrorActionPreference = 'Continue'
 # e1.17 — en vivo, 10 s entre lecturas en vez de 60 (07-12, Orel: gates y Puerta 0 lo más al día posible).
 #   · La lectura sigue tomando ~43 s (no se toca la espera de 30 s del fusionado): el ciclo baja de ~101 a ~53 s.
 #   · Tras un ciclo con error, un envío fallido o la sesión bloqueada, vuelve a 60 s. Recarga y Matrix recién abierto, igual que antes.
-$VERSION = 'e1.17'
+# e1.18 — «Recuperar» tras el 07-12 (Matrix quedó en otro informe y con otra lista en «Informes»).
+#   · Sin nombre que calce y con otra cantidad de informes que la última buena (lista-informes.txt; sin archivo, los 23 de
+#     planta), no pulsa nada: «detenido:lista-distinta». La lista buena se aprende al recuperar y, si falta o está en duda,
+#     mirando «Informes» (sin clics) cuando el fusionado se lee bien.
+#   · Con las Baader paradas los intentos automáticos no gastan los 6 del día: llevan cuenta propia (3 en 24 h, en
+#     recuperaciones-paradas.json) y el mismo espacio de 30 min. Agotada: «espera-baader».
+#   · Si «Informes» no abre: un segundo clic (tras 5 s y mirando antes, para no plegarlo), las ventanas de Matrix al log, y
+#     cuenta como falla para el reinicio automático. «lista-distinta» también cuenta.
+#   · Sin claves nuevas en el latido. Plomería probada con arnés; sin verificar en el Matrix de planta.
+$VERSION = 'e1.18'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -310,6 +319,9 @@ $archivoCierres = Join-Path $dir 'cierres.json'
 $archivoRecuperaciones = Join-Path $dir 'recuperaciones.json'
 # e1.16: fallas seguidas de la recuperación automática.
 $archivoFallas = Join-Path $dir 'recuperar-fallas.txt'
+# e1.18: cantidad de informes de la última lista buena, e intentos automáticos con las Baader paradas.
+$archivoLista = Join-Path $dir 'lista-informes.txt'
+$archivoRecupParadas = Join-Path $dir 'recuperaciones-paradas.json'
 # e1.13: intentos de elegir el periodo en el ciclo normal (últimas 24 h).
 $archivoPeriodoRueda = Join-Path $dir 'periodo-rueda.json'
 # e1.16.1: último pedido de log atendido.
@@ -2552,6 +2564,13 @@ $RECUP_ERRORES_AUTO = @('sin-matrix', 'sin-tabla', 'tabla-vacia', 'otro-informe'
 $RECUP_FALLAS_REINICIO = 2
 $RECUP_SIN_FILAS_MIN = 30
 $RECUP_ABIERTO_MIN = 30
+# e1.18: informes de la lista buena mientras no haya una guardada (planta: 23 el 05-12 y el 07-12), cada cuánto se vuelve a
+# mirar para aprenderla, intentos con las Baader paradas en 24 h, clics a «Informes» y pausa antes de repetir el clic.
+$RECUP_LISTA_PLANTA = 23
+$RECUP_LISTA_CADA_MIN = 30
+$RECUP_TOPE_PARADAS = 3
+$RECUP_CLICS_INFORMES = 2
+$RECUP_CLIC_PAUSA_SEG = 5
 
 # Enteros y booleanos de la respuesta CRUDA de la función (como Iso-Pedido: sin convertir tipos).
 function Campo-Entero([string]$crudo, [string]$campo) {
@@ -2573,7 +2592,7 @@ function Minutos-Auto([string]$crudo) {
 
 # Clave «matrix» (tope 200: la función rechaza el envío ENTERO si se pasa): «recup <pedidoISO|auto> paso=N/6 <resultado> HH:mm».
 # Resultados: en-curso, recuperado, recuperado-periodo-a-mano, detenido:<motivo>, espera-uso, licencia, bloqueada,
-# tope-cierres, tope-diario.
+# tope-cierres, tope-diario, espera-baader.
 function Texto-Recup([string]$pedido, [int]$paso, [string]$resultado, [datetime]$ahora) {
   $p = $(if ($pedido) { $pedido } else { 'auto' })
   $r = (([string]$resultado) -replace '\s+', '-')
@@ -2678,9 +2697,9 @@ function Guarda-Fallas([int]$n) {
   } catch { Log ('recuperar: contador de fallas no guardado: ' + $_.Exception.Message) }
   return ((Lee-Fallas) -eq $n)
 }
-# ¿El resultado es «no cargó el fusionado» o «Matrix no responde»? (lo que un reinicio de Matrix puede arreglar)
+# ¿El resultado es «no cargó el fusionado», «Matrix no responde» o (e1.18) «Informes» sin abrir o con otra lista? (lo que un reinicio de Matrix puede arreglar)
 function Es-Falla-Recup([string]$resultado) {
-  return ($resultado -match '^detenido:(no-cargo-fusionado|fusionado-sin-columnas|tabla-vacia|sin-filas|no-responde)(\||$)')
+  return ($resultado -match '^detenido:(no-cargo-fusionado|fusionado-sin-columnas|tabla-vacia|sin-filas|no-responde|informes-no-despliega|lista-distinta)(\||$)')
 }
 # Suma, deja o borra el contador según cómo terminó una recuperación automática. Barreras y topes no lo tocan.
 function Anota-Fallas([string]$resultado) {
@@ -3203,17 +3222,93 @@ function Recup-Cuenta-Ventanas {
 function Recup-Valor-Periodo($v) {
   try { return [string](Combo-Periodo $v).valor } catch { return '' }
 }
-# «Informes» a la vista (lo despliega con UN clic a la categoría si hace falta). '' = listo | detenido:<motivo>.
+# e1.18: «Informes» no abrió: al log, lo que se ve de él y las ventanas de Matrix (también las que cuelgan de otra: un cuadro
+# de diálogo no sale entre las de nivel superior).
+function Recup-Log-Informes($v, $inf, [int]$clics) {
+  try {
+    $pos = 'sin-posicion'
+    $rc = $null
+    if ($inf.cat) { $rc = (Info-Item $inf.cat).rect }
+    if ($rc) { $pos = [string][int]$rc.x + ',' + [int]$rc.y + ' ' + [int]$rc.w + 'x' + [int]$rc.h }
+    $dentro = @()
+    foreach ($p in @(Relevantes @(Procesos-Matrix) (Ruta-Guardada))) {
+      if (-not $p.Responde) { $dentro += 'no-responde'; continue }
+      try {
+        $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty, [int]$p.Id)
+        $condV = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, [System.Windows.Automation.ControlType]::Window)
+        foreach ($w in @($AE::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, $cond))) {
+          foreach ($d in @($w.FindAll([System.Windows.Automation.TreeScope]::Children, $condV))) { $dentro += [string]$d.Current.Name }
+        }
+      } catch { }
+    }
+    Log ('recuperar: «Informes» no abrió: clics=' + $clics + ', ítems=' + @($inf.items).Count + ', categoría en ' + $pos + ', minimizada=' + [bool](Recup-Minimizada $v) + ', cuadros=[' + ($dentro -join ' | ') + ']')
+    [void](Recup-Cuenta-Ventanas)
+  } catch {
+    if ([string]$_.Exception.Message -eq 'DETENER') { throw }
+    Log ('recuperar: «Informes» no abrió; sin detalle: ' + $_.Exception.Message)
+  }
+}
+# «Informes» a la vista. Si está plegado, clic a la categoría y hasta 5 s de espera; e1.18: si no abre, un segundo clic, pero
+# solo tras otra pausa, con Matrix respondiendo y comprobando que sigue plegado (el clic alterna: de más, lo cerraría).
+# '' = listo | detenido:<motivo>.
 function Recup-Asegura-Informes($v) {
   $inf = Recup-Informes $v
   if (-not $inf.cat) { return 'detenido:sin-categoria-informes' }
   if (Recup-Desplegado $inf) { return '' }
-  $e = [string](Recup-Clic $inf.cat)
-  if ($e) { Log ('recuperar: clic en «Informes» no enviado: ' + $e); return 'detenido:informes-no-despliega' }
-  $listo = $false
-  for ($k = 0; $k -lt 5 -and -not $listo; $k++) { Espera 1; $inf = Recup-Informes $v; $listo = [bool](Recup-Desplegado $inf) }
-  if (-not $listo) { return 'detenido:informes-no-despliega' }
-  return ''
+  $clics = 0
+  for ($n = 1; $n -le $RECUP_CLICS_INFORMES; $n++) {
+    if ($n -gt 1) {
+      Espera $RECUP_CLIC_PAUSA_SEG
+      $colgado = $false
+      foreach ($p in @(Relevantes @(Procesos-Matrix) (Ruta-Guardada))) { if (-not $p.Responde) { $colgado = $true } }
+      if ($colgado) { Log 'recuperar: Matrix no responde: no se repite el clic en «Informes».'; break }
+      $inf = Recup-Informes $v
+      if (Recup-Desplegado $inf) { return '' }
+      if (-not $inf.cat) { break }
+      Log 'recuperar: «Informes» sigue plegado: segundo clic.'
+    }
+    $e = [string](Recup-Clic $inf.cat)
+    if ($e) { Log ('recuperar: clic en «Informes» no enviado: ' + $e); continue }
+    $clics++
+    for ($k = 0; $k -lt 5; $k++) { Espera 1; $inf = Recup-Informes $v; if (Recup-Desplegado $inf) { return '' } }
+  }
+  Recup-Log-Informes $v $inf $clics
+  return 'detenido:informes-no-despliega'
+}
+
+# e1.18: la lista buena de «Informes»: cuántos ítems tiene. lista-informes.txt = «23», o «23 ?» si después se vio otra. Sin
+# archivo, la de planta y en duda. Solo la cantidad: los nombres llegan vacíos y los habilitados pueden variar.
+function Lee-Lista {
+  try {
+    if (Test-Path -LiteralPath $archivoLista) {
+      $m = [regex]::Match(([IO.File]::ReadAllText($archivoLista)).Trim(), '^(\d{1,3})( \?)?$')
+      if ($m.Success -and [int]$m.Groups[1].Value -gt 0) { return @{ n = [int]$m.Groups[1].Value; duda = [bool]$m.Groups[2].Success } }
+    }
+  } catch { }
+  return @{ n = [int]$RECUP_LISTA_PLANTA; duda = $true }
+}
+function Guarda-Lista([int]$n, [bool]$duda) {
+  if ($n -le 0) { return }
+  $txt = [string]$n + $(if ($duda) { ' ?' } else { '' })
+  try { [IO.File]::WriteAllText($archivoLista, $txt, $UTF8) } catch { Log ('recuperar: lista de informes no guardada: ' + $_.Exception.Message) }
+}
+# Con el fusionado leído bien y la lista sin guardar o en duda, la aprende de lo que se ve, sin clics (cada 30 min como mucho).
+# Con «Informes» plegado no aprende: puede que no estén todos los ítems.
+function Aprende-Lista([datetime]$ahora) {
+  if ($script:bloqueada -or -not (Lee-Lista).duda) { return }
+  if ($script:listaMirada -and ($ahora - $script:listaMirada).TotalMinutes -lt $RECUP_LISTA_CADA_MIN) { return }
+  $script:listaMirada = $ahora
+  try {
+    if (-not (Foto).fusion) { return }
+    $inf = Recup-Informes (Recup-Ventana)
+    if (-not (Recup-Desplegado $inf)) { return }
+    $n = @($inf.items).Count
+    Guarda-Lista $n $false
+    Log ('recuperar: lista de informes buena: ' + $n + ' (fusionado a la vista).')
+  } catch {
+    if ([string]$_.Exception.Message -eq 'DETENER') { throw }
+    Log ('recuperar: lista de informes no leída: ' + $_.Exception.Message)
+  }
 }
 # Clic por mensaje al ítem de «Informes» de índice $idx (con la rueda si queda fuera de la vista). '' = pulsado | detenido:<motivo>.
 function Recup-Pulsa-Item($v, [int]$idx) {
@@ -3321,12 +3416,16 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $fa
   $script:recupFin = $false
   $ahora = Get-Date
   $auto = (-not $pedido)
-  # Regla automática: como mucho 1 cada 30 min y 6 en 24 h (recuperaciones.json).
+  # Regla automática: como mucho 1 cada 30 min y 6 en 24 h (recuperaciones.json). e1.18: con las Baader paradas, 3 aparte.
   $recs = $null
+  $paradas = $null
+  $parada = -not [bool]$script:baaderProduce
   if ($auto -and -not $sigue) {
     $recs = Lee-VecesDe $archivoRecuperaciones $ahora
     if ($recs.Count -ge $RECUP_TOPE_DIARIO) { return (Fin-Recup 0 'tope-diario') }
-    $ultR = Ultima-Vez $recs
+    $paradas = Lee-VecesDe $archivoRecupParadas $ahora
+    if ($parada -and $paradas.Count -ge $RECUP_TOPE_PARADAS) { return (Fin-Recup 0 'espera-baader' $false) }
+    $ultR = Ultima-Vez (@($recs) + @($paradas))
     if (-not $inmediato -and $ultR -and ($ahora - $ultR).TotalMinutes -lt $RECUP_ESPACIO_AUTO_MIN) {
       Log ('recuperar: auto en espera: la última fue hace ' + [int]($ahora - $ultR).TotalMinutes + ' min (1 cada ' + $RECUP_ESPACIO_AUTO_MIN + ' min).')
       return @{ resultado = ''; paso = 0; fin = $false; atendido = $false; silencio = $true }
@@ -3347,7 +3446,14 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $fa
   # 20 min seguidos sin nadie en el PC. La espera queda solo para la regla automática.
   if ($auto -and $sin -lt $RECUP_USO_MIN_SEG) { return (Fin-Recup 0 'espera-uso' $false) }
   if (-not $auto -and $sin -lt $RECUP_USO_MIN_SEG) { Log ('recuperar: pedido manual con el PC usado hace ' + $sin + ' s: sigue igual (e1.12.2).') }
-  if ($auto -and -not $sigue) { Anota-VecesDe $archivoRecuperaciones $recs $ahora }
+  if ($auto -and -not $sigue) {
+    if ($parada) {
+      Anota-VecesDe $archivoRecupParadas $paradas $ahora
+      # Sin anotar no hay tope: no se intenta.
+      if ((Lee-VecesDe $archivoRecupParadas $ahora).Count -lt $paradas.Count) { return (Fin-Recup 0 'espera-baader' $false) }
+      Log ('recuperar: Baader paradas: intento ' + $paradas.Count + ' de ' + $RECUP_TOPE_PARADAS + ' aparte del tope diario.')
+    } else { Anota-VecesDe $archivoRecuperaciones $recs $ahora }
+  }
 
   # Peldaños 1 y 2 (con un solo cierre y reapertura si no responde y se permitió cerrar).
   $pasada = 0
@@ -3395,6 +3501,13 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $fa
         $cands = @(Candidatos-Recup $nombres $hab $idxNom)
         Log ('recuperar: paso 4: ' + $nItems + ' ítems, ' + $hab.Count + ' habilitados [' + (Nombres-Items $inf.items) + '], ventana minimizada=' + $oculta + ', al frente=' + $fgOk + ', fusionado por nombre=' + $(if ($idxNom -ge 0) { 'ítem ' + ($idxNom + 1) } else { 'no (por posición)' }))
         if ($hab.Count -eq 0 -or $cands.Count -eq 0) { $detenido = 'detenido:sin-item-habilitado' }
+        # e1.18: sin nombre, la posición vale solo si la lista es la de siempre; si cambió, se abrirían informes ajenos.
+        $buena = Lee-Lista
+        if (-not $detenido -and $idxNom -lt 0 -and $nItems -ne [int]$buena.n) {
+          $detenido = 'detenido:lista-distinta|hay=' + $nItems + ',hab=' + $hab.Count + ',buena=' + $buena.n
+          Guarda-Lista ([int]$buena.n) $true
+          $script:listaMirada = $null
+        }
         $ok = $false
         $probados = 0
         $ult = $null
@@ -3451,6 +3564,7 @@ function Recuperar-Matrix([string]$pedido, [bool]$cerrar, [bool]$inmediato = $fa
           if ($vacia) { $detenido = 'detenido:tabla-vacia|' + (Diag-Paso4 ($idx + 1) $nItems $probados $hab.Count $oculta $act $ult) }
           Log ('recuperar: ítem ' + ($idx + 1) + '/' + $nItems + ' sin fusionado (actualizar=' + $act + '); columnas=' + $(if ($ult) { $ult.ncol } else { 0 }) + ' [' + $enL + '] error=' + $(if ($ult) { $ult.error } else { '' }))
         }
+        if ($ok) { Guarda-Lista $nItems $false }
         if (-not $ok -and -not $detenido) {
           # e1.14.1: pulsado el fusionado por nombre y la tabla sin columnas: con 0 filas Qt 5 no da encabezados (planta sin
           # producción). Matrix ya queda en el fusionado; no se prueban otros informes.
@@ -3531,6 +3645,7 @@ function Atiende-Recuperar([string]$errC, [bool]$clasico = $false) {
   if (-not $errAuto) { [void](Guarda-Fallas 0) }
   if (-not $errAuto -or $errAuto -eq 'sin-filas') { $script:matrixAbierto = $null }
   if ($script:recarga) { return $out }
+  if (-not $errAuto) { [void](Aprende-Lista $ahora) }
   $pedido = [string]$script:recuperarPedido
   if ($pedido) {
     $st = Lee-EstadoRecuperar
@@ -3843,6 +3958,7 @@ $script:refrescarYa = $false
 # por el lector aún sin atender, si se reinició Matrix en esta recuperación y si la escalera debe ver filas.
 $script:baaderProduce = $false
 $script:sinFilasDesde = $null
+$script:listaMirada = $null
 $script:matrixAbierto = $null
 $script:recupReinicio = $false
 $script:recupExigeFilas = $false
