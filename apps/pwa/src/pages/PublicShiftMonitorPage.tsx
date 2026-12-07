@@ -8138,6 +8138,7 @@ function MonitorDelToken() {
                 turnoId={vista?.shiftId ?? data.shiftId ?? null}
                 inicio={inicioReal ?? live.scheduledStart}
                 fin={(live.shiftClosed ? live.effectiveEnd : null) ?? live.plannedEnd ?? live.scheduledEnd}
+                finGrader={live.finGrader ?? null}
                 ahoraWallMs={turnoCerrado ? Number.POSITIVE_INFINITY : ahoraWallMs}
               />
             </Suspense>

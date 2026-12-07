@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { graderDelTurno } from '../tarjetasEvEntrada'
+import { entradaDesdeLive, graderDelTurno } from '../tarjetasEvEntrada'
 
 /* 07-12: a las 00:11 del turno 1 el doc público traía el Grader del turno 2 del 05-12 (18.036 pz). */
 describe('graderDelTurno', () => {
@@ -27,6 +27,11 @@ describe('graderDelTurno', () => {
     expect(graderDelTurno({ min: min('2026-12-07T15:00:00.000Z') }, turno)).toBeNull()
     expect(graderDelTurno({ min: min('2026-12-07T07:14:00.000Z') }, turno)).not.toBeNull()
   })
+  it('con `finGrader` la ventana llega hasta ahí (hora extra y cola del Grader)', () => {
+    const g = { min: min('2026-12-07T07:20:00.000Z') }
+    expect(graderDelTurno(g, { ...turno, finGrader: '2026-12-07T07:30:00.000Z' })).toBe(g)
+    expect(graderDelTurno(g, { ...turno, finGrader: null })).toBeNull()
+  })
   it('turno nocturno que cruza la medianoche', () => {
     const noche = { scheduledStart: '2026-12-06T22:30:00.000Z', scheduledEnd: '2026-12-07T06:30:00.000Z' }
     expect(graderDelTurno({ min: min('2026-12-06T22:30:00.000Z') }, noche)).not.toBeNull()
@@ -47,4 +52,11 @@ describe('graderDelTurno', () => {
     expect(graderDelTurno(g, t)).toBe(g)
     expect(graderDelTurno(g, { ...t, shiftClosed: true })).toBeNull()
   })
+})
+
+/* 03-12, Turno 2: 16.974 pz en horario + 2.481 de hora extra; el Grader contó 22.678. */
+it('con hora extra, las Baader de las tarjetas la incluyen: la manual es Grader − total', () => {
+  const live = { scheduledStart: '2026-12-03T07:15:00.000Z', scheduledEnd: '2026-12-03T15:00:00.000Z', effectiveEnd: '2026-12-03T16:00:00.000Z', shiftClosed: true, shiftPieces: 16974, totalPieces: 19455, machines: [{ id: 'a', name: 'Ev 1', pieces: 19455 }] }
+  const e = entradaDesdeLive({ live: live as never, dateKey: '2026-12-03', shiftId: 'Turno 2', serie: null, shiftStats: null, meta: null })
+  expect(e?.baader).toBe(19455)
 })

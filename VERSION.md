@@ -1,6 +1,6 @@
 # 🚀 Sistema de Versionado - Mantenimiento PWA
 
-## Versión Actual: **v4.51.2**
+## Versión Actual: **v4.52.1**
 
 **Fecha de lanzamiento**: 5 de noviembre de 2026  \
 **Estado**: 🚀 PRODUCTION READY  \
