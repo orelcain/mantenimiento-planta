@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.54.3' as const
+export const APP_VERSION = '4.54.4' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-07' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Lector e1.20: «Recuperar» reinicia Matrix si «Informes» no abre' as const
+export const VERSION_NAME = 'Grader: al recuperar Matrix, el monitor muestra el turno completo al tiro' as const
 
 /**
  * Nota:

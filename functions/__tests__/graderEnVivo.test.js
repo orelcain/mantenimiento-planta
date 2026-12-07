@@ -85,6 +85,23 @@ test('la segunda lectura solo baja la hora en curso y la anterior', async () => 
   assert.deepEqual(db.pedidos.map((r) => r.slice(-2)).sort(), ['13', '13', '14', '14'])
   assert.deepEqual(db.escritos[1].datos.grader, uno)
 })
+test('poniéndose al día relee el turno entero y no deja horas a medias en memoria', async () => {
+  const con = (estado) => ({ ...despues, ultimoLatido: ts(1), estado: { ...despues.estado, ...estado } })
+  const casos = [
+    [antes, { parcial: true }], [con({ parcial: true }), {}], [con({ error: 'otro-informe' }), {}],
+    [antes, { relectura: true }],
+  ]
+  for (const [previa, estado] of casos) {
+    const cache = new Map()
+    const db = dbVivo([monitor()])
+    await G.publicarGraderVivo(db, antes, despues, op(cache))
+    assert.ok(cache.size > 0)
+    db.pedidos.length = 0
+    await G.publicarGraderVivo(db, previa, { ...despues, estado: { ...despues.estado, ...estado } }, op(cache))
+    assert.equal(db.pedidos.length, 16)
+    assert.equal(cache.size, 0)
+  }
+})
 test('sin piezas nuevas solo renueva la hora de lectura; sin latido, con error o vencido, nada', async () => {
   const db = dbVivo([monitor()])
   await G.publicarGraderVivo(db, antes, { ...despues, estado: { leidas: 0 } }, op())
