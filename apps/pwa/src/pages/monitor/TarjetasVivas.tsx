@@ -97,7 +97,7 @@ function Traza({ puntos, promedio, detenida }: { puntos: Array<{ x: number; v: n
       <span className="relative mr-1 block h-[76px]" aria-hidden>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="block h-full w-full overflow-visible text-muted-foreground">
           {promedio != null && <line x1={0} x2={100} y1={y(promedio)} y2={y(promedio)} stroke="currentColor" strokeDasharray="3 4" {...trazo} />}
-          <polyline points={puntos.map((p) => `${(p.x * 100).toFixed(2)},${y(p.v).toFixed(2)}`).join(' ')} stroke="var(--v2-acento)" strokeWidth={2} {...trazo} />
+          <polyline points={/* decimal-tecnico: coordenadas SVG, exigen punto */ puntos.map((p) => `${(p.x * 100).toFixed(2)},${y(p.v).toFixed(2)}`).join(' ')} stroke="var(--v2-acento)" strokeWidth={2} {...trazo} />
         </svg>
         {ult && <i className="absolute block h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: '100%', top: `${y(ult.v)}%`, background: detenida ? 'var(--v2-mal)' : 'var(--v2-acento)' }} />}
       </span>
