@@ -1808,6 +1808,23 @@ exports.espejoGraderIngesta = onRequest(
         res.set('Content-Type', 'application/octet-stream')
         return res.status(200).send(espejoLectorIncluido().bytes)
       }
+      // e1.16.1: respuesta a un pedido de log (graderEspejoPedidoLog/{linea}) → graderEspejoLog/{linea}. No es latido.
+      if (req.method === 'POST' && req.body && typeof req.body === 'object' && 'log' in req.body) {
+        const vl = espejoGraderMod.validarLog(req.body)
+        if (!vl.ok) return res.status(400).json({ ok: false, error: vl.error })
+        const lineaLog = typeof llaveDoc.linea === 'string' && llaveDoc.linea ? llaveDoc.linea : 'chonchi'
+        await db.collection('graderEspejoLog').doc(lineaLog).set({
+          equipo: vl.datos.equipo,
+          linea: lineaLog,
+          pedido: vl.datos.pedido,
+          hasta: vl.datos.hasta,
+          lineas: vl.datos.lineas,
+          recibido: FieldValue.serverTimestamp(),
+          llave: prefijo,
+        })
+        logger.info('espejoGraderIngesta: log recibido', prefijo, vl.datos.lineas.length)
+        return res.status(200).json({ ok: true, lineas: vl.datos.lineas.length })
+      }
       const val = espejoGraderMod.validarCuerpo(req.body)
       if (!val.ok) return res.status(400).json({ ok: false, error: val.error })
       const { equipo, informe, leidoEn, filas, estado } = val.datos
@@ -1883,7 +1900,17 @@ exports.espejoGraderIngesta = onRequest(
           logger.warn('espejoGraderIngesta: pulso de Shoplogix ilegible', e?.code || e?.name || 'desconocido')
         }
       }
-      return res.status(200).json({ ok: true, guardadas: filas.length, detener: false, ...(actualizar ? { actualizar } : {}), ...(vivo || {}), ...(pedidoP0 || {}), ...(recuperar || {}), ...(recuperarAuto || {}), ...(produce || {}) })
+      // e1.16.1: pedido de log a distancia (graderEspejoPedidoLog/{linea}). Sin caché, try/catch como Puerta 0.
+      let logPedido = null
+      try {
+        const pl = await db.collection('graderEspejoPedidoLog').doc(linea).get()
+        const d = pl.exists ? pl.data() : null
+        const t = d ? d.pedidoEn : null
+        logPedido = espejoGraderMod.logPedidoVigente(t && typeof t.toMillis === 'function' ? t.toMillis() : null, d ? d.hasta : '', Date.now())
+      } catch (e) {
+        logger.warn('espejoGraderIngesta: pedido de log ilegible', e?.code || e?.name || 'desconocido')
+      }
+      return res.status(200).json({ ok: true, guardadas: filas.length, detener: false, ...(actualizar ? { actualizar } : {}), ...(vivo || {}), ...(pedidoP0 || {}), ...(logPedido || {}), ...(recuperar || {}), ...(recuperarAuto || {}), ...(produce || {}) })
     } catch (e) {
       logger.error('espejoGraderIngesta error', prefijo, e?.code || e?.name || 'desconocido')
       return res.status(500).json({ ok: false, error: 'interno' })
