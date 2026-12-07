@@ -27,6 +27,7 @@ import {
   lectorConRecuperar,
   minutosAutoValidos,
   type EstadoRecuperar,
+  botonEnEspera,
 } from '@/services/grader/espejo/recuperarMatrix'
 import {
   guardarRecuperarAuto,
@@ -120,7 +121,7 @@ export function MatrixEnPlantaVista({ lector, ahoraMs, pedido, auto, ocupado, er
   const vivo = lector ? estaVivo(lector.ultimoLatidoMs, ahoraMs) : false
   const conSoporte = lectorConRecuperar(est?.version)
   const estado = estadoRecuperar({ pedidoEnMs: pedido.pedidoEnMs, pedidoNombre: pedido.pedidoNombre, ahoraMs, matrix: est?.matrix, version: est?.version })
-  const esperando = estado.modo === 'pedida' || estado.modo === 'en-curso' || estado.modo === 'espera'
+  const esperando = botonEnEspera(estado, pedido.pedidoEnMs, ahoraMs)
   const avisos = avisosMatrix(lector, new Date(ahoraMs))
   const n = Number(minutos)
   const nValido = minutosAutoValidos(n)
