@@ -164,7 +164,16 @@ $ErrorActionPreference = 'Continue'
 #     en ese y, si sigue igual, lo devuelve y se detiene con «tabla-vacia». Si probó otros y ninguno era, vuelve a pulsar
 #     el último. El diagnóstico suma filas, columnas, grillas, «Limitar», inicio del rango y ventanas de Matrix.
 #   · Probado contra una tabla Qt 5.15 de laboratorio; sin verificar en el Matrix de planta.
-$VERSION = 'e1.14'
+# e1.15 — por qué se bloqueó la sesión (07-12: el sábado 05-12 a las 16:10 quedó bloqueada hasta el lunes).
+#   · Microsoft documenta que SetThreadExecutionState «no impide que se ejecute el protector de pantalla»: el pedido de
+#     pantalla despierta de e1.7/e1.8 no frena un protector con contraseña (la política de TI de 300 s).
+#   · Con la sesión abierta, cada ciclo guarda una muestra: segundos sin uso (GetLastInputInfo) y si corre un «.scr». Al
+#     ver un bloqueo nuevo lo clasifica (Motivo-Bloqueo) con esa muestra, la inactividad de ahora y, si se puede leer sin
+#     ser administrador, los eventos 4802/4800 del registro Security (si no se puede, se ignora sin ruido).
+#   · Resultado en la clave «pantalla», sin clave nueva: 'motivo=protector|manual|incierto(scr,inact=Ns,previa=Ns,ev=N)'
+#     justo después de la fecha del bloqueo. La evidencia cruda queda en lector.log. Sin administrador, solo lecturas.
+#   · Va sobre e1.14 (tabla vacía): se construyó en paralelo y se rebasó encima.
+$VERSION = 'e1.15'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 try {
   Add-Type -AssemblyName UIAutomationClient -ErrorAction Stop
@@ -1551,8 +1560,87 @@ function Politicas-Bloqueo {
   return ($p -join ' ')
 }
 
-# Clave «pantalla» del latido: '<pedida|no-pedida> <sin-bloqueo|bloqueada-desde F H|ultimo-bloqueo F H>[ políticas]'.
+# ---- e1.15: por qué se bloqueó la sesión ----
+# Segundos del bloqueo automático más corto que se leyó en las políticas (protector con contraseña o inactividad de TI);
+# -1 si no hay ninguno con número.
+function Umbral-Bloqueo([string]$politicas) {
+  $u = -1
+  foreach ($m in [regex]::Matches([string]$politicas, '(?:protector|inactividad)=(\d+)s')) {
+    $s = [int]$m.Groups[1].Value
+    if ($s -gt 0 -and ($u -lt 0 -or $s -lt $u)) { $u = $s }
+  }
+  return $u
+}
+
+# Token del motivo, sin espacios: 'motivo=<protector|manual|incierto>(<datos>)'. Datos: scr (se vio correr el
+# protector), inact (segundos sin uso al ver el bloqueo), previa (sin uso al ciclo anterior + lo que pasó desde él),
+# ev (evento 4802 «protector invocado» o 4800 «equipo bloqueado» del registro Security, si se pudo leer).
+# protector: se vio el .scr, el evento 4802, o la inactividad (ahora o previa) llegó al umbral. manual: las dos medidas
+# existen y ninguna llegó. incierto: sin umbral leído o sin muestra anterior (el lector arrancó con la sesión bloqueada).
+function Motivo-Bloqueo([int]$inact, [int]$previa, [bool]$scr, [int]$umbral, [string]$evento) {
+  $d = New-Object System.Collections.Generic.List[string]
+  if ($scr) { $d.Add('scr') }
+  if ($inact -ge 0) { $d.Add('inact=' + $inact + 's') }
+  if ($previa -ge 0) { $d.Add('previa=' + $previa + 's') }
+  if ($evento) { $d.Add('ev=' + $evento) }
+  $c = 'incierto'
+  if ($scr -or $evento -eq '4802') { $c = 'protector' }
+  elseif ($umbral -lt 0) { $c = 'incierto' }
+  elseif ($inact -ge $umbral -or $previa -ge $umbral) { $c = 'protector' }
+  elseif ($inact -ge 0 -and $previa -ge 0) { $c = 'manual' }
+  return ('motivo=' + $c + $(if ($d.Count) { '(' + ($d -join ',') + ')' } else { '' }))
+}
+
+# Nombre del protector de pantalla que corre ('' si ninguno). Get-Process solo quita «.exe»: un protector sale «X.scr».
+function Protector-Activo {
+  try { $p = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '(?i)\.scr$' } | Select-Object -First 1) } catch { return '' }
+  if ($p.Count) { return [string]$p[0].ProcessName }
+  return ''
+}
+
+# Evento de bloqueo del registro Security desde $desde: '4802' (protector invocado), '4800' (equipo bloqueado) o ''.
+# Sin administrador o sin la auditoría «Otros eventos de inicio y cierre de sesión» no se puede leer: no es un error.
+function Eventos-Bloqueo([datetime]$desde) {
+  try { $e = @(Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4800, 4802; StartTime = $desde } -MaxEvents 10 -ErrorAction Stop) } catch { return '' }
+  if (@($e | Where-Object { $_.Id -eq 4802 }).Count) { return '4802' }
+  if ($e.Count) { return '4800' }
+  return ''
+}
+
+# Se llama en cada ciclo antes de Texto-Pantalla. Con la sesión abierta guarda una muestra (segundos sin uso y protector
+# a la vista); al ver un bloqueo nuevo lo clasifica con esa muestra y lo de ahora, y deja la evidencia cruda en el log.
+# El pedido de pantalla despierta (SetThreadExecutionState) no frena el protector: Microsoft lo dice en su documentación.
+function Anota-Uso([bool]$bloqueada, [datetime]$ahora) {
+  if (-not $bloqueada) {
+    $scr = Protector-Activo
+    if ($scr -and -not $script:protectorVisto) { Log ('pantalla: corre el protector de pantalla (' + $scr + ').') }
+    $script:protectorVisto = $scr
+    $script:muestraUso = @{ inact = [int](Segundos-Sin-Uso); t = $ahora; scr = [bool]$scr }
+    return
+  }
+  if ($script:bloqueoDesde) { return }
+  $m = $script:muestraUso
+  $previa = -1
+  $scrPrev = $false
+  if ($m) {
+    $seg = ($ahora - [datetime]$m.t).TotalSeconds
+    if ($seg -ge 0 -and $seg -le 900) {
+      $scrPrev = [bool]$m.scr
+      if ([int]$m.inact -ge 0) { $previa = [int]$m.inact + [int][math]::Floor($seg) }
+    }
+  }
+  $inact = [int](Segundos-Sin-Uso)
+  $scrAhora = Protector-Activo
+  $umbral = Umbral-Bloqueo $script:politicas
+  $ev = Eventos-Bloqueo ($ahora.AddMinutes(-15))
+  $script:motivoBloqueo = Motivo-Bloqueo $inact $previa ($scrPrev -or [bool]$scrAhora) $umbral $ev
+  Log ('pantalla: ' + $script:motivoBloqueo + ' (sin uso ahora ' + $inact + ' s, previa ' + $previa + ' s, protector antes=' + $scrPrev + ' ahora=[' + $scrAhora + '], umbral ' + $umbral + ' s, pedido de pantalla=' + [bool]$script:pantallaPedida + ', evento=[' + $ev + ']).')
+  $script:muestraUso = $null
+}
+
+# Clave «pantalla» del latido: '<pedida|no-pedida> <sin-bloqueo|bloqueada-desde F H|ultimo-bloqueo F H>[ motivo][ políticas]'.
 # Si la sesión se bloquea con la pantalla pedida, la causa es una política (TI o usuario) o alguien la bloqueó a mano.
+# e1.15: el motivo (Anota-Uso) va justo después de la fecha, como un solo token, para que el corte a 200 no lo pierda.
 function Texto-Pantalla([bool]$pedida, [bool]$bloqueada, [datetime]$ahora) {
   if ($bloqueada) {
     if (-not $script:bloqueoDesde) { $script:bloqueoDesde = $ahora; Log ('pantalla: la sesión se bloqueó (' + $(if ($script:politicas) { $script:politicas } else { 'sin política de bloqueo leída' }) + ').') }
@@ -1564,6 +1652,7 @@ function Texto-Pantalla([bool]$pedida, [bool]$bloqueada, [datetime]$ahora) {
   $b = 'sin-bloqueo'
   if ($script:bloqueoDesde) { $b = 'bloqueada-desde ' + $script:bloqueoDesde.ToString('yyyy-MM-dd HH:mm') }
   elseif ($script:ultimoBloqueo) { $b = 'ultimo-bloqueo ' + $script:ultimoBloqueo.ToString('yyyy-MM-dd HH:mm') }
+  if ($script:motivoBloqueo -and ($script:bloqueoDesde -or $script:ultimoBloqueo)) { $b += ' ' + $script:motivoBloqueo }
   $t = $(if ($pedida) { 'pedida' } elseif ($script:pantallaMotivo) { 'no-pedida:' + $script:pantallaMotivo } else { 'no-pedida' }) + ' ' + $b
   if ($script:politicas) { $t += ' ' + $script:politicas }
   if ($t.Length -gt 200) { $t = $t.Substring(0, 200) }
@@ -3235,6 +3324,10 @@ $script:pantallaPedida = Pide-Pantalla
 $script:politicas = Politicas-Bloqueo
 $script:bloqueoDesde = $null
 $script:ultimoBloqueo = $null
+# e1.15: motivo del último bloqueo, muestra de uso del ciclo anterior y protector visto (solo en memoria; el log guarda la evidencia).
+$script:motivoBloqueo = $null
+$script:muestraUso = $null
+$script:protectorVisto = ''
 # e1.7: Matrix (ruta vista, abrir si no corre) y huecos (conteos del espejo, hora a medias, ronda en curso).
 $script:abrirMatrix = $abrirMatrix
 $script:carpetaMatrix = $carpetaMatrix
@@ -3294,7 +3387,9 @@ Log ('Arranque ' + $VERSION + ' (' + $script:arranque + '): equipo=' + $equipo +
 $estado = Carga-Estado
 $terminar = $false
 # Latido inmediato: Matrix queda visible como «vivo» sin esperar el primer ciclo.
-$estIni = @{ version = $VERSION; arranque = $script:arranque; actualiz = [string]$script:actualiz; ajuste = [string]$script:ajuste; filasTabla = 0; piezas = [int]$estado.piezas; primera = [string]$estado.primera; ultima = [string]$estado.ultima; rango = [string[]]@(); limite = $false; gate0 = 0; relectura = $false; vivo = ''; recarga = ''; pantalla = (Texto-Pantalla $script:pantallaPedida (Sesion-Bloqueada) (Get-Date)); matrix = ''; huecos = ''; periodo = ''; error = 'iniciando' }
+$bloqIni = Sesion-Bloqueada
+Anota-Uso $bloqIni (Get-Date)
+$estIni = @{ version = $VERSION; arranque = $script:arranque; actualiz = [string]$script:actualiz; ajuste = [string]$script:ajuste; filasTabla = 0; piezas = [int]$estado.piezas; primera = [string]$estado.primera; ultima = [string]$estado.ultima; rango = [string[]]@(); limite = $false; gate0 = 0; relectura = $false; vivo = ''; recarga = ''; pantalla = (Texto-Pantalla $script:pantallaPedida $bloqIni (Get-Date)); matrix = ''; huecos = ''; periodo = ''; error = 'iniciando' }
 $respIni = Envia @() $estIni
 if ($respIni -eq 'fin') { $terminar = $true }
 Escribe-Latido 'inicio'
@@ -3316,6 +3411,8 @@ while (-not $terminar) {
   # e1.7: el pedido de pantalla se renueva y las políticas se vuelven a leer en cada ciclo (son lecturas de registro).
   $script:pantallaPedida = Pide-Pantalla
   $script:politicas = Politicas-Bloqueo
+  # e1.15: muestra de uso con la sesión abierta; al bloquearse, el motivo (va en «pantalla» y en el log).
+  Anota-Uso $script:bloqueada (Get-Date)
   # e1.6: empieza, sigue o se cancela la recarga de historia según el archivo RECARGA.
   $marcaRec = Marca-Recarga
   if ($marcaRec -and -not $script:recarga -and $marcaRec -ne $script:recargaHecha) {
