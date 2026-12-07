@@ -6255,6 +6255,7 @@ function MonitorDelToken() {
       meta: metaHero,
       planta: data.plantSlug,
       ahoraCpm: esActual && !turnoCerrado ? pulsoVivo(data.pulse)?.cpm ?? null : null,
+      lineaId: data.plantLineId,
       editorMeta: onGuardarCuota && metaHero != null
         ? <EditorCuota actual={metaHero} pesoConocido={(pesoLocal !== undefined ? pesoLocal : live.pesoPromedioKg) ?? live.quotaOrigen?.pesoPromedioKg} onGuardar={onGuardarCuota} conToneladas={usaToneladas} />
         : null,
