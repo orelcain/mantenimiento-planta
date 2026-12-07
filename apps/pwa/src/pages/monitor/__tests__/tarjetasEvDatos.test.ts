@@ -1,4 +1,4 @@
-import { apilar, pilaDePedido } from '../tarjetasEvDatos'
+import { apilar, manualDelTurno, pilaDePedido } from '../tarjetasEvDatos'
 import { describe, expect, it } from 'vitest'
 import fx from './fixtureEviscerado0512.json'
 import {
@@ -39,7 +39,7 @@ describe('Dónde se fueron las piezas (05-12, ventana de Shoplogix 07:15–15:00
 })
 
 describe('Ritmo (andando)', () => {
-  const r = ritmoTurno({ grader: L.grader.piezas, baader: L.shiftPieces, maquinas: L.machines, andandoMin: L.producingMin })
+  const r = ritmoTurno({ manual: L.grader.piezas - L.shiftPieces, baader: L.shiftPieces, maquinas: L.machines, andandoMin: L.producingMin })
   it('línea, Baader, manual y cada Baader', () => {
     expect([r1(r.linea), r1(r.baader), r1(r.manual)]).toEqual([45.9, 42.1, 3.8])
     expect(r.porMaquina.map((m) => r1(m.cpm))).toEqual([15.1, 12.8, 14.2])
@@ -164,6 +164,34 @@ describe('Niveles del detalle: apilar', () => {
     for (const x of ['hora:1', 'min:2', 'paro:3', 'maq:0', 'hdet:1', 'paro:4', 'maq:1', 'tipo:micro', 'paro:9']) { p = apilar(p, x); expect(p.length).toBeLessThanOrEqual(4) }
     expect(apilar(['piezas', 'hora:1', 'min:2'], 'hora:1')).toEqual(['piezas', 'hora:1'])
     expect(apilar(['ritmo', 'hora:1'], 'piezas')).toEqual(['piezas'])
+  })
+})
+
+describe('manualDelTurno · la tarjeta y «Ritmo en vivo» dicen lo mismo (07-12)', () => {
+  const I = Date.UTC(2026, 11, 7, 0, 0)
+  /* 60 min: las Baader sacan 40 por minuto; el Grader ve 45 por minuto, 4 min después. */
+  const serie = { desde: new Date(I).toISOString(), maquinas: [{ id: 'a', nombre: 'Ev 1', cycles: new Array<number>(60).fill(40) }] }
+  const n = Array.from({ length: 60 }, (_, i) => (i < 4 ? 0 : 45))
+  const z = new Array<number>(60).fill(0)
+  const min = { t0Min: I / 60_000, n, p0: z, g: n, kg: z, lotes: [] } as GraderMinutos
+  const g = { piezas: 56 * 45, min }
+  const base = { grader: g, baader: 2400, serie, iniMs: I, finMs: I + 3_600_000 }
+  it('en vivo no resta lo que va camino al Grader', () => {
+    expect(manualDelTurno({ ...base, cerrado: false })).toEqual({ manual: 56 * 5, enCamino: 160 })
+    const ge = graderEnEje({ grader: min, serie, iniMs: I, finMs: I + 3_600_000 })!
+    expect(manualDelTurno({ ...base, cerrado: false })!.manual).toBe(ge.manualFinal)
+  })
+  it('cerrado, sin serie o sin minutos: Grader − Baader; sin Grader, null', () => {
+    const directo = { manual: 120, enCamino: 0 }
+    expect(manualDelTurno({ ...base, cerrado: true })).toEqual(directo)
+    expect(manualDelTurno({ ...base, serie: null, cerrado: false })).toEqual(directo)
+    expect(manualDelTurno({ ...base, grader: { piezas: 2520 }, cerrado: false })).toEqual(directo)
+    expect(manualDelTurno({ ...base, grader: null, cerrado: false })).toBeNull()
+  })
+  it('con el lector atrasado la manual no sale negativa y la suma cuadra', () => {
+    const m = manualDelTurno({ ...base, grader: { piezas: 450, min: { ...min, n: n.map((v, i) => (i < 14 ? v : 0)) } }, cerrado: false })!
+    expect(m.manual).toBe(50)
+    expect(2400 + m.manual - m.enCamino).toBe(450)
   })
 })
 
