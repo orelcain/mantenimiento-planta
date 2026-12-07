@@ -2,8 +2,8 @@ import { apilar, manualDelTurno, pilaDePedido } from '../tarjetasEvDatos'
 import { describe, expect, it } from 'vitest'
 import fx from './fixtureEviscerado0512.json'
 import {
-  contraOtrosTurnos, dondeSeFueron, graderPorMinuto, horaMetaCumplida, horasDelTurno, hhmm, hhmmss, interseccion, porLote,
-  graderEnEje, referenciasRitmo, ritmoDeHora, ritmoTurno, tipoDeCausa, versusMaquina, versusTurnos, type GraderMinutos,
+  barrasP0, contraOtrosTurnos, dondeSeFueron, graderPorMinuto, horaMetaCumplida, horasDelTurno, hhmm, hhmmss, interseccion, porLote,
+  graderAlineado, graderEnEje, minutosPorBarraP0, p0Seteo, textoP0, topeP0, referenciasRitmo, ritmoDeHora, ritmoTurno, tipoDeCausa, versusMaquina, versusTurnos, type GraderMinutos,
 } from '../tarjetasEvDatos'
 
 const L = fx.live
@@ -133,10 +133,21 @@ describe('El Grader en Ritmo en vivo', () => {
     const vivo = graderEnEje({ grader, serie: fx.serie, iniMs: ini, finMs: finProd })!
     expect(vivo.manualFinal).toBe(18036 - 16507)
   })
-  it('Puerta 0 por hora igual a la tabla del detalle', () => {
-    expect(ge.p0Hora.map((h) => h.p0)).toEqual([20, 45, 38, 65, 13, 53, 41, 26])
-    expect(ge.p0Hora.reduce((s, h) => s + h.p0, 0)).toBe(301)
-    expect(hhmm(ini + ge.p0Hora[1]!.min * 60_000)).toBe('08:00')
+  it('Puerta 0 por minuto: 301 del turno, y por hora igual a la tabla del detalle', () => {
+    const desde = Date.parse(fx.serie.desde)
+    const horas = horasDelTurno({ serie: fx.serie, finMs: finProd, grader })
+    const porHora = horas.map((h) => ge.minutos.reduce((s, m, k) => { const t = desde + k * 60_000; return s + (t >= h.ms && t < h.ms + 3_600_000 ? m.p0 : 0) }, 0))
+    // La última hora de la tabla absorbe lo que el Grader cuenta pasado el fin de la producción.
+    expect(porHora.slice(0, -1)).toEqual([20, 45, 38, 65, 13, 53, 41])
+    expect(ge.minutos.reduce((s, m) => s + m.p0, 0)).toBe(301)
+    expect(ge.minutos.reduce((s, m) => s + m.n, 0)).toBe(18036)
+  })
+  it.each([1, 5, 10, 60])('las barras de Puerta 0 cada %i min suman el turno y cortan en el reloj', (cada) => {
+    const b = barrasP0({ minutos: ge.minutos, offsetMin: Math.round((Date.parse(fx.serie.desde) - ini) / 60_000), iniMs: ini, totalMin: (finProd - ini) / 60_000, cada })
+    expect(b.reduce((s, q) => s + q.p0, 0)).toBe(301)
+    expect(b.reduce((s, q) => s + q.n, 0)).toBe(18036)
+    expect(b.every((q) => ((ini / 60_000 + q.desdeMin) % cada) === 0)).toBe(true)
+    expect(new Set(b.map((q) => q.desdeMin)).size).toBe(b.length)
   })
   it('el acumulado nunca baja y avanza en el tiempo', () => {
     expect(ge.grader.every((p, i) => i === 0 || p.v >= ge.grader[i - 1]!.v)).toBe(true)
@@ -230,5 +241,31 @@ describe('pilaDePedido · Ritmo en vivo abre la hoja de las tarjetas', () => {
   })
   it('fuera del turno no hay a dónde ir', () => {
     expect(pilaDePedido({ tipo: 'hora', ms: H + 3 * 3_600_000 }, ctx)).toBeNull()
+  })
+})
+
+describe('Puerta 0 por minuto', () => {
+  const T0 = 1_000_000 // minuto absoluto, inicio de la serie
+  const g = (o: Partial<GraderMinutos> = {}): GraderMinutos => ({ t0Min: T0, n: [5, 0, 0, 0, 3, 40, 0, 0], p0: [1, 0, 0, 0, 0, 4, 0, 0], g: [4, 0, 0, 0, 3, 36, 0, 0], kg: [0, 0, 0, 0, 0, 9000, 0, 0], pm: [0, 0, 0, 0, 0, 1, 0, 0], ...o })
+  it('va 4 min antes (hora de la Baader); lo previo, al primer minuto; más allá del Grader no hay dato', () => {
+    const m = graderAlineado(g(), T0 * 60_000)
+    expect(m).toEqual([{ n: 8, p0: 1, pm: 0, g: 7, kg: 0 }, { n: 40, p0: 4, pm: 1, g: 36, kg: 90 }])
+    expect(p0Seteo(m[1]!)).toBe(3)
+    expect(textoP0(m[1]!)).toBe('4 pz de 40 (10,0 %)')
+  })
+  it('sin clasificar no hay fotocélula ni seteo; el seteo nunca es negativo', () => {
+    expect(graderAlineado(g({ pm: undefined }), T0 * 60_000)[1]!.pm).toBeNull()
+    expect(p0Seteo({ p0: 2, pm: null })).toBeNull()
+    expect(p0Seteo({ p0: 2, pm: 3 })).toBe(0)
+    expect(textoP0({ n: 0, p0: 0 })).toBe('sin piezas en el Grader')
+  })
+  it('sin piezas del Grader, vacío; el tope y el agrupado según el ancho', () => {
+    expect(graderAlineado(g({ n: [0, 0], p0: [0, 0] }), T0 * 60_000)).toEqual([])
+    expect([0, 3, 9, 12, 101].map(topeP0)).toEqual([2, 4, 10, 15, 150])
+    expect([12, 2, 0.46].map(minutosPorBarraP0)).toEqual([1, 5, 10])
+  })
+  it('lo que cae fuera del eje va al último minuto', () => {
+    const b = barrasP0({ minutos: [{ n: 2, p0: 1, pm: 1, g: 1, kg: 0 }, { n: 2, p0: 1, pm: 0, g: 1, kg: 0 }], offsetMin: 9, iniMs: T0 * 60_000, totalMin: 10, cada: 1 })
+    expect(b).toEqual([{ desdeMin: 9, hastaMin: 10, n: 4, p0: 2, pm: 1 }])
   })
 })
