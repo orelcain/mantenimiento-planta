@@ -14,7 +14,7 @@ export interface EntradaTarjetasEv {
   maquinas: Array<{ id: string; name: string; pieces: number }>
   andandoMin: number
   meta: number | null
-  grader: { piezas: number; g0: number; mantencionPz: number; seteoPz: number; piezasSalida: number; kgSalida: number; pesoMedioKg: number | null; p0Pct: number | null; lote: string | null; min?: GraderMinutos | null } | null
+  grader: { piezas: number; g0: number; mantencionPz: number; seteoPz: number; piezasSalida: number; kgSalida: number; pesoMedioKg: number | null; p0Pct: number | null; lote: string | null; min?: GraderMinutos | null; calibres?: Array<{ calibre: string; pct: number }>; otrosPct?: number } | null
   serie: SerieBaader | null
   stopEvents: StopEvent[]
   stopReasons: string[]

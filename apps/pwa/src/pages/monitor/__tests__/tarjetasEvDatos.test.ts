@@ -1,8 +1,9 @@
+import { apilar } from '../tarjetasEvDatos'
 import { describe, expect, it } from 'vitest'
 import fx from './fixtureEviscerado0512.json'
 import {
   contraOtrosTurnos, dondeSeFueron, graderPorMinuto, horaMetaCumplida, horasDelTurno, hhmm, hhmmss, interseccion, porLote,
-  referenciasRitmo, ritmoDeHora, ritmoTurno, tipoDeCausa, versusMaquina, versusTurnos, type GraderMinutos,
+  graderEnEje, referenciasRitmo, ritmoDeHora, ritmoTurno, tipoDeCausa, versusMaquina, versusTurnos, type GraderMinutos,
 } from '../tarjetasEvDatos'
 
 const L = fx.live
@@ -118,5 +119,50 @@ describe('Grader por minuto desde piezas', () => {
   })
   it('ventana vacía', () => {
     expect(graderPorMinuto([], 10, 10)).toBeNull()
+  })
+})
+
+describe('El Grader en Ritmo en vivo', () => {
+  const ge = graderEnEje({ grader, serie: fx.serie, iniMs: ini, finMs: finProd, cerrado: true })!
+  it('acumulado del Grader 18.036 y manual 1.497 al cierre', () => {
+    expect(ge.total).toBe(18036)
+    expect(ge.grader[ge.grader.length - 1]!.v).toBe(18036)
+    expect(ge.manualFinal).toBe(1497)
+  })
+  it('en vivo la manual se lee donde el Grader va (no se cierra con el total)', () => {
+    const vivo = graderEnEje({ grader, serie: fx.serie, iniMs: ini, finMs: finProd })!
+    expect(vivo.manualFinal).toBe(18036 - 16507)
+  })
+  it('Puerta 0 por hora igual a la tabla del detalle', () => {
+    expect(ge.p0Hora.map((h) => h.p0)).toEqual([20, 45, 38, 65, 13, 53, 41, 26])
+    expect(ge.p0Hora.reduce((s, h) => s + h.p0, 0)).toBe(301)
+    expect(hhmm(ini + ge.p0Hora[1]!.min * 60_000)).toBe('08:00')
+  })
+  it('el acumulado nunca baja y avanza en el tiempo', () => {
+    expect(ge.grader.every((p, i) => i === 0 || p.v >= ge.grader[i - 1]!.v)).toBe(true)
+    expect(ge.grader.every((p, i) => i === 0 || p.min > ge.grader[i - 1]!.min)).toBe(true)
+  })
+  it('sin Grader por minuto (doc v1) no hay líneas', () => {
+    expect(graderEnEje({ grader: null, serie: fx.serie, iniMs: ini, finMs: finProd })).toBeNull()
+    expect(graderEnEje({ grader: { ...grader, n: grader.n.map(() => 0) }, serie: fx.serie, iniMs: ini, finMs: finProd })).toBeNull()
+  })
+})
+
+describe('Niveles del detalle: apilar', () => {
+  it('baja de nivel en nivel hasta el 5', () => {
+    expect(apilar(['ritmo', 'hora:1'], 'min:2')).toEqual(['ritmo', 'hora:1', 'min:2'])
+    expect(apilar(['ritmo', 'hora:1', 'min:2'], 'paro:7')).toEqual(['ritmo', 'hora:1', 'min:2', 'paro:7'])
+  })
+  it('ir de lado no suma niveles', () => {
+    const a = apilar(['ritmo', 'hora:1', 'min:2', 'paro:7'], 'maq:0')
+    expect(a).toEqual(['ritmo', 'maq:0'])
+    expect(apilar(apilar(a, 'tipo:micro'), 'paro:3')).toEqual(['ritmo', 'tipo:micro', 'paro:3'])
+    expect(apilar(['donde', 'hdet:1', 'paro:2'], 'paro:5')).toEqual(['donde', 'hdet:1', 'paro:5'])
+  })
+  it('nunca pasa de 4 vistas (nivel 5) y vuelve a una ya abierta', () => {
+    let p = ['piezas']
+    for (const x of ['hora:1', 'min:2', 'paro:3', 'maq:0', 'hdet:1', 'paro:4', 'maq:1', 'tipo:micro', 'paro:9']) { p = apilar(p, x); expect(p.length).toBeLessThanOrEqual(4) }
+    expect(apilar(['piezas', 'hora:1', 'min:2'], 'hora:1')).toEqual(['piezas', 'hora:1'])
+    expect(apilar(['ritmo', 'hora:1'], 'piezas')).toEqual(['piezas'])
   })
 })

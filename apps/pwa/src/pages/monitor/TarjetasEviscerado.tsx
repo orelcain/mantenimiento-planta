@@ -7,11 +7,11 @@
  * con un doc v1 las tablas por hora del Grader no salen y la tarjeta lo dice. La pieza suelta no está en el doc público.
  */
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChevronLeft, ChevronRight, Clock3, Gauge, Hash, Target } from 'lucide-react'
+import { ChevronLeft, Clock3, Gauge, Hash, Layers, Target } from 'lucide-react'
 import { Sheet } from '@/components/piel/Sheet'
 import { cn } from '@/lib/utils'
 import {
-  DESFASE_GRADER_MIN, HORA_MS, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
+  DESFASE_GRADER_MIN, HORA_MS, apilar, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
   referenciasRitmo, ritmoDeHora, ritmoTurno, versusMaquina, versusTurnos,
   type DondeSeFueron, type FilaHora, type Paro, type SerieBaader, type TipoParo,
 } from './tarjetasEvDatos'
@@ -57,6 +57,9 @@ const causaTxt = (p: Paro) => (p.tipo === 'sinCausa' ? 'Detención sin causa' : 
 
 // ── Piezas sueltas de la UI ─────────────────────────────────────────────────
 
+/** La marca «tiene más dentro» (06-12, Orel): ícono de capas, la misma en tarjetas, filas y tablas. */
+const Capas = () => <span className="inline-grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-muted text-primary align-middle transition-transform duration-200 group-hover:scale-125" aria-hidden><Layers className="h-3.5 w-3.5" /></span>
+
 function Fila({ k, nota, v, onIr }: { k: ReactNode; nota?: ReactNode; v: ReactNode; onIr?: () => void }) {
   const cuerpo = (
     <>
@@ -64,11 +67,11 @@ function Fila({ k, nota, v, onIr }: { k: ReactNode; nota?: ReactNode; v: ReactNo
         <span className="text-[15px] text-foreground">{k}</span>
         {nota && <span className="text-[13px] text-muted-foreground">{nota}</span>}
       </span>
-      <b className="flex shrink-0 items-center gap-1 text-[15px] font-semibold tabular-nums">{v}{onIr && <ChevronRight className="h-4 w-4 text-primary" aria-hidden />}</b>
+      <b className="flex shrink-0 items-center gap-1 text-[15px] font-semibold tabular-nums">{v}{onIr && <Capas />}</b>
     </>
   )
   const cls = 'flex min-h-[44px] w-full items-center justify-between gap-3 border-t border-border/60 py-2'
-  return onIr ? <button type="button" onClick={onIr} className={cn(cls, 'hover:bg-primary/10')}>{cuerpo}</button> : <div className={cls}>{cuerpo}</div>
+  return onIr ? <button type="button" onClick={onIr} title="Abrir detalle" className={cn(cls, 'group cursor-pointer transition-colors hover:bg-primary/10')}>{cuerpo}</button> : <div className={cls}>{cuerpo}</div>
 }
 
 function Cifra({ n, u, sub }: { n: string; u: string; sub?: ReactNode }) {
@@ -93,8 +96,8 @@ function Tabla({ cols, filas, pie }: { cols: string[]; filas: Array<{ c: ReactNo
         <thead><tr>{cols.map((c, i) => <th key={c} className={cn('h-8 px-1 font-normal text-muted-foreground', i ? 'text-right' : 'text-left')}>{c}</th>)}</tr></thead>
         <tbody>
           {filas.map((f) => (
-            <tr key={f.key} onClick={f.ir} onKeyDown={(ev) => { if (ev.key === 'Enter' && f.ir) f.ir() }} tabIndex={f.ir ? 0 : undefined} className={cn('border-t border-border/60', f.ir && 'cursor-pointer hover:bg-primary/10')}>
-              {f.c.map((x, i) => <td key={i} className={cn('h-11 whitespace-nowrap px-1', i ? 'text-right' : 'text-left')}>{x}{i === 0 && f.ir ? <span className="text-primary"> ›</span> : null}</td>)}
+            <tr key={f.key} onClick={f.ir} onKeyDown={(ev) => { if (ev.key === 'Enter' && f.ir) f.ir() }} tabIndex={f.ir ? 0 : undefined} title={f.ir ? 'Abrir detalle' : undefined} className={cn('border-t border-border/60', f.ir && 'group cursor-pointer transition-colors hover:bg-primary/10')}>
+              {f.c.map((x, i) => <td key={i} className={cn('h-11 whitespace-nowrap px-1', i ? 'text-right' : 'text-left')}>{x}{i === 0 && f.ir ? <span className="ml-1.5"><Capas /></span> : null}</td>)}
             </tr>
           ))}
         </tbody>
@@ -111,9 +114,9 @@ function Barras({ items, max, raya, alto = 150 }: { items: Array<{ k: string; l:
       {items.map((x) => {
         const Tag = x.ir ? 'button' : 'div'
         return (
-          <Tag key={x.k} type={x.ir ? 'button' : undefined} onClick={x.ir} className={cn('min-w-0 rounded-[10px]', x.ir && 'hover:bg-primary/10')} aria-label={`${x.l}: ${x.v}`}>
+          <Tag key={x.k} type={x.ir ? 'button' : undefined} onClick={x.ir} title={`${x.l.replace(/\s+/g, ' ')}: ${x.v}${x.ir ? ' · abrir' : ''}`} className={cn('group min-w-0 rounded-[10px]', x.ir && 'cursor-pointer transition-colors hover:bg-primary/10')} aria-label={`${x.l}: ${x.v}`}>
             <em className={cn('block not-italic leading-[18px]', x.sel && 'font-semibold')}>{x.v}</em>
-            <div className="flex flex-col justify-end border-b border-border" style={{ height: alto }}>
+            <div className="flex origin-bottom flex-col justify-end border-b border-border transition-transform duration-200 group-hover:scale-y-[1.04]" style={{ height: alto }}>
               {x.seg.map(([v, o], i) => <i key={i} className="mx-0.5 block first:rounded-t-[4px]" style={{ height: `${max > 0 ? (v / max) * 100 : 0}%`, background: x.tono ?? 'var(--v2-acento)', opacity: o }} />)}
             </div>
             <span className={cn('block whitespace-pre-line pt-1 leading-[15px] text-muted-foreground', x.sel && 'font-semibold text-foreground')}>{x.l}</span>
@@ -122,7 +125,7 @@ function Barras({ items, max, raya, alto = 150 }: { items: Array<{ k: string; l:
       })}
       {raya != null && max > 0 && (
         <u className="pointer-events-none absolute inset-x-0 border-t-2 border-dashed no-underline" style={{ bottom: `${32 + (raya / max) * alto}px`, borderColor: 'var(--v2-atento)' }}>
-          <q className="absolute bottom-0.5 left-0 rounded-[10px] bg-card px-1 text-[12px] text-foreground before:content-none after:content-none">meta {int(raya)}</q>
+          <q className="absolute left-0 top-0.5 rounded-[10px] bg-card px-1 text-[12px] text-foreground before:content-none after:content-none">meta {int(raya)}</q>
         </u>
       )}
     </div>
@@ -141,11 +144,14 @@ const Leyenda = ({ items }: { items: Array<[string, string, number?]> }) => (
  */
 function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; loMs: number; hiMs: number; onMinuto: (ms: number) => void }) {
   const total = Math.max(1, Math.round((hiMs - loMs) / MIN_MS))
-  const [vista, setVista] = useState({ a: 0, n: total })
+  // `todo`: muestra la hora entera y sigue creciendo en vivo con los minutos nuevos (06-12).
+  const [vst, setVista] = useState({ a: 0, n: total, todo: true })
+  const vista = vst.todo ? { a: 0, n: total } : { n: Math.min(vst.n, total), a: Math.max(0, Math.min(vst.a, total - Math.min(vst.n, total))) }
   const ref = useRef<HTMLDivElement>(null)
   const arr = useRef<{ x: number; a: number; mov: number } | null>(null)
+  const [hov, setHov] = useState<number | null>(null)
   const ini = Date.parse(serie.desde)
-  const fija = (a: number, n: number) => { const m = Math.min(total, Math.max(6, n)); setVista({ n: m, a: Math.min(total - m, Math.max(0, a)) }) }
+  const fija = (a: number, n: number) => { const m = Math.min(total, Math.max(6, n)); setVista({ n: m, a: Math.min(total - m, Math.max(0, a)), todo: m >= total }) }
   const zoom = (k: number) => fija(vista.a + vista.n / 2 - (vista.n * k) / 2, vista.n * k)
   const val = (ms: number) => serie.maquinas.map((m) => m.cycles[Math.round((ms - ini) / MIN_MS)] ?? 0)
   const max = Math.max(1, ...Array.from({ length: total }, (_, i) => val(loMs + i * MIN_MS).reduce((s, v) => s + v, 0)))
@@ -155,6 +161,7 @@ function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; lo
     const q = val(ms)
     barras.push(
       <div key={i} className="pointer-events-none absolute bottom-0 top-0 flex flex-col justify-end" style={{ left: `${((i - vista.a) / vista.n) * 100}%`, width: `calc(${100 / vista.n}% - 1px)` }}>
+        {hov === i && <span className="absolute inset-0 rounded-[3px] bg-foreground/10" />}
         {vista.n <= 16 && <em className="text-center text-[12px] not-italic tabular-nums">{q.reduce((s, v) => s + v, 0)}</em>}
         {[...q].reverse().map((v, k) => <i key={k} className="block" style={{ height: `${(v / max) * 100}%`, background: 'var(--v2-acento)', opacity: OPA[q.length - 1 - k] ?? 0.3 }} />)}
       </div>,
@@ -174,17 +181,31 @@ function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; lo
         <button type="button" aria-label="Alejar" onClick={() => zoom(1.5)} className="min-h-[44px] min-w-[44px] rounded-full bg-muted text-[16px]">−</button>
         <button type="button" aria-label="Acercar" onClick={() => zoom(0.67)} className="min-h-[44px] min-w-[44px] rounded-full bg-muted text-[16px]">+</button>
       </div>
+      <div className="relative">
       <div
         ref={ref}
-        className="relative mt-3 h-[160px] cursor-grab touch-pan-y select-none overflow-hidden border-b border-border"
+        className="relative mt-3 h-[160px] cursor-pointer active:cursor-grabbing touch-pan-y select-none overflow-hidden border-b border-border"
         onWheel={(ev) => { const f = xRel(ev.clientX); const k = ev.deltaY > 0 ? 1.2 : 1 / 1.2; const c = vista.a + vista.n * f; fija(c - vista.n * k * f, vista.n * k) }}
-        onPointerDown={(ev) => { try { ref.current?.setPointerCapture(ev.pointerId) } catch { /* sin captura */ } arr.current = { x: xRel(ev.clientX), a: vista.a, mov: 0 } }}
-        onPointerMove={(ev) => { const s = arr.current; if (!s) return; const x = xRel(ev.clientX); s.mov = Math.max(s.mov, Math.abs(x - s.x)); if (s.mov > 0.02) fija(s.a - (x - s.x) * vista.n, vista.n) }}
-        onPointerUp={(ev) => { const s = arr.current; arr.current = null; if (s && s.mov <= 0.02) onMinuto(loMs + Math.floor(vista.a + xRel(ev.clientX) * vista.n) * MIN_MS) }}
+        onPointerDown={(ev) => { const k0 = Math.floor(vista.a + xRel(ev.clientX) * vista.n); setHov(k0 >= 0 && k0 < total ? k0 : null); try { ref.current?.setPointerCapture(ev.pointerId) } catch { /* sin captura */ } arr.current = { x: xRel(ev.clientX), a: vista.a, mov: 0 } }}
+        onPointerLeave={() => setHov(null)}
+        onPointerMove={(ev) => { const s = arr.current; const k = Math.floor(vista.a + xRel(ev.clientX) * vista.n); setHov(k >= 0 && k < total ? k : null); if (!s) return; const x = xRel(ev.clientX); s.mov = Math.max(s.mov, Math.abs(x - s.x)); if (s.mov > 0.02) fija(s.a - (x - s.x) * vista.n, vista.n) }}
+        onPointerUp={(ev) => { const s = arr.current; arr.current = null; if (ev.pointerType !== 'mouse') setHov(null); if (s && s.mov <= 0.02) onMinuto(loMs + Math.floor(vista.a + xRel(ev.clientX) * vista.n) * MIN_MS) }}
         role="img"
         aria-label="Piezas de las Baader por minuto. Toca un minuto para abrirlo."
       >
         {barras}
+      </div>
+        {hov != null && (() => {
+          const ms = loMs + hov * MIN_MS
+          const q = val(ms)
+          const izq = ((hov - vista.a + 0.5) / vista.n) * 100
+          return (
+            <div className="pointer-events-none absolute top-[calc(100%+2px)] z-10 whitespace-nowrap rounded-full border border-border bg-card px-3 py-1 text-[12px] tabular-nums shadow-lg" style={{ left: `${Math.min(100, Math.max(0, izq))}%`, transform: `translateX(-${Math.min(100, Math.max(0, izq))}%)` }}>
+              <b className="text-[13px]">{hhmm(ms)} · {q.reduce((s, v) => s + v, 0)} pz</b>
+              {q.map((v, k) => <span key={k} className="ml-2 text-muted-foreground">{corto(serie.maquinas[k]?.nombre ?? `Ev ${k + 1}`)} {v}</span>)}
+            </div>
+          )
+        })()}
       </div>
       <p className="mt-1 flex justify-between text-[12px] tabular-nums text-muted-foreground">
         {[vista.a, vista.a + vista.n / 2, vista.a + vista.n].map((m, i) => <span key={i}>{hhmm(loMs + m * MIN_MS)}</span>)}
@@ -244,6 +265,14 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
               {e.grader && <Fila k="Línea manual" nota="estimada: Grader − Baader" v={`${int(e.grader.piezas - e.baader)} pz`} />}
               {e.grader && <Fila k="Total por el Grader" v={`${int(e.grader.piezas)} pz`} />}
             </Sec>
+            {e.grader && (
+              <Sec t="En el Grader">
+                <Fila k="Puerta 0" nota={`${dec(e.grader.p0Pct)} % del total`} v={`${int(e.grader.g0)} pz`} onIr={() => ir('p0')} />
+                <Fila k="A gates" nota={`${int(e.grader.piezas)} − ${int(e.grader.g0)}`} v={`${int(e.grader.piezasSalida)} pz`} onIr={() => ir('gates')} />
+                <Fila k="Peso medio" nota={`${dec(e.grader.kgSalida / 1000)} t en gates`} v={`${dec(e.grader.pesoMedioKg, 2)} kg`} onIr={() => ir('peso')} />
+                <Fila k="Lotes" nota={d.lotes.length > 1 ? 'toca para comparar' : (e.grader.lote ?? undefined)} v={String(d.lotes.length || (e.grader.lote ? 1 : 0))} onIr={() => ir('lotes')} />
+              </Sec>
+            )}
             {horas.length > 0 && gmin && (
               <Sec t="Por hora">
                 <Tabla cols={['Hora', 'Grader', 'Baader', 'Manual']} filas={horas.map((f) => ({ key: String(f.ms), ir: horaTabla(f), c: [hh(f.ms), int(f.grader ?? 0), int(f.baaderTotal), int(f.manual ?? 0)] }))} />
@@ -269,7 +298,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                 />
               </Sec>
             ) : sinGrader}
-            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'Total', '%']} filas={d.lotes.map((l) => ({ key: l.lote, c: [l.lote, int(l.p0), dec(l.n ? (l.p0 / l.n) * 100 : null)] }))} /></Sec>}
+            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'Total', '%']} filas={d.lotes.map((l) => ({ key: l.lote, ir: () => ir('lotes'), c: [l.lote, int(l.p0), dec(l.n ? (l.p0 / l.n) * 100 : null)] }))} /></Sec>}
             <Nota>El % es Puerta 0 ÷ piezas del Grader. Falta confirmarlo contra la pantalla del Grader.</Nota>
           </>
         ),
@@ -287,7 +316,14 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                 <Tabla cols={['Hora', 'Turno', '− P0', 'A gates']} filas={horas.map((f) => ({ key: String(f.ms), ir: horaTabla(f), c: [hh(f.ms), int(f.grader ?? 0), int(f.p0 ?? 0), int(f.aGates ?? 0)] }))} pie={['Total', int(g.piezas), int(g.g0), int(g.piezasSalida)]} />
               </Sec>
             ) : sinGrader}
-            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'A gates']} filas={d.lotes.map((l) => ({ key: l.lote, c: [l.lote, int(l.aGates)] }))} /></Sec>}
+            {g.calibres && g.calibres.length > 0 && (
+              <Sec t="Por calibre">
+                <Barras max={Math.max(...g.calibres.map((c) => c.pct), g.otrosPct ?? 0) * 1.1} items={[...g.calibres.map((c) => ({ k: c.calibre, l: c.calibre.replace(/\s*-\s*/, '–\n'), v: `${dec(c.pct, 0)} %`, seg: [[c.pct, 1]] as Array<[number, number]> })), ...(g.otrosPct ? [{ k: 'otros', l: 'Otros', v: `${dec(g.otrosPct, 0)} %`, seg: [[g.otrosPct, 0.4]] as Array<[number, number]> }] : [])]} alto={110} />
+                <Tabla cols={['Calibre', '%', 'Piezas aprox.']} filas={[...g.calibres.map((c) => ({ key: c.calibre, c: [c.calibre, dec(c.pct), int(Math.round((c.pct / 100) * g.piezasSalida))] })), ...(g.otrosPct ? [{ key: 'otros', c: ['Otros', dec(g.otrosPct), int(Math.round((g.otrosPct / 100) * g.piezasSalida))] }] : [])]} />
+                <Nota>De las piezas que fueron a gates. Lo que cayó en cada gate (1 a 12) todavía no viene en el enlace público.</Nota>
+              </Sec>
+            )}
+            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'A gates']} filas={d.lotes.map((l) => ({ key: l.lote, ir: () => ir('lotes'), c: [l.lote, int(l.aGates)] }))} /></Sec>}
           </>
         ),
       }
@@ -305,7 +341,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                 <Nota>Toneladas redondeadas por hora: su suma puede diferir del turno ({int(g.kgSalida)} kg) en una décima.</Nota>
               </Sec>
             ) : sinGrader}
-            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'kg/pz', 'Ton.']} filas={d.lotes.map((l) => ({ key: l.lote, c: [l.lote, dec(l.aGates ? l.kg / l.aGates : null, 2), dec(l.kg / 1000)] }))} /></Sec>}
+            {d.lotes.length > 0 && <Sec t="Por lote"><Tabla cols={['Lote', 'kg/pz', 'Ton.']} filas={d.lotes.map((l) => ({ key: l.lote, ir: () => ir('lotes'), c: [l.lote, dec(l.aGates ? l.kg / l.aGates : null, 2), dec(l.kg / 1000)] }))} /></Sec>}
           </>
         ),
       }
@@ -318,7 +354,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
             <Cifra n={int(d.lotes.length)} u={d.lotes.length === 1 ? 'lote' : 'lotes'} />
             {d.lotes.map((l) => (
               <Sec key={l.lote} t={l.lote}>
-                <Nota>{hhmm(l.desdeMs)} a {hhmm(l.hastaMs)}</Nota>
+                {[['Empezó', l.desdeMs], ['Terminó', l.hastaMs]].map(([t, ms]) => { const f = horas.find((x) => (ms as number) >= x.ms && (ms as number) < x.ms + HORA_MS); return <Fila key={t} k={t as string} nota={f ? 'ver esa hora' : undefined} v={hhmm(ms as number)} onIr={f ? () => ir(`hora:${f.ms}`) : undefined} /> })}
                 <Fila k="Piezas" v={int(l.n)} />
                 <Fila k="Puerta 0" v={`${int(l.p0)} pz · ${dec(l.n ? (l.p0 / l.n) * 100 : null)} %`} />
                 <Fila k="A gates" v={`${int(l.aGates)} pz · ${dec(l.kg / 1000)} t`} />
@@ -337,6 +373,17 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         cuerpo: (
           <>
             <Cifra n={dec(r.linea ?? r.baader)} u="pz/min andando" sub={`Por el Grader, en ${int(r.andandoMin)} min andando`} />
+            <Sec t="Cada Baader y la manual">
+              <Tabla
+                cols={['', 'pz', 'pz/min', 'vs último', 'vs prom. 5']}
+                filas={[
+                  ...e.maquinas.map((m, k) => ({ key: m.id, ir: () => ir(`ev:${k}`), c: [corto(m.name), int(m.pieces), dec(r.porMaquina[k]?.cpm), delta(d.vsMaq[k]!.vsUltimo), delta(d.vsMaq[k]!.vsProm5)] })),
+                  { key: 'suma', c: ['Suma Baader', '', dec(r.baader), delta(d.vs.vsUltimo), delta(d.vs.vsProm5)] },
+                  ...(e.grader ? [{ key: 'manual', ir: () => ir('manual'), c: ['Manual est.', '', dec(r.manual), '·', '·'] }, { key: 'linea', c: ['Total Grader', '', dec(r.linea), '·', '·'] }] : []),
+                ]}
+              />
+              {d.ref && <Nota>Baader: normal {dec(d.ref.normal)} · mejor turno {dec(d.ref.mejor)} (últimos {d.ref.turnos}, andando).</Nota>}
+            </Sec>
             {horas.length > 0 && (
               <Sec t="Por hora">
                 <Nota>Cada barra es una hora: las piezas por minuto con la línea andando y cuánto puso cada Baader y la manual. Toca una para ver minuto a minuto.</Nota>
@@ -364,7 +411,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
     }
     case 'ev': {
       const k = Number(a1)
-      const m = e.maquinas[k]!
+      const m = e.maquinas[k]
+      if (!m) return { titulo: 'Detalle', cuerpo: <Nota>Esta Baader ya no está en el turno. Vuelve atrás.</Nota> }
       const cpm = d.ritmo.porMaquina[k]?.cpm ?? null
       const detenida = d.donde.porMaquina[k]?.min ?? 0
       const anda = Math.max(0, (d.donde.finMs - d.donde.iniMs) / MIN_MS - detenida)
@@ -373,7 +421,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         cuerpo: (
           <>
             <Cifra n={int(m.pieces)} u="pz" sub={`${dec(cpm)} pz/min del ritmo de la línea`} />
-            <Fila k="Cuando ella anda" v={`${dec(anda > 0 ? m.pieces / anda : null)} pz/min`} />
+            <Fila k="Cuando ella anda" nota={`detenida ${minTxt(detenida)} min`} v={`${dec(anda > 0 ? m.pieces / anda : null)} pz/min`} onIr={() => ir(`maq:${k}`)} />
             {horas.length > 0 && (
               <Sec t="Por hora">
                 <Tabla cols={['Hora', 'Piezas', 'pz/min']} filas={horas.map((f) => ({ key: String(f.ms), ir: horaTabla(f), c: [hh(f.ms), int(f.baader[k] ?? 0), dec(ritmoDeHora(f).maquinas[k])] }))} pie={['Turno', int(m.pieces), dec(cpm)]} />
@@ -412,6 +460,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
             {meta ? <Cifra n={int(Math.abs(e.baader - meta))} u={e.baader >= meta ? 'pz adelante' : 'pz atrás'} sub={`${int(e.baader)} pz de las Baader − ${int(meta)} de meta`} /> : <Cifra n={int(e.baader)} u="pz de las Baader" sub="Sin meta del turno" />}
             <Fila k="Meta del turno" v={<span className="flex items-center gap-2">{meta ? `${int(meta)} pz` : '—'}{e.editorMeta}</span>} />
             {meta ? <Fila k={`La pieza ${int(meta)} pasó a las`} nota="contada por las Baader" v={d.metaMs != null ? hhmm(d.metaMs) : 'no llegó'} /> : null}
+            {d.otros.de > 1 && <Fila k="Contra otros turnos" nota={`este turno y los ${d.otros.de - 1} anteriores`} v={`${d.otros.lugar}.º de ${d.otros.de}`} onIr={() => ir('turnos')} />}
+            <Fila k="Mantención" nota={e.mantencion?.length ? `disponibilidad técnica ${dec(Math.min(...e.mantencion.map((m) => m.disp ?? 100)), 0)} %` : undefined} v={`${(e.mantencion ?? []).reduce((s, m) => s + m.fallas, 0)} fallas`} onIr={() => ir('mant')} />
             {filas.length > 0 && (
               <Sec t="Cómo se llegó">
                 <Nota>Miles de piezas acumuladas al final de cada hora. Toca una hora.</Nota>
@@ -446,7 +496,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         cuerpo: (
           <>
             <Cifra n={int((e.mantencion ?? []).reduce((s, m) => s + m.fallas, 0))} u="fallas de equipos" />
-            {(e.mantencion ?? []).map((m) => <Fila key={m.nombre} k={m.nombre} nota={`disponibilidad técnica ${dec(m.disp)} %`} v={`${m.fallas} ${m.fallas === 1 ? 'falla' : 'fallas'}`} />)}
+            {(e.mantencion ?? []).map((m) => { const k = nombres.indexOf(m.nombre); return <Fila key={m.nombre} k={m.nombre} nota={`disponibilidad técnica ${dec(m.disp)} %`} v={`${m.fallas} ${m.fallas === 1 ? 'falla' : 'fallas'}`} onIr={k >= 0 ? () => ir(`maq:${k}`) : undefined} /> })}
             <Nota>Se cuenta una falla por cada Baader detenida. Los minutos detenidos están en «Dónde se fueron las piezas».</Nota>
           </>
         ),
@@ -526,13 +576,14 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
     }
     case 'maq': {
       const k = Number(a1)
-      const m = d.donde.porMaquina[k]!
+      const m = d.donde.porMaquina[k]
+      if (!m) return { titulo: 'Detalle', cuerpo: <Nota>Esta Baader ya no está en el turno. Vuelve atrás.</Nota> }
       return {
-        titulo: nombres[k]!,
+        titulo: `${corto(nombres[k]!)} · detenciones`,
         cuerpo: (
           <>
             <Cifra n={dec(m.min)} u="min detenida" />
-            {(['sinCausa', 'micro', 'programada'] as TipoParo[]).map((t) => <Fila key={t} k={NOMBRE_TIPO[t]} nota={`${m[t].n} veces`} v={`${minTxt(m[t].min)} min`} />)}
+            {(['sinCausa', 'micro', 'programada'] as TipoParo[]).map((t) => <Fila key={t} k={NOMBRE_TIPO[t]} nota={`${m[t].n} veces`} v={`${minTxt(m[t].min)} min`} onIr={() => ir(`tipo:${t}`)} />)}
             <Sec t="Minutos detenida por hora">
               <Nota>Toca una hora.</Nota>
               <Barras
@@ -562,7 +613,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
       }
     }
     case 'paro': {
-      const p = d.donde.paros[Number(a1)]!
+      const p = d.donde.paros[Number(a1)]
+      if (!p) return { titulo: 'Detención', cuerpo: <Nota>Esta detención cambió con la última lectura. Vuelve atrás.</Nota> }
       const otras = d.donde.paros.filter((q) => q !== p && q.hastaMs > p.desdeMs && q.desdeMs < p.hastaMs)
       return {
         titulo: `${corto(nombres[p.maquina]!)} · ${hhmmss(p.desdeMs)}`,
@@ -571,10 +623,10 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
             <Cifra n={p.min < 1 ? String(Math.round(p.min * 60)) : minTxt(p.min)} u={p.min < 1 ? 's' : 'min'} sub={causaTxt(p)} />
             <Fila k="Desde" v={hhmmss(p.desdeMs)} />
             <Fila k="Hasta" v={hhmmss(p.hastaMs)} />
-            <Fila k="Baader" v={nombres[p.maquina]} />
+            <Fila k="Baader" v={nombres[p.maquina]} onIr={() => ir(`maq:${p.maquina}`)} />
             <Fila k="Causa anotada" v={p.tipo === 'sinCausa' ? 'ninguna' : p.causa} />
             <Sec t="Al mismo tiempo">
-              {otras.length === 0 ? <Nota>Las otras Baader andaban.</Nota> : otras.map((q, i) => <Fila key={i} k={corto(nombres[q.maquina]!)} nota={`${hhmmss(q.desdeMs)} a ${hhmmss(q.hastaMs)}`} v={causaTxt(q)} />)}
+              {otras.length === 0 ? <Nota>Las otras Baader andaban.</Nota> : otras.map((q, i) => <Fila key={i} k={corto(nombres[q.maquina]!)} nota={`${hhmmss(q.desdeMs)} a ${hhmmss(q.hastaMs)}`} v={causaTxt(q)} onIr={() => ir(`paro:${d.donde.paros.indexOf(q)}`)} />)}
             </Sec>
           </>
         ),
@@ -583,7 +635,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
     // ── Detalle común: hora › minuto
     case 'hora': {
       const ms = Number(a1)
-      const f = horas.find((x) => x.ms === ms)!
+      const f = horas.find((x) => x.ms === ms)
+      if (!f) return { titulo: 'Hora', cuerpo: <Nota>Esta hora ya no está en el turno. Vuelve atrás.</Nota> }
       const ini = d.serie ? Date.parse(d.serie.desde) : ms
       const lo = Math.max(ms, ini)
       const hi = Math.min(ms + HORA_MS, e.finPiezasMs)
@@ -592,8 +645,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         cuerpo: (
           <>
             <Cifra n={int(f.baaderTotal)} u="pz de las Baader" />
-            {f.grader != null && <Fila k="Grader" nota={`contadas ${DESFASE_GRADER_MIN} min después`} v={`${int(f.grader)} pz`} />}
-            {f.manual != null && <Fila k="Manual" nota="estimada: Grader − Baader" v={`${int(f.manual)} pz`} />}
+            {f.grader != null && <Fila k="Grader" nota={`contadas ${DESFASE_GRADER_MIN} min después`} v={`${int(f.grader)} pz`} onIr={() => ir('piezas')} />}
+            {f.manual != null && <Fila k="Manual" nota="estimada: Grader − Baader" v={`${int(f.manual)} pz`} onIr={() => ir('manual')} />}
             {d.serie && hi > lo && (
               <Sec t="Minuto a minuto">
                 <Nota>Piezas de las Baader. Toca un minuto.</Nota>
@@ -601,7 +654,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
                 <Leyenda items={nombres.map((n, k): [string, string, number] => [corto(n), 'var(--v2-acento)', OPA[k] ?? 0.3])} />
               </Sec>
             )}
-            <Nota>Por qué bajó un minuto: en «Dónde se fueron las piezas».</Nota>
+            {(() => { const h = horasDetencion(d).find((x) => x.ms === ms); return h && h.n > 0 ? <Fila k="Detenciones en esta hora" nota={`${h.n} veces`} v={`${dec(h.min)} min`} onIr={() => ir(`hdet:${ms}`)} /> : <Nota>Ninguna Baader se detuvo en esta hora.</Nota> })()}
           </>
         ),
       }
@@ -612,18 +665,24 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
       const q = d.serie?.maquinas.map((m) => m.cycles[Math.round((ms - ini) / MIN_MS)] ?? 0) ?? []
       const gi = gmin ? Math.round((ms + DESFASE_GRADER_MIN * MIN_MS) / MIN_MS) - gmin.t0Min : -1
       const gn = gmin && gi >= 0 ? gmin.n[gi] ?? 0 : null
+      const paros = d.donde.paros.map((p, i) => ({ p, i })).filter(({ p }) => p.hastaMs > ms && p.desdeMs < ms + MIN_MS)
       return {
         titulo: `Minuto ${hhmm(ms)}`,
         cuerpo: (
           <>
             <Cifra n={int(q.reduce((s, v) => s + v, 0))} u="pz de las Baader" />
-            {q.map((v, k) => <Fila key={k} k={nombres[k]} v={`${v} pz`} />)}
+            {q.map((v, k) => { const pi = paros.find((x) => x.p.maquina === k); return <Fila key={k} k={nombres[k]} nota={pi ? `detenida · ${causaTxt(pi.p)}` : undefined} v={`${v} pz`} onIr={() => ir(pi ? `paro:${pi.i}` : `ev:${k}`)} /> })}
+            {paros.length > 0 && (
+              <Sec t="Detenciones en este minuto">
+                {paros.map(({ p, i }) => <Fila key={i} k={hhmmss(p.desdeMs)} nota={`${corto(nombres[p.maquina]!)} · ${causaTxt(p)}`} v={p.min < 1 ? `${Math.round(p.min * 60)} s` : `${minTxt(p.min)} min`} onIr={() => ir(`paro:${i}`)} />)}
+              </Sec>
+            )}
             <Sec t={`En el Grader, unos ${DESFASE_GRADER_MIN} min después`}>
               {gn == null ? sinGrader : (
                 <>
                   <Fila k={`${hhmm(ms + DESFASE_GRADER_MIN * MIN_MS)}`} nota="de las Baader y la manual" v={`${int(gn)} pz`} />
-                  <Fila k="Puerta 0" v={`${int(gmin!.p0[gi] ?? 0)} pz`} />
-                  <Fila k="A gates" v={`${int(gmin!.g[gi] ?? 0)} pz · ${dec((gmin!.kg[gi] ?? 0) / 100, 1)} kg`} />
+                  <Fila k="Puerta 0" nota="ver todo el turno" v={`${int(gmin!.p0[gi] ?? 0)} pz`} onIr={() => ir('p0')} />
+                  <Fila k="A gates" nota="ver todo el turno" v={`${int(gmin!.g[gi] ?? 0)} pz · ${dec((gmin!.kg[gi] ?? 0) / 100, 1)} kg`} onIr={() => ir('gates')} />
                   <Nota>Cada pieza (peso, gate, calibre y lote) se ve en la pestaña Grader, con sesión.</Nota>
                 </>
               )}
@@ -663,13 +722,13 @@ function Detalle({ d, raiz, abierto, onCerrar }: { d: Datos; raiz: string | null
   const [pila, setPila] = useState<string[]>([])
   const actual = pila.length > 0 ? pila : raiz ? [raiz] : []
   const id = actual[actual.length - 1]
-  const ir = (x: string) => setPila([...actual, x])
+  const ir = (x: string) => setPila(apilar(actual, x))
   const v = id ? vista(id, d, ir) : null
   const ant = actual.length > 1 ? vista(actual[actual.length - 2]!, d, ir).titulo : null
   const nivel = actual.length + 1
   const cerrar = () => { setPila([]); onCerrar() }
   return (
-    <Sheet open={abierto && v != null} onClose={cerrar} title={v?.titulo} description={`Nivel ${nivel}${nivel >= 4 ? ' de 5' : ''}`} presentacionPC="ventana">
+    <Sheet open={abierto && v != null} onClose={cerrar} title={v?.titulo} description={`Nivel ${nivel}${nivel === 4 || nivel === 5 ? ' de 5' : ''}`} presentacionPC="compacta">
       <div className="v2-vars lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       {ant && (
         <button type="button" onClick={() => setPila(actual.slice(0, -1))} className="-mt-2 flex min-h-[44px] flex-none items-center gap-1 text-[16px] text-primary">
@@ -682,34 +741,43 @@ function Detalle({ d, raiz, abierto, onCerrar }: { d: Datos; raiz: string | null
   )
 }
 
-/** Botón de una parte de la tarjeta que abre su detalle. */
-function Parte({ onAbrir, etiqueta, className, children }: { onAbrir: () => void; etiqueta: string; className?: string; children: ReactNode }) {
+/** Las detenciones de cada Baader en una franja fina, sin toque (la tarjeta entera abre el detalle). */
+function CarrilesMini({ d, n, loMs, hiMs }: { d: DondeSeFueron; n: number; loMs: number; hiMs: number }) {
+  const span = Math.max(1, hiMs - loMs)
   return (
-    <button type="button" onClick={onAbrir} aria-label={`${etiqueta}: ver detalle`} className={cn('min-h-[44px] w-full rounded-[14px] text-left hover:bg-primary/10', className)}>
-      {children}
-    </button>
+    <span className="mt-1.5 block space-y-1" aria-hidden>
+      {Array.from({ length: n }, (_, m) => (
+        <span key={m} className="relative block h-[6px] rounded-full bg-muted">
+          {d.paros.map((p, i) => (p.maquina !== m || p.hastaMs <= loMs || p.desdeMs >= hiMs ? null : (
+            <i key={i} className="absolute inset-y-0 block min-w-[2px] rounded-[2px]" style={{ left: `${((Math.max(p.desdeMs, loMs) - loMs) / span) * 100}%`, width: `${((Math.min(p.hastaMs, hiMs) - Math.max(p.desdeMs, loMs)) / span) * 100}%`, background: COLOR_TIPO[p.tipo] }} />
+          )))}
+        </span>
+      ))}
+    </span>
   )
 }
 
-function Cabeza({ icono, titulo, onAbrir }: { icono: ReactNode; titulo: string; onAbrir: () => void }) {
+/**
+ * Una tarjeta compacta (nivel 1, 06-12): la cifra principal y dos líneas. Toda la tarjeta es un botón que abre su detalle
+ * (niveles 2 a 5); lo que antes iba dentro de la tarjeta vive ahí.
+ */
+function Compacta({ titulo, icono, n, u, onAbrir, children }: { titulo: string; icono: ReactNode; n: string; u: string; onAbrir: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onAbrir} className="flex min-h-[44px] w-full items-center justify-between gap-2 text-left">
-      <span className="flex items-center gap-2">
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-primary/10 text-primary">{icono}</span>
-        <h3 className="text-[15px] font-medium text-foreground">{titulo}</h3>
+    <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className="v2-tarjeta group flex min-w-0 flex-col rounded-card p-3 text-left transition-[transform,opacity] duration-200 hover:-translate-y-0.5 active:opacity-70 lg:p-4">
+      <span className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
+        <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-primary">{icono}</span><span className="leading-tight">{titulo}</span></span>
+        <Capas />
       </span>
-      <span className="flex items-center text-[13px] text-primary">Ver detalle <ChevronRight className="h-4 w-4" aria-hidden /></span>
+      <span className="mt-1 block text-[24px] font-semibold leading-tight tabular-nums lg:truncate lg:text-[30px]">
+        {n} <small className="block text-[12px] font-normal leading-4 text-muted-foreground lg:inline lg:text-[13px]">{u}</small>
+      </span>
+      <span className="block min-w-0 flex-1 text-[12px] leading-[17px] text-muted-foreground tabular-nums lg:text-[13px] lg:leading-[18px]">{children}</span>
+      <span className="mt-1.5 block text-[12px] text-primary">Niveles 2–5</span>
     </button>
   )
 }
 
-const Sub = ({ k, v, u, sub }: { k: string; v: string; u: string; sub: string }) => (
-  <span className="block p-2">
-    <span className="flex items-center justify-between text-[13px] text-muted-foreground">{k}<ChevronRight className="h-4 w-4 text-primary" aria-hidden /></span>
-    <span className="block text-[22px] font-semibold tabular-nums">{v} <small className="text-[13px] font-normal text-muted-foreground">{u}</small></span>
-    <span className="block truncate text-[13px] text-muted-foreground tabular-nums">{sub}</span>
-  </span>
-)
+const Linea = ({ children }: { children: ReactNode }) => <span className="block lg:truncate">{children}</span>
 
 // ── Las 4 tarjetas ──────────────────────────────────────────────────────────
 
@@ -722,83 +790,47 @@ export function TarjetasEviscerado({ entrada }: { entrada: EntradaTarjetasEv }) 
   const total = g?.piezas ?? e.baader
   const meta = e.meta
   const fallas = (e.mantencion ?? []).reduce((s, m) => s + m.fallas, 0)
-  const dispMin = e.mantencion?.length ? Math.min(...e.mantencion.map((m) => m.disp ?? 100)) : null
-  const tarjeta = 'v2-tarjeta min-w-0 rounded-card p-4 lg:p-5'
+  const ic = 'h-4 w-4'
+  const vs5 = d.vs.vsProm5
   return (
-    <div className="grid grid-cols-1 gap-3 min-[1024px]:grid-cols-2 min-[1600px]:gap-4" aria-label="Tarjetas del turno">
+    <div className="grid grid-cols-2 gap-2 min-[1024px]:grid-cols-4 min-[1024px]:gap-3 min-[1600px]:gap-4" aria-label="Tarjetas del turno">
       {/* 1 · Piezas del turno */}
-      <section className={tarjeta} aria-label="Piezas del turno">
-        <Cabeza icono={<Hash className="h-[18px] w-[18px]" />} titulo="Piezas del turno" onAbrir={abrir('piezas')} />
-        <Parte onAbrir={abrir('piezas')} etiqueta="Piezas del turno">
-          <Cifra n={int(total)} u="pz" />
-          {g && (
-            <>
-              <div className="mt-2 flex h-2 overflow-hidden rounded-full" role="img" aria-label={`Baader ${int(e.baader)}, manual ${int(g.piezas - e.baader)}`}>
-                <i className="block h-full bg-primary" style={{ width: `${(e.baader / g.piezas) * 100}%` }} />
-                <i className="block h-full bg-muted-foreground/40" style={{ width: `${Math.max(0, (g.piezas - e.baader) / g.piezas) * 100}%` }} />
-              </div>
-              <p className="mt-1.5 flex flex-wrap gap-x-4 text-[13px] tabular-nums text-muted-foreground"><span>Baader {int(e.baader)}</span><span>Manual {int(g.piezas - e.baader)} est.</span></p>
-            </>
-          )}
-        </Parte>
+      <Compacta titulo="Piezas del turno" icono={<Hash className={ic} />} n={int(total)} u="pz" onAbrir={abrir('piezas')}>
         {g && (
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <Parte onAbrir={abrir('p0')} etiqueta="Puerta 0" className="bg-muted/50"><Sub k="Puerta 0" v={int(g.g0)} u="pz" sub={`${dec(g.p0Pct)} % del total`} /></Parte>
-            <Parte onAbrir={abrir('gates')} etiqueta="A gates" className="bg-muted/50"><Sub k="A gates" v={int(g.piezasSalida)} u="pz" sub={`${int(g.piezas)} − ${int(g.g0)}`} /></Parte>
-            <Parte onAbrir={abrir('peso')} etiqueta="Peso medio" className="bg-muted/50"><Sub k="Peso medio" v={dec(g.pesoMedioKg, 2)} u="kg" sub={`${dec(g.kgSalida / 1000)} t en gates`} /></Parte>
-            <Parte onAbrir={abrir('lotes')} etiqueta="Lotes" className="bg-muted/50"><Sub k="Lotes" v={String(d.lotes.length || (g.lote ? 1 : 0))} u={d.lotes.length > 1 ? 'lotes' : 'lote'} sub={d.lotes.length > 1 ? 'toca para comparar' : (g.lote ?? '—')} /></Parte>
-          </div>
+          <span className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`Baader ${int(e.baader)}, manual ${int(g.piezas - e.baader)}`}>
+            <i className="block h-full bg-primary" style={{ width: `${Math.min(1, e.baader / Math.max(1, g.piezas)) * 100}%` }} />
+            <i className="block h-full bg-muted-foreground/40" style={{ width: `${Math.max(0, (g.piezas - e.baader) / Math.max(1, g.piezas)) * 100}%` }} />
+          </span>
         )}
-      </section>
+        <Linea>Baader {int(e.baader)}{g ? ` · manual ${int(g.piezas - e.baader)}` : ''}</Linea>
+        {g && <Linea>Puerta 0 {dec(g.p0Pct)} % · {int(g.g0)} pz</Linea>}
+      </Compacta>
 
       {/* 2 · Ritmo */}
-      <section className={tarjeta} aria-label="Ritmo">
-        <Cabeza icono={<Gauge className="h-[18px] w-[18px]" />} titulo="Ritmo" onAbrir={abrir('ritmo')} />
-        <Parte onAbrir={abrir('ritmo')} etiqueta="Ritmo de la línea">
-          <p className="text-[13px] text-muted-foreground">{g ? 'Piezas que pasan por el Grader' : 'Piezas de las Baader'}</p>
-          <Cifra n={dec(ritmo.linea ?? ritmo.baader)} u="pz/min andando" sub={`Promedio del turno, en ${int(ritmo.andandoMin)} min andando`} />
-        </Parte>
-        <Tabla
-          cols={['', 'pz', 'pz/min', 'vs último', 'vs prom. 5']}
-          filas={[
-            ...e.maquinas.map((m, k) => ({ key: m.id, ir: abrir(`ev:${k}`), c: [corto(m.name), int(m.pieces), dec(ritmo.porMaquina[k]?.cpm), delta(d.vsMaq[k]!.vsUltimo), delta(d.vsMaq[k]!.vsProm5)] })),
-            { key: 'suma', c: ['Suma Baader', '', dec(ritmo.baader), delta(d.vs.vsUltimo), delta(d.vs.vsProm5)] },
-            ...(g ? [{ key: 'manual', ir: abrir('manual'), c: ['Manual est.', '', dec(ritmo.manual), '·', '·'] }, { key: 'linea', ir: abrir('ritmo'), c: ['Total Grader', '', dec(ritmo.linea), '·', '·'] }] : []),
-          ]}
-        />
-        {d.ref && <p className="mt-2 text-[13px] tabular-nums text-muted-foreground">Baader: normal <b className="text-foreground">{dec(d.ref.normal)}</b> · mejor turno <b className="text-foreground">{dec(d.ref.mejor)}</b> <span>(últimos {d.ref.turnos}, andando)</span></p>}
-      </section>
+      <Compacta titulo="Ritmo" icono={<Gauge className={ic} />} n={dec(ritmo.linea ?? ritmo.baader)} u="pz/min andando" onAbrir={abrir('ritmo')}>
+        <Linea>Baader {dec(ritmo.baader)}{g ? ` · manual ${dec(ritmo.manual)}` : ''}</Linea>
+        <Linea>
+          vs prom. 5 <span style={{ color: vs5 == null ? undefined : vs5 >= 0 ? 'var(--v2-bien)' : 'var(--v2-mal-texto)' }}>{delta(vs5)}</span>
+          {d.ref ? ` · mejor ${dec(d.ref.mejor)}` : ''}
+        </Linea>
+      </Compacta>
 
       {/* 3 · Resultado del turno */}
-      <section className={tarjeta} aria-label="Resultado del turno">
-        <Cabeza icono={<Target className="h-[18px] w-[18px]" />} titulo="Resultado del turno" onAbrir={abrir('meta')} />
-        <Parte onAbrir={abrir('meta')} etiqueta="Contra la meta">
-          {meta ? (
-            <>
-              <p className="text-[13px] text-muted-foreground">{d.metaMs != null ? `Meta cumplida a las ${hhmm(d.metaMs)}` : e.cerrado ? 'No se llegó a la meta' : 'Contra la meta'}</p>
-              <Cifra n={int(Math.abs(e.baader - meta))} u={e.baader >= meta ? 'pz adelante' : 'pz atrás'} sub={`${int(e.baader)} pz de las Baader − ${int(meta)} de meta`} />
-            </>
-          ) : <Cifra n={int(e.baader)} u="pz de las Baader" sub="Sin meta del turno" />}
-        </Parte>
-        <Parte onAbrir={abrir('turnos')} etiqueta="Comparar con otros turnos" className="mt-2">
-          <Barras alto={44} max={Math.max(meta ?? 0, ...otros.barras.map((b) => b.total))} items={otros.barras.map((b) => ({ k: b.dateKey, l: '', v: '', sel: b.actual, seg: [[b.total, b.actual ? 1 : b.llego ? 0.55 : 0.25]] }))} />
-          <span className="flex items-center justify-between text-[13px] text-muted-foreground">Este turno y los {otros.de - 1} anteriores<ChevronRight className="h-4 w-4 text-primary" aria-hidden /></span>
-        </Parte>
-        <Fila k="Mantención" nota={dispMin != null ? `disponibilidad técnica ${dec(dispMin, 0)} %` : undefined} v={`${fallas} ${fallas === 1 ? 'falla' : 'fallas'}`} onIr={abrir('mant')} />
-      </section>
+      <Compacta
+        titulo="Resultado del turno" icono={<Target className={ic} />}
+        n={meta ? `${e.baader >= meta ? '+' : '−'}${int(Math.abs(e.baader - meta))}` : int(e.baader)}
+        u={meta ? 'pz' : 'pz de las Baader'}
+        onAbrir={abrir('meta')}
+      >
+        <Linea>{meta ? (d.metaMs != null ? `Meta ${int(meta)} cumplida a las ${hhmm(d.metaMs)}` : `Meta ${int(meta)}${e.cerrado ? ' no se cumplió' : ''}`) : 'Sin meta del turno'}</Linea>
+        <Linea>{otros.de > 1 ? `${otros.lugar}.º de ${otros.de} turnos · ` : ''}{fallas} {fallas === 1 ? 'falla' : 'fallas'}</Linea>
+      </Compacta>
 
       {/* 4 · Dónde se fueron las piezas */}
-      <section className={tarjeta} aria-label="Dónde se fueron las piezas">
-        <Cabeza icono={<Clock3 className="h-[18px] w-[18px]" />} titulo="Dónde se fueron las piezas" onAbrir={abrir('donde')} />
-        <Parte onAbrir={abrir('donde')} etiqueta="Minutos detenidos">
-          <p className="text-[13px] text-muted-foreground">Minutos detenidos{e.cerrado ? '' : ' hasta ahora'}</p>
-          <Cifra n={dec(donde.totalMin)} u="min de Baader" />
-        </Parte>
-        <Carriles d={donde} nombres={e.maquinas.map((m) => m.name)} loMs={donde.iniMs} hiMs={e.cerrado ? donde.finMs : e.finMs} onParo={(i) => setRaiz(`paro:${i}`)} />
-        <Fila k="Sin causa" nota={`${donde.porTipo.sinCausa.n} veces · línea entera ${dec(donde.lineaSinCausa.min)} min`} v={`${dec(donde.porTipo.sinCausa.min)} min`} onIr={abrir('tipo:sinCausa')} />
-        <Fila k="Programadas" nota="colación, reunión y ejercicio" v={`${dec(donde.porTipo.programada.min)} min`} onIr={abrir('tipo:programada')} />
-        <Fila k="Micro detenciones" nota={e.maquinas.map((m, k) => `${corto(m.name)} ${minTxt(donde.porMaquina[k]!.micro.min)}`).join(' · ')} v={`${dec(donde.porTipo.micro.min)} min`} onIr={abrir('tipo:micro')} />
-      </section>
+      <Compacta titulo="Dónde se fueron" icono={<Clock3 className={ic} />} n={dec(donde.totalMin)} u="min detenidas" onAbrir={abrir('donde')}>
+        <CarrilesMini d={donde} n={d.nMaq} loMs={donde.iniMs} hiMs={e.cerrado ? donde.finMs : e.finMs} />
+        <Linea>sin causa {dec(donde.porTipo.sinCausa.min)} · línea entera {dec(donde.lineaSinCausa.min)}</Linea>
+      </Compacta>
 
       <Detalle d={d} raiz={raiz} abierto={raiz != null} onCerrar={() => setRaiz(null)} />
     </div>

@@ -127,7 +127,8 @@ describe('GraficoRitmoVivo · el minuto por dentro (zoom «15 min»)', () => {
     expect(t).toContain('Hechas')
     /* La banda del minuto y las tres guías con su rótulo, en el overlay (el lienzo no se redibuja al mover el cursor). */
     expect(container.querySelector('rect[fill="var(--rv-foco)"]')).not.toBeNull()
-    expect(textos(container)).toEqual(expect.arrayContaining([':15', ':30', ':45']))
+    /* 06-12: los rótulos :15 :30 :45 solo con ≥ 110 px por minuto; más angostos se pegaban y se leían como una hora («15:30:45»). */
+    expect(textos(container).filter((t) => /^:\d\d$/.test(t))).toEqual([])
   })
 
   it('con el mouse encima de la fila de la micro del globo sale su globo (causa posible); al salir se cierra', () => {
