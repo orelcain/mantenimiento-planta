@@ -7,7 +7,8 @@ export interface ColoresGates { texto: string; gris: string; reja: string; acent
 
 /** Sobre este ancho van los rótulos completos (menos y «Industrial» se montan). */
 const ANCHO_PC = 860
-export const altoGates = (ancho: number): number => (ancho >= ANCHO_PC ? 484 : 372)
+export const ALTO_CELULAR = 372
+export const altoGates = (ancho: number): number => (ancho >= ANCHO_PC ? 484 : ALTO_CELULAR)
 
 const HUELLA_MS = 180_000
 const MIN = 60_000

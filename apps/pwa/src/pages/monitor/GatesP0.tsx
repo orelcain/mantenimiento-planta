@@ -11,7 +11,7 @@ import { aWallClockMs } from '@/lib/horaDePlanta'
 import { coma1, milesPunto } from '@/services/grader/espejo/alertasGrader'
 import { cn } from '@/lib/utils'
 import { useMovimientoReducido } from './ampliarHooks'
-import { altoGates, dibujarGates, type ColoresGates } from './gatesCanvas'
+import { ALTO_CELULAR, altoGates, dibujarGates, type ColoresGates } from './gatesCanvas'
 import type { DuenoCausa, GatesPublico } from './gatesPublicar'
 import { abrirGates, estadoGates, instanteGates, mmss, type EstadoGates, type GatesAbierto } from './gatesVivo'
 import { tDelCuadro } from './graderReloj'
@@ -63,7 +63,7 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
 
   useEffect(() => {
     if (!a) { setVista(null); return }
-    let visible = typeof IntersectionObserver === 'undefined'
+    let visible = true // hasta que el observador diga lo contrario: nunca parte en blanco
     let estado: EstadoGates | null = null
     let colores: ColoresGates | null = null
     const instante = (c: CuadroReloj | null) => instanteGates(c ? tDelCuadro(c) : null, a.leidoMs)
@@ -144,13 +144,13 @@ export default function GatesP0({ gates, turno }: { gates: GatesPublico | null; 
       </div>
       <div className={ancha ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,320px)] gap-8 min-[1600px]:grid-cols-[minmax(0,1fr)_minmax(0,400px)]' : undefined}>
         <div className="min-w-0">
-          <canvas ref={lienzo} className="block w-full text-foreground" style={{ height: 372 }} role="img" aria-label={vista ? descripcion(vista) : 'Gates y P0'} />
+          <canvas ref={lienzo} className="block w-full text-foreground" style={{ height: ALTO_CELULAR }} role="img" aria-label={vista ? descripcion(vista) : 'Gates y P0'} />
           <p className="mx-1.5 mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[13px] leading-[18px] text-muted-foreground">
             {([['pieza a gate', 'var(--v2-acento)', 'rounded-full'], ['P0 seteo', 'var(--v2-ext)', 'rounded-full'], ['P0 Mantención', 'var(--v2-mant)', 'rounded-[2px]']] as const).map(([t, c, r]) => (
               <span key={t} className="flex items-center gap-1"><i className={cn('inline-block h-[9px] w-[9px]', r)} style={{ background: c }} aria-hidden />{t}</span>
             ))}
           </p>
-          <p className="mx-1.5 mt-1 text-[13px] leading-[18px] text-muted-foreground">Arriba, piezas desde el último cierre; abajo, piezas por minuto en 3 min. Línea gris: cierre (fila de Matrix con cantidad 0).{ancha ? '' : ' P, Premium; I, Industrial.'}</p>
+          <p className="mx-1.5 mt-1 text-[13px] leading-[18px] text-muted-foreground">Arriba, piezas desde el último cierre; abajo, piezas por minuto en 3 min. Línea gris: cierre (fila de Matrix con cantidad 0).{altoGates(lienzo.current?.clientWidth ?? 0) > ALTO_CELULAR ? '' : ' P, Premium; I, Industrial.'}</p>
         </div>
         <div className={cn('min-w-0 px-1.5', !ancha && 'mt-3 border-t border-border pt-3')}>
           <p className="text-[13px] leading-[18px] text-muted-foreground">P0, últimos 10 minutos</p>
