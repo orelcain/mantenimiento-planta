@@ -892,12 +892,28 @@ interface LecturaGlobo {
   paradaTxt: string | null
   /** «parcial · falta Ev 2»: el minuto en curso al que alguna Baader aún no entregó su dato. */
   parcial: string | null
+  /** Con Grader (Eviscerado): acumulado del Grader, la manual estimada y la Puerta 0 de esa hora; null sin Grader. */
+  grader: number | null
+  manual: number | null
+  p0Hora: number | null
 }
 
 /**
  * Todo del modelo ya armado. El minuto en curso usa EXACTAMENTE la punta y la cuota que ven la franja y Camino a la
  * meta (una sola definición de «a esta hora»); los demás, el trazo, la curva de la meta y la serie por minuto.
  */
+/** El Grader en el minuto `kMid`: su acumulado y la manual (solo hasta su último minuto) y la Puerta 0 de la hora. */
+function graderEn(m: Modelo, kMid: number): Pick<LecturaGlobo, 'grader' | 'manual' | 'p0Hora'> {
+  const ge = m.graderEje
+  if (!ge) return { grader: null, manual: null, p0Hora: null }
+  const fin = ge.grader[ge.grader.length - 1]?.min ?? -1
+  const dentro = kMid <= fin
+  const g = dentro ? valorEnCurva(ge.grader, kMid) : null
+  const mm = dentro ? valorEnCurva(ge.manual, kMid) : null
+  const h = ge.p0Hora.find((x) => kMid >= x.min && kMid < x.min + 60)
+  return { grader: g == null ? null : Math.round(g), manual: mm == null ? null : Math.max(0, Math.round(mm)), p0Hora: h ? h.p0 : null }
+}
+
 function leer(m: Modelo, min: number, vivas?: CifrasVivas | null): LecturaGlobo {
   const k0 = Math.floor(min)
   const kMid = k0 + 0.5
@@ -938,6 +954,7 @@ function leer(m: Modelo, min: number, vivas?: CifrasVivas | null): LecturaGlobo 
     paradaQuienes: quienes,
     paradaTxt: parada ? `${relojDe(m.iniMs + parada.desdeMin * 60_000)} → ${relojDe(m.iniMs + parada.hastaMin * 60_000)} · ${horasMin(parada.hastaMin - parada.desdeMin)}` : null,
     parcial: enSerie && k >= m.completos && faltan.length > 0 ? `parcial · falta ${faltan.join(' · ')}` : null,
+    ...graderEn(m, kMid),
   }
 }
 
@@ -1030,6 +1047,18 @@ function Globo({ info, style, compacto, onCerrar }: { info: LecturaGlobo; style?
               {int(info.tocaban)}
               {dif != null && <span className="ml-1" style={colorDif}>({adelanteAtras(dif)})</span>}
             </dd>
+          </>
+        )}
+        {info.grader != null && (
+          <>
+            <dt className="text-muted-foreground">Grader</dt>
+            <dd className="text-right text-foreground">{int(info.grader)} pz{info.manual != null ? ` · manual ${int(info.manual)}` : ''}</dd>
+          </>
+        )}
+        {info.p0Hora != null && (
+          <>
+            <dt className="text-muted-foreground">Puerta 0 en la hora</dt>
+            <dd className="text-right text-foreground">{int(info.p0Hora)} pz</dd>
           </>
         )}
         {info.linea != null && (

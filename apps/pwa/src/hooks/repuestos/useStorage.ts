@@ -55,7 +55,7 @@ export function useStorage(machineId: string | null, manualStoragePath?: string)
           fileToUpload = result.file;
           width = result.width || undefined;
           height = result.height || undefined;
-        } catch (err) {
+        } catch {
           logger.warn('[useStorage] No se pudo optimizar imagen; subiendo original');
           fileToUpload = file;
         }

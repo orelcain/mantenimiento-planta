@@ -162,7 +162,7 @@ export async function processImageForUpload(
   let decoded: DecodedImage
   try {
     decoded = await decode(file)
-  } catch (err) {
+  } catch {
     logger.warn('processImageForUpload: no se pudo decodificar; se sube original', {
       name: file.name,
       type: file.type,

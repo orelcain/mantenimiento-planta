@@ -144,12 +144,14 @@ const Leyenda = ({ items }: { items: Array<[string, string, number?]> }) => (
  */
 function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; loMs: number; hiMs: number; onMinuto: (ms: number) => void }) {
   const total = Math.max(1, Math.round((hiMs - loMs) / MIN_MS))
-  const [vista, setVista] = useState({ a: 0, n: total })
+  // `todo`: muestra la hora entera y sigue creciendo en vivo con los minutos nuevos (06-12).
+  const [vst, setVista] = useState({ a: 0, n: total, todo: true })
+  const vista = vst.todo ? { a: 0, n: total } : { n: Math.min(vst.n, total), a: Math.max(0, Math.min(vst.a, total - Math.min(vst.n, total))) }
   const ref = useRef<HTMLDivElement>(null)
   const arr = useRef<{ x: number; a: number; mov: number } | null>(null)
   const [hov, setHov] = useState<number | null>(null)
   const ini = Date.parse(serie.desde)
-  const fija = (a: number, n: number) => { const m = Math.min(total, Math.max(6, n)); setVista({ n: m, a: Math.min(total - m, Math.max(0, a)) }) }
+  const fija = (a: number, n: number) => { const m = Math.min(total, Math.max(6, n)); setVista({ n: m, a: Math.min(total - m, Math.max(0, a)), todo: m >= total }) }
   const zoom = (k: number) => fija(vista.a + vista.n / 2 - (vista.n * k) / 2, vista.n * k)
   const val = (ms: number) => serie.maquinas.map((m) => m.cycles[Math.round((ms - ini) / MIN_MS)] ?? 0)
   const max = Math.max(1, ...Array.from({ length: total }, (_, i) => val(loMs + i * MIN_MS).reduce((s, v) => s + v, 0)))
@@ -184,10 +186,10 @@ function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; lo
         ref={ref}
         className="relative mt-3 h-[160px] cursor-pointer active:cursor-grabbing touch-pan-y select-none overflow-hidden border-b border-border"
         onWheel={(ev) => { const f = xRel(ev.clientX); const k = ev.deltaY > 0 ? 1.2 : 1 / 1.2; const c = vista.a + vista.n * f; fija(c - vista.n * k * f, vista.n * k) }}
-        onPointerDown={(ev) => { try { ref.current?.setPointerCapture(ev.pointerId) } catch { /* sin captura */ } arr.current = { x: xRel(ev.clientX), a: vista.a, mov: 0 } }}
+        onPointerDown={(ev) => { const k0 = Math.floor(vista.a + xRel(ev.clientX) * vista.n); setHov(k0 >= 0 && k0 < total ? k0 : null); try { ref.current?.setPointerCapture(ev.pointerId) } catch { /* sin captura */ } arr.current = { x: xRel(ev.clientX), a: vista.a, mov: 0 } }}
         onPointerLeave={() => setHov(null)}
-        onPointerMove={(ev) => { const s = arr.current; if (!s) { const k = Math.floor(vista.a + xRel(ev.clientX) * vista.n); setHov(k >= 0 && k < total ? k : null); return } const x = xRel(ev.clientX); s.mov = Math.max(s.mov, Math.abs(x - s.x)); if (s.mov > 0.02) fija(s.a - (x - s.x) * vista.n, vista.n) }}
-        onPointerUp={(ev) => { const s = arr.current; arr.current = null; if (s && s.mov <= 0.02) onMinuto(loMs + Math.floor(vista.a + xRel(ev.clientX) * vista.n) * MIN_MS) }}
+        onPointerMove={(ev) => { const s = arr.current; const k = Math.floor(vista.a + xRel(ev.clientX) * vista.n); setHov(k >= 0 && k < total ? k : null); if (!s) return; const x = xRel(ev.clientX); s.mov = Math.max(s.mov, Math.abs(x - s.x)); if (s.mov > 0.02) fija(s.a - (x - s.x) * vista.n, vista.n) }}
+        onPointerUp={(ev) => { const s = arr.current; arr.current = null; if (ev.pointerType !== 'mouse') setHov(null); if (s && s.mov <= 0.02) onMinuto(loMs + Math.floor(vista.a + xRel(ev.clientX) * vista.n) * MIN_MS) }}
         role="img"
         aria-label="Piezas de las Baader por minuto. Toca un minuto para abrirlo."
       >
@@ -198,7 +200,7 @@ function MinutoAMinuto({ serie, loMs, hiMs, onMinuto }: { serie: SerieBaader; lo
           const q = val(ms)
           const izq = ((hov - vista.a + 0.5) / vista.n) * 100
           return (
-            <div className="pointer-events-none absolute bottom-[calc(100%+4px)] z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-card px-3 py-1 text-[12px] tabular-nums shadow-lg" style={{ left: `${Math.min(85, Math.max(15, izq))}%` }}>
+            <div className="pointer-events-none absolute top-[calc(100%+2px)] z-10 whitespace-nowrap rounded-full border border-border bg-card px-3 py-1 text-[12px] tabular-nums shadow-lg" style={{ left: `${Math.min(100, Math.max(0, izq))}%`, transform: `translateX(-${Math.min(100, Math.max(0, izq))}%)` }}>
               <b className="text-[13px]">{hhmm(ms)} · {q.reduce((s, v) => s + v, 0)} pz</b>
               {q.map((v, k) => <span key={k} className="ml-2 text-muted-foreground">{corto(serie.maquinas[k]?.nombre ?? `Ev ${k + 1}`)} {v}</span>)}
             </div>
@@ -345,7 +347,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
             <Cifra n={int(d.lotes.length)} u={d.lotes.length === 1 ? 'lote' : 'lotes'} />
             {d.lotes.map((l) => (
               <Sec key={l.lote} t={l.lote}>
-                <Nota>{hhmm(l.desdeMs)} a {hhmm(l.hastaMs)}</Nota>
+                {[['Empezó', l.desdeMs], ['Terminó', l.hastaMs]].map(([t, ms]) => { const f = horas.find((x) => (ms as number) >= x.ms && (ms as number) < x.ms + HORA_MS); return <Fila key={t} k={t as string} nota={f ? 'ver esa hora' : undefined} v={hhmm(ms as number)} onIr={f ? () => ir(`hora:${f.ms}`) : undefined} /> })}
                 <Fila k="Piezas" v={int(l.n)} />
                 <Fila k="Puerta 0" v={`${int(l.p0)} pz · ${dec(l.n ? (l.p0 / l.n) * 100 : null)} %`} />
                 <Fila k="A gates" v={`${int(l.aGates)} pz · ${dec(l.kg / 1000)} t`} />
@@ -570,7 +572,7 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
       const m = d.donde.porMaquina[k]
       if (!m) return { titulo: 'Detalle', cuerpo: <Nota>Esta Baader ya no está en el turno. Vuelve atrás.</Nota> }
       return {
-        titulo: nombres[k]!,
+        titulo: `${corto(nombres[k]!)} · detenciones`,
         cuerpo: (
           <>
             <Cifra n={dec(m.min)} u="min detenida" />

@@ -69,6 +69,7 @@ describe('TimelineSyncContext', () => {
     expect(result.current.range).toBeNull()
   })
 
+  /* eslint-disable no-console -- silencia el error esperado de React en este test */
   it('useTimelineSync lanza error fuera del provider', () => {
     // Silenciar error de React 18 para este test
     const consoleError = console.error
