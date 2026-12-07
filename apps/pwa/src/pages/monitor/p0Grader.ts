@@ -8,6 +8,7 @@
  */
 import type { PiezaEspejo } from '@/services/grader/espejo/espejoFilas'
 import { MOTIVO_CANONICO, normMotivo, type PiezaP0 } from '@/services/grader/espejo/motivoP0'
+import type { GraderMinutos } from './tarjetasEvDatos'
 
 /** Sin piezas por este rato se corta el tramo. Las sueltas (menos que esto) no son un tramo: van con el que sigue, como las cuenta el Grader. */
 export const CORTE_TRAMO_MS = 10 * 60_000
@@ -25,7 +26,15 @@ export interface P0Grader {
   motivos: Array<LineaP0 & { det?: LineaP0[] }>
   /** P0 sin motivo de Matrix: su línea es estimada. */
   est: number
+  /**
+   * El P0 de cada minuto del turno, para sumar cualquier rango (Orel, 07-12): `minuto:código:piezas`, con coma; el minuto, desde 1970.
+   * `cod` = el motivo o `motivo|detalle`. Solo conteos. Ausente en lo publicado antes.
+   */
+  ev?: string
+  cod?: string[]
 }
+/** Lo que se muestra de un rango. */
+export interface RangoP0 { pz: number; kg: number; motivos: Array<{ r: string; n: number; det: Array<{ r: string; n: number }> }> }
 
 const FUERA = 'Fuera de límites'
 const FOTO = 'No leído por fotocélula'
@@ -91,15 +100,60 @@ export function p0ComoGrader(piezas: readonly PiezaEspejo[], p0: readonly PiezaP
     x.n[tramoDe(q.ts)]! += q.cantidad
   }
   const det: LineaP0[] = []
+  const cod: string[] = []
+  const porMin = new Map<string, number>()
   for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, n: ceros() })
   for (const q of p0) {
     if (!(q.cantidad > 0)) continue
     const r = motivoDe(q)
     sumar(out.motivos, r, q)
-    if (r === FUERA) sumar(det, detalleDe(q), q)
+    const d = r === FUERA ? detalleDe(q) : null
+    if (d) sumar(det, d, q)
+    const c = d ? `${r}|${d}` : r
+    if (!cod.includes(c)) cod.push(c)
+    const k = `${Math.floor(Date.parse(q.ts) / 60_000)}:${cod.indexOf(c)}`
+    porMin.set(k, (porMin.get(k) ?? 0) + q.cantidad)
     if (!q.motivo) out.est += q.cantidad
   }
   const suma = (x: LineaP0) => x.n.reduce((t, n) => t + n, 0)
   if (det.length > 0) out.motivos[0]!.det = det.sort((x, y) => suma(y) - suma(x))
+  out.cod = cod
+  out.ev = [...porMin].map(([k, n]) => `${k}:${n}`).join(',')
   return out
+}
+
+// ── Lado que lee ────────────────────────────────────────────────────────────
+
+/** Los tramos elegidos (`k`) o, con null, el turno. */
+export function p0DeTramo(d: P0Grader, k: number | null): RangoP0 {
+  const de = (x: number[]) => (k == null ? x.reduce((s, n) => s + n, 0) : x[k] ?? 0)
+  return { pz: de(d.pz), kg: de(d.kg), motivos: d.motivos.map((m) => ({ r: m.r, n: de(m.n), det: (m.det ?? []).map((x) => ({ r: x.r, n: de(x.n) })) })) }
+}
+
+/** Los minutos `desde` a `hasta`, los dos incluidos (minutos desde 1970). */
+export function p0DeRango(d: P0Grader, min: GraderMinutos, desde: number, hasta: number): RangoP0 {
+  const tramo = (a: number[]) => a.reduce((s, n, i) => (min.t0Min + i >= desde && min.t0Min + i <= hasta ? s + n : s), 0)
+  const n = new Map<string, number>()
+  for (const x of (d.ev ?? '').split(',')) {
+    const [m, c, k] = x.split(':').map(Number)
+    const r = d.cod?.[c ?? -1]
+    if (r == null || !(m! >= desde && m! <= hasta)) continue
+    n.set(r, (n.get(r) ?? 0) + k!)
+  }
+  return {
+    pz: tramo(min.n), kg: Math.round(tramo(min.kg) / 100),
+    motivos: d.motivos.map((m) => {
+      const det = (m.det ?? []).map((x) => ({ r: x.r, n: n.get(`${m.r}|${x.r}`) ?? 0 }))
+      return { r: m.r, n: det.reduce((s, x) => s + x.n, n.get(m.r) ?? 0), det }
+    }),
+  }
+}
+
+/** «HH:MM» → el minuto del turno que lo dice (cruza la medianoche); null si no cae en el turno. */
+export function minutoDelTurno(hora: string, min: GraderMinutos): number | null {
+  const x = /^(\d{2}):(\d{2})/.exec(hora)
+  if (!x) return null
+  let m = Math.floor(min.t0Min / 1440) * 1440 + Number(x[1]) * 60 + Number(x[2])
+  if (m < min.t0Min) m += 1440
+  return m < min.t0Min + min.n.length ? m : null
 }

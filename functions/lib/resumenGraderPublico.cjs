@@ -962,16 +962,25 @@ function p0ComoGrader(piezas, p0) {
     x.n[tramoDe(q.ts)] += q.cantidad;
   };
   const det = [];
+  const cod = [];
+  const porMin = /* @__PURE__ */ new Map();
   for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, n: ceros() });
   for (const q of p0) {
     if (!(q.cantidad > 0)) continue;
     const r = motivoDe(q);
     sumar2(out.motivos, r, q);
-    if (r === FUERA) sumar2(det, detalleDe(q), q);
+    const d = r === FUERA ? detalleDe(q) : null;
+    if (d) sumar2(det, d, q);
+    const c = d ? `${r}|${d}` : r;
+    if (!cod.includes(c)) cod.push(c);
+    const k = `${Math.floor(Date.parse(q.ts) / 6e4)}:${cod.indexOf(c)}`;
+    porMin.set(k, (porMin.get(k) ?? 0) + q.cantidad);
     if (!q.motivo) out.est += q.cantidad;
   }
   const suma = (x) => x.n.reduce((t, n) => t + n, 0);
   if (det.length > 0) out.motivos[0].det = det.sort((x, y) => suma(y) - suma(x));
+  out.cod = cod;
+  out.ev = [...porMin].map(([k, n]) => `${k}:${n}`).join(",");
   return out;
 }
 

@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.58.0' as const
+export const APP_VERSION = '4.59.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-07' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'feat(monitor): P0 por motivo, como la pantalla del Grader' as const
+export const VERSION_NAME = 'feat(monitor): P0 por motivo desde y hasta la hora que se elija' as const
 
 /**
  * Nota:
