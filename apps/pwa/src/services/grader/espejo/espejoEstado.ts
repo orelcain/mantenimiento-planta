@@ -107,9 +107,12 @@ export function textoHace(minutos: number): string {
 }
 
 const FRASE_ERROR: Record<string, string> = {
-  'otro-informe': 'Matrix tiene otro informe en pantalla: deja «Pieza pieza Grader».',
+  'otro-informe': 'Matrix tiene otro informe en pantalla: deja «Puerta 0 + Pieza pieza grader + extras».',
   'sin-matrix': 'El lector no encuentra Matrix abierto en el PC de planta.',
-  'sin-tabla': 'Matrix no muestra la tabla del informe: carga «Pieza pieza Grader» y vuelve a buscar.',
+  'sin-tabla': 'Matrix no muestra la tabla del informe: carga «Puerta 0 + Pieza pieza grader + extras» y vuelve a buscar.',
+  // e1.14: 0 filas. «tabla-vacia» = tampoco hay columnas (no se sabe qué informe es); «sin-filas» = es el fusionado.
+  'tabla-vacia': 'La tabla de Matrix está vacía y sin columnas: el lector no puede saber qué informe es. Sigue pulsando «Actualizar» solo.',
+  'sin-filas': 'El informe de Matrix está vacío: no hay piezas en su periodo. Puede ser planta detenida; el lector sigue mirando solo.',
   'licencia-en-pantalla': 'Matrix muestra un aviso de licencia en pantalla: ciérralo para que el lector siga.',
   'tope-10-min': 'La lectura de Matrix pasó los 10 minutos y se cortó sin enviar piezas. Instala el lector nuevo o acorta el rango de fechas.',
   'sin-boton': 'El lector no encuentra el botón «Actualizar» de Matrix.',

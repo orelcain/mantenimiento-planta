@@ -50,6 +50,8 @@ function textoInforme(est: EstadoLector): string {
   const err = est.estado.error
   if (err === 'sin-matrix') return 'Matrix cerrado'
   if (err === 'otro-informe') return 'otro informe en pantalla'
+  if (err === 'tabla-vacia') return 'tabla vacía, sin columnas'
+  if (err === 'sin-filas') return 'Puerta 0 + Pieza pieza grader + extras (vacío)'
   if (err === 'sin-tabla') return 'sin tabla a la vista'
   if (err === 'licencia-en-pantalla') return 'pantalla de licencia'
   if (est.p0?.estado.via === 'fusion') return 'Puerta 0 + Pieza pieza grader + extras'

@@ -132,6 +132,8 @@ function motivoDetenido(motivo: string): { causa: string; consejo: string } {
       return { causa: 'Windows no entregó el clic a Matrix', consejo: 'Hay que elegir el informe fusionado a mano en el PC de planta.' }
     case 'no-cargo-fusionado':
       return { causa: 'el informe fusionado no cargó', consejo: 'Hay que revisar Matrix en el PC de planta.' }
+    case 'tabla-vacia':
+      return { causa: 'Matrix muestra la tabla vacía y sin columnas', consejo: 'Hay que revisar Matrix en el PC de planta: puede estar sin conexión o con un cuadro encima.' }
     case 'no-responde':
       return { causa: 'Matrix no responde', consejo: 'Repite con «Si no responde, cerrarlo y abrirlo» marcada, o ciérralo en el PC de planta.' }
     case 'sin-pid':
@@ -163,6 +165,8 @@ function desdeLectura(r: RecuperacionLeida, pedidoPor: string | null): EstadoRec
     }
     case 'recuperado':
       return { ...base, modo: 'recuperado', tono: 'ok', etiqueta: 'Recuperado', titulo: `Matrix quedó en el informe fusionado a las ${r.hora}`, detalle: 'Con «Últimas 24 horas». El lector actualiza y lee en su próximo ciclo.', paso: null }
+    case 'recuperado-periodo-amplio':
+      return { ...base, modo: 'recuperado', tono: 'ok', etiqueta: 'Recuperado', titulo: `Matrix quedó en el informe fusionado a las ${r.hora}`, detalle: 'Con «Última semana», porque la tabla estaba vacía. Vuelve solo a «Últimas 24 horas» cuando haya piezas recientes.', paso: null }
     case 'recuperado-periodo-a-mano':
       return {
         ...base,

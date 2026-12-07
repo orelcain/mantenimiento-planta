@@ -54,7 +54,9 @@ describe('estado del lector', () => {
   })
 
   it('frases de error conocidas y desconocidas', () => {
-    expect(fraseDeError('otro-informe')).toContain('«Pieza pieza Grader»')
+    expect(fraseDeError('otro-informe')).toContain('«Puerta 0 + Pieza pieza grader + extras»')
+    expect(fraseDeError('tabla-vacia')).toContain('sin columnas')
+    expect(fraseDeError('sin-filas')).toContain('planta detenida')
     expect(fraseDeError('sin-matrix')).not.toBeNull()
     expect(fraseDeError('sin-tabla')).not.toBeNull()
     expect(fraseDeError('licencia-en-pantalla')).not.toBeNull()
