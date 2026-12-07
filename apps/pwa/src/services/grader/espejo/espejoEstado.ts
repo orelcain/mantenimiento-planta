@@ -381,6 +381,8 @@ const MOTIVO_PANTALLA: Record<string, string> = {
  * e1.7: frase de la pantalla del PC de planta (clave `pantalla`). `aviso` sale cuando la sesión se bloqueó con la
  * pantalla pedida: la causa es una política (de TI o del usuario) o alguien la bloqueó a mano.
  * e1.8: «no-pedida:<motivo>» dice por qué Windows no tomó el pedido; entonces el protector puede bloquear la sesión.
+ * e1.15: tras la fecha del bloqueo puede venir `motivo=<protector|manual|incierto>(scr,inact=Ns,previa=Ns,ev=N)`, que
+ * el lector mide al ver el bloqueo (sin uso, protector a la vista, eventos 4802/4800). `incierto` deja el aviso de e1.7.
  */
 export function frasePantalla(pantalla: string | undefined): { texto: string; aviso: string | null } | null {
   if (!pantalla) return null
@@ -390,20 +392,48 @@ export function frasePantalla(pantalla: string | undefined): { texto: string; av
   const motivo = m[2] ? (MOTIVO_PANTALLA[m[2]] ?? m[2]) : null
   const desde = m[4]
   const ultimo = m[5]
-  const politicas = (m[6] ?? '').split(' ').filter(Boolean)
+  const resto = (m[6] ?? '').split(' ').filter(Boolean)
+  const causa = leerMotivoBloqueo(resto.find((p) => p.startsWith('motivo=')))
+  const politicas = resto.filter((p) => !p.startsWith('motivo='))
   const ti = politicas.filter((p) => p.endsWith('(ti)')).map((p) => p.replace(/^inactividad=(\d+)s\(ti\)$/, (_, s) => `bloqueo por inactividad a los ${Math.round(Number(s) / 60)} min`).replace(/^protector=(\d*)s\(ti\)$/, (_, s) => `protector de pantalla con contraseña${s ? ` a los ${Math.round(Number(s) / 60)} min` : ''}`))
   const usuario = politicas.some((p) => p.endsWith('(usuario)'))
   const bloqueo = desde ? `bloqueada desde ${desde}` : ultimo ? `último bloqueo ${ultimo}` : 'sin bloqueo'
   const estado = pedida ? 'despierta (pedida a Windows)' : motivo ? `sin pedir: ${motivo}` : 'sin pedir (Windows no aceptó)'
-  const texto = `${estado} · ${bloqueo}`
+  const causaCorta = causa && (desde || ultimo) ? { protector: 'por el protector de pantalla', manual: 'a mano', incierto: 'motivo incierto' }[causa.clase] : null
+  const texto = `${estado} · ${bloqueo}${causaCorta ? ` (${causaCorta})` : ''}`
   let aviso: string | null = null
+  const protectorTi = politicas.find((p) => /^protector=\d+s\(ti\)$/.test(p))
   if (!pedida && motivo) aviso = `El lector no pudo mantener la sesión despierta (${motivo}): el protector de pantalla puede bloquearla. El detalle está en lector.log del PC de planta.`
-  else if (desde || ultimo) {
+  else if ((desde || ultimo) && causa?.clase === 'protector') {
+    const sinUso = Math.max(causa.inact ?? -1, causa.previa ?? -1)
+    const minTi = protectorTi ? Math.round(Number(/\d+/.exec(protectorTi)![0]) / 60) : null
+    aviso = `La sesión la bloqueó el protector de pantalla con contraseña${minTi ? ` (política de TI: ${minTi} min sin uso)` : ''}${causa.scr ? '; el lector lo vio correr' : sinUso >= 0 ? `; el PC llevaba ${duracionCorta(sinUso)} sin uso` : ''}. El pedido de pantalla despierta no lo frena: Windows no lo impide por diseño.`
+  } else if ((desde || ultimo) && causa?.clase === 'manual') {
+    aviso = `Parece un bloqueo a mano (Windows + L)${causa.inact != null ? `: Windows marcaba uso del PC ${duracionCorta(causa.inact)} antes` : ''} y el protector no se vio. Es un indicio: en este PC Windows ya marcó uso sin nadie delante.`
+  } else if (desde || ultimo) {
     if (ti.length) aviso = `La sesión se bloqueó${pedida ? ' aunque el lector pedía la pantalla despierta' : ''}. Hay una política de TI (${ti.join('; ')}) o alguien la bloqueó a mano (Windows + L).`
     else if (usuario) aviso = 'La sesión se bloquea por el protector de pantalla con contraseña de este usuario de Windows: se puede quitar en Configuración › Personalización › Pantalla de bloqueo.'
     else if (pedida) aviso = 'La sesión se bloqueó con la pantalla despierta: alguien la bloqueó a mano (Windows + L) o hay una política que el lector no ve.'
   }
   return { texto, aviso }
+}
+
+/** e1.15: lee el token `motivo=<clase>(scr,inact=Ns,previa=Ns,ev=N)` de la clave `pantalla`. `null` si no viene. */
+export function leerMotivoBloqueo(token: string | undefined): { clase: 'protector' | 'manual' | 'incierto'; scr: boolean; inact: number | null; previa: number | null; ev: string | null } | null {
+  const m = /^motivo=(protector|manual|incierto)(?:\(([^)]*)\))?$/.exec(token ?? '')
+  if (!m) return null
+  const datos = (m[2] ?? '').split(',').filter(Boolean)
+  const num = (clave: string) => {
+    const d = datos.find((x) => x.startsWith(`${clave}=`))
+    return d ? Number(d.slice(clave.length + 1).replace(/s$/, '')) : null
+  }
+  const ev = datos.find((x) => x.startsWith('ev='))
+  return { clase: m[1] as 'protector' | 'manual' | 'incierto', scr: datos.includes('scr'), inact: num('inact'), previa: num('previa'), ev: ev ? ev.slice(3) : null }
+}
+
+/** «12 s» bajo 2 min; «5 min» desde ahí. */
+function duracionCorta(seg: number): string {
+  return seg < 120 ? `${seg} s` : `${Math.round(seg / 60)} min`
 }
 
 /** e1.7: frase de Matrix abierto por el lector (clave `matrix`). `null` si Matrix ya corría. */

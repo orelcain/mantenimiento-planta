@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.43.1' as const
+export const APP_VERSION = '4.44.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-07' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Monitor Eviscerado: la línea manual dice lo mismo en la tarjeta y en Ritmo en vivo' as const
+export const VERSION_NAME = 'Lector e1.15: el monitor dice por qué se bloqueó la sesión del PC de planta' as const
 
 /**
  * Nota:
