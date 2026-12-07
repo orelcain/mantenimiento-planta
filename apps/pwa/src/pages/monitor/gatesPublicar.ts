@@ -26,6 +26,8 @@ export const EVIDENCIA_PZ = 30
 /** Minutos de conteo por gate, de P0 por causa y de piezas sueltas (lo autorizado: no ampliar). */
 export const PUB_MIN = 60
 export const PUB_P0_MIN = 20
+/** Lotes que se publican (los más recientes). */
+export const PUB_LOTES = 6
 export const PUB_PIEZAS_S = 240
 
 /**
@@ -58,6 +60,8 @@ export interface GatesPublico {
     /** Cierres: `minuto:piezas de ese minuto antes del cierre`, con coma. Con `b`, `cs` y `n` dan el bin y la meta de cualquier minuto. */
     c: string
   }>
+  /** Totales del turno por lote, el más reciente primero: `n` = piezas por gate con coma (índice 0 = P0; vacío = 0). Falta en lo publicado antes del 07-12. */
+  lotes?: Array<{ l: string; n: string }>
   /** P0 de los últimos 20 min: `minuto:causa:piezas`, con coma. */
   p0: string
   /** `h` = hueco de peso entre dos gates (`x` lo explica). */
@@ -74,6 +78,7 @@ interface Evento {
   g: number
   n: number
   cierre: boolean
+  lote: string
   cg: number | null
   calibre: string
   calidad: string
@@ -91,7 +96,7 @@ function eventosDe(piezas: readonly PiezaEspejo[], p0: readonly PiezaP0[]): Even
     const cierre = esCierre(p)
     if (p.gate < 0 || p.gate >= N_GATES || (!cierre && !(p.cantidad > 0))) continue
     out.push({
-      t: Date.parse(p.ts), g: p.gate, n: p.cantidad, cierre,
+      t: Date.parse(p.ts), g: p.gate, n: p.cantidad, cierre, lote: p.lote,
       cg: p.pesoKg != null && p.cantidad > 0 ? Math.round((p.pesoKg * 100) / p.cantidad) : null,
       calibre: p.calibre, calidad: p.calidad, firma: `${p.calibre}|${p.calidad}|${p.conservacion}|${p.producto}`,
       ...(q ? { p0: q } : {}),
@@ -258,8 +263,17 @@ export function publicarGates(piezas: readonly PiezaEspejo[], p0: readonly Pieza
     }
     if (suelta) s += (ss + que).repeat(e.n)
   }
+  // Por orden de su última pieza.
+  const porLote = new Map<string, number[]>()
+  for (const e of porGate.flat().sort((x, y) => x.t - y.t)) {
+    const c = porLote.get(e.lote) ?? new Array<number>(N_GATES).fill(0)
+    c[e.g]! += e.n
+    porLote.delete(e.lote)
+    porLote.set(e.lote, c)
+  }
   return {
     t0Min, min,
+    lotes: [...porLote].reverse().slice(0, PUB_LOTES).map(([l, c]) => ({ l, n: c.map((x) => x || '').join(',') })),
     g: porGate.map((ps, g) => {
       const v = g ? programaVigente(ps)?.e : undefined
       return {

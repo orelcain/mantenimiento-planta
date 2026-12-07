@@ -7,6 +7,8 @@
  * con el borde de arriba en 57 px y el abierto en 86 y 103 px, contra el borde de abajo de la banda en 108 px.
  */
 
+import { movimientoPedido } from './movimiento'
+
 /** Aire (px) entre un globo y lo fijo de la página (arriba) o el borde de la pantalla (abajo). */
 export const AIRE_BORDE = 8
 
@@ -28,6 +30,6 @@ export function bordeLibreArriba(): number {
 export function traerALaVista(el: HTMLElement): void {
   el.style.scrollMarginTop = `${bordeLibreArriba() + AIRE_BORDE}px`
   el.style.scrollMarginBottom = `${AIRE_BORDE}px`
-  const reducido = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+  const reducido = typeof window !== 'undefined' && !movimientoPedido() && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
   el.scrollIntoView?.({ block: 'nearest', behavior: reducido ? 'auto' : 'smooth' })
 }
