@@ -6,7 +6,7 @@
  * Solo para líneas con Grader (Eviscerado Chonchi). El Grader por minuto viene del resumen público v2 (`live.grader.min`);
  * con un doc v1 las tablas por hora del Grader no salen y la tarjeta lo dice. La pieza suelta no está en el doc público.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, Clock3, Gauge, Hash, Layers, Target } from 'lucide-react'
 import { Sheet } from '@/components/piel/Sheet'
 import { cn } from '@/lib/utils'
@@ -16,6 +16,8 @@ import {
   type DondeSeFueron, type FilaHora, type Paro, type SerieBaader, type TipoParo,
 } from './tarjetasEvDatos'
 import type { EntradaTarjetasEv } from './tarjetasEvEntrada'
+import { resultadoEnVivo } from './resultadoEnVivo'
+import { useCifrasVivas, VistaVivaCtx } from './useCifrasVivas'
 import { clasificarMicros } from './microCausa'
 import { calibracionDe } from './causasCalibracion'
 import { ResumenCausasMicro } from './ResumenCausas'
@@ -23,7 +25,10 @@ import { ResumenCausasMicro } from './ResumenCausas'
 // ── Entrada y armado ────────────────────────────────────────────────────────
 
 
-function armar(e: EntradaTarjetasEv) {
+/** Lo que «Resultado del turno» necesita del turno en curso; null con el turno cerrado. */
+export interface VivoResultado { proyeccion: number | null; detenida: boolean }
+
+function armar(e: EntradaTarjetasEv, vivo: VivoResultado | null) {
   const nMaq = e.maquinas.length
   // `stopEvents[].m` indexa `stopMachines`: se reordena a `maquinas` por id.
   const idx = e.stopMachines.map((id) => e.maquinas.findIndex((m) => m.id === id))
@@ -46,7 +51,7 @@ function armar(e: EntradaTarjetasEv) {
     ? clasificarMicros({ serie: { desde: e.serie.desde, maquinas: e.serie.maquinas.map((m) => ({ ...m, esperado: null })) }, stopEvents: e.stopEvents, stopReasons: e.stopReasons, stopMachines: e.stopMachines, inicioTurnoMs: e.iniMs, planta: e.planta })
       .filter((q) => q.inicioMs >= e.iniMs && q.inicioMs < finMicroMs)
     : []
-  return { e, nMaq, donde, man, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes, micros }
+  return { e, vivo, nMaq, donde, man, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes, micros }
 }
 type Datos = ReturnType<typeof armar>
 
@@ -469,10 +474,10 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         titulo: 'Contra la meta',
         cuerpo: (
           <>
-            {meta ? <Cifra n={int(Math.abs(e.baader - meta))} u={e.baader >= meta ? 'pz adelante' : 'pz atrás'} sub={`${int(e.baader)} pz de las Baader − ${int(meta)} de meta`} /> : <Cifra n={int(e.baader)} u="pz de las Baader" sub="Sin meta del turno" />}
+            {meta ? (d.vivo ? <CifraEnVivo d={d} /> : <Cifra n={int(Math.abs(e.baader - meta))} u={e.baader >= meta ? 'pz adelante' : 'pz atrás'} sub={`${int(e.baader)} pz de las Baader − ${int(meta)} de meta`} />) : <Cifra n={int(e.baader)} u="pz de las Baader" sub="Sin meta del turno" />}
             <Fila k="Meta del turno" v={<span className="flex items-center gap-2">{meta ? `${int(meta)} pz` : '—'}{e.editorMeta}</span>} />
-            {meta ? <Fila k={`La pieza ${int(meta)} pasó a las`} nota="contada por las Baader" v={d.metaMs != null ? hhmm(d.metaMs) : 'no llegó'} /> : null}
-            {d.otros.de > 1 && <Fila k="Contra otros turnos" nota={`este turno y los ${d.otros.de - 1} anteriores`} v={`${d.otros.lugar}.º de ${d.otros.de}`} onIr={() => ir('turnos')} />}
+            {meta ? <Fila k={`La pieza ${int(meta)} pasó a las`} nota="contada por las Baader" v={d.metaMs != null ? hhmm(d.metaMs) : d.vivo ? 'aún no' : 'no llegó'} /> : null}
+            {d.otros.de > 1 && <Fila k="Contra otros turnos" nota={`este turno y los ${d.otros.de - 1} anteriores`} v={d.vivo ? 'al cerrar' : `${d.otros.lugar}.º de ${d.otros.de}`} onIr={() => ir('turnos')} />}
             <Fila k="Mantención" nota={e.mantencion?.length ? `disponibilidad técnica ${dec(Math.min(...e.mantencion.map((m) => m.disp ?? 100)), 0)} %` : undefined} v={`${(e.mantencion ?? []).reduce((s, m) => s + m.fallas, 0)} fallas`} onIr={() => ir('mant')} />
             {filas.length > 0 && (
               <Sec t="Cómo se llegó">
@@ -493,10 +498,10 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         titulo: 'Contra otros turnos',
         cuerpo: (
           <>
-            <Cifra n={`${o.lugar}.º`} u={`de ${o.de} turnos`} sub="Miles de piezas de las Baader en cada turno con el mismo nombre." />
+            <Cifra n={d.vivo ? int(e.baader) : `${o.lugar}.º`} u={d.vivo ? 'pz hasta ahora' : `de ${o.de} turnos`} sub="Miles de piezas de las Baader en cada turno con el mismo nombre." />
             <Barras max={mx} raya={e.meta} items={o.barras.map((b) => ({ k: b.dateKey, l: fecha(b.dateKey), v: dec(b.total / 1000), sel: b.actual, seg: [[b.total, b.actual ? 1 : b.llego ? 0.55 : 0.25]] }))} />
             {e.meta ? <Fila k={`Llegaron a ${int(e.meta)}`} nota="turnos anteriores" v={`${o.llegaron} de ${o.de - 1}`} /> : null}
-            {o.promedio != null && <Fila k={`Promedio de los ${o.de - 1}`} nota={`este turno hizo ${int(Math.abs(e.baader - o.promedio))} ${e.baader >= o.promedio ? 'más' : 'menos'}`} v={`${int(o.promedio)} pz`} />}
+            {o.promedio != null && <Fila k={`Promedio de los ${o.de - 1}`} nota={d.vivo ? undefined : `este turno hizo ${int(Math.abs(e.baader - o.promedio))} ${e.baader >= o.promedio ? 'más' : 'menos'}`} v={`${int(o.promedio)} pz`} />}
             {o.mejor && <Fila k="El mejor" nota={o.mejor.dateKey.split('-').reverse().slice(0, 2).join('-')} v={`${int(o.mejor.total)} pz`} />}
           </>
         ),
@@ -804,10 +809,50 @@ function Compacta({ titulo, icono, n, u, onAbrir, children }: { titulo: string; 
 
 const Linea = ({ children }: { children: ReactNode }) => <span className="block lg:truncate">{children}</span>
 
+/** La proyección y «A esta hora» del MISMO reloj que «Ritmo en vivo»; null con el turno cerrado o sin proyección. */
+function useResultadoEnVivo(vivo: VivoResultado | null, meta: number | null) {
+  const aHora = useCifrasVivas()?.aHora ?? null
+  const relojDetenido = useContext(VistaVivaCtx)?.reloj.detenida ?? false
+  return vivo ? resultadoEnVivo({ proyeccion: vivo.proyeccion, meta, detenida: vivo.detenida || relojDetenido, aHora }) : null
+}
+
+/** La cifra grande del detalle «Contra la meta» con el turno en curso. */
+function CifraEnVivo({ d }: { d: ReturnType<typeof armar> }) {
+  const { e } = d
+  const r = useResultadoEnVivo(d.vivo, e.meta)
+  const hechas = `${int(e.baader)} pz de las Baader hasta ahora`
+  if (!r) return <Cifra n={int(e.baader)} u="pz hasta ahora" sub="Sin proyección al cierre" />
+  return <Cifra n={r.n} u={r.u} sub={[r.contraMeta, r.aEstaHora, hechas].filter(Boolean).join(' · ')} />
+}
+
+/** Tarjeta 3 · en vivo la proyección al cierre; cerrado, el resultado contra la meta y el lugar entre los turnos. */
+function TarjetaResultado({ d, onAbrir }: { d: ReturnType<typeof armar>; onAbrir: () => void }) {
+  const { e, otros } = d
+  const meta = e.meta
+  const r = useResultadoEnVivo(d.vivo, meta)
+  const fallas = (e.mantencion ?? []).reduce((s, m) => s + m.fallas, 0)
+  const txtFallas = `${fallas} ${fallas === 1 ? 'falla' : 'fallas'}`
+  const comun = { titulo: 'Resultado del turno', icono: <Target className="h-4 w-4" />, onAbrir }
+  if (d.vivo) {
+    return (
+      <Compacta {...comun} n={r?.n ?? int(e.baader)} u={r?.u ?? 'pz hasta ahora'}>
+        <Linea><span style={{ color: r?.dif == null ? undefined : r.dif < 0 ? 'var(--v2-mal-texto)' : 'rgb(var(--brand-ink))' }}>{r?.contraMeta ?? (meta ? `Meta ${int(meta)}` : 'Sin meta del turno')}</span></Linea>
+        <Linea>{[r?.aEstaHora, txtFallas].filter(Boolean).join(' · ')}</Linea>
+      </Compacta>
+    )
+  }
+  return (
+    <Compacta {...comun} n={meta ? `${e.baader >= meta ? '+' : '−'}${int(Math.abs(e.baader - meta))}` : int(e.baader)} u={meta ? 'pz' : 'pz de las Baader'}>
+      <Linea>{meta ? (d.metaMs != null ? `Meta ${int(meta)} cumplida a las ${hhmm(d.metaMs)}` : `Meta ${int(meta)} no se cumplió`) : 'Sin meta del turno'}</Linea>
+      <Linea>{otros.de > 1 ? `${otros.lugar}.º de ${otros.de} turnos · ` : ''}{txtFallas}</Linea>
+    </Compacta>
+  )
+}
+
 // ── Las 4 tarjetas ──────────────────────────────────────────────────────────
 
-export function TarjetasEviscerado({ entrada, pedido }: { entrada: EntradaTarjetasEv; pedido?: PedidoEv | null }) {
-  const d = useMemo(() => armar(entrada), [entrada])
+export function TarjetasEviscerado({ entrada, pedido, vivo = null }: { entrada: EntradaTarjetasEv; pedido?: PedidoEv | null; vivo?: VivoResultado | null }) {
+  const d = useMemo(() => armar(entrada, vivo), [entrada, vivo])
   /* La pila con que abre la hoja: [tarjeta] al tocar una tarjeta, o la que pide «Ritmo en vivo» (minuto, hora o detención). `apertura` la reinicia. */
   const [base, setBase] = useState<{ pila: string[]; apertura: number } | null>(null)
   const abrir = (id: string) => () => setBase((a) => ({ pila: [id], apertura: (a?.apertura ?? 0) + 1 }))
@@ -818,12 +863,10 @@ export function TarjetasEviscerado({ entrada, pedido }: { entrada: EntradaTarjet
     if (pila) setBase((a) => ({ pila, apertura: (a?.apertura ?? 0) + 1 }))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar un pedido nuevo (`n`), no con cada lectura
   }, [nPedido])
-  const { e, ritmo, donde, otros } = d
+  const { e, ritmo, donde } = d
   const g = e.grader
   const total = g?.piezas ?? e.baader
   const manual = d.man?.manual ?? 0
-  const meta = e.meta
-  const fallas = (e.mantencion ?? []).reduce((s, m) => s + m.fallas, 0)
   const ic = 'h-4 w-4'
   const vs5 = d.vs.vsProm5
   return (
@@ -850,15 +893,7 @@ export function TarjetasEviscerado({ entrada, pedido }: { entrada: EntradaTarjet
       </Compacta>
 
       {/* 3 · Resultado del turno */}
-      <Compacta
-        titulo="Resultado del turno" icono={<Target className={ic} />}
-        n={meta ? `${e.baader >= meta ? '+' : '−'}${int(Math.abs(e.baader - meta))}` : int(e.baader)}
-        u={meta ? 'pz' : 'pz de las Baader'}
-        onAbrir={abrir('meta')}
-      >
-        <Linea>{meta ? (d.metaMs != null ? `Meta ${int(meta)} cumplida a las ${hhmm(d.metaMs)}` : `Meta ${int(meta)}${e.cerrado ? ' no se cumplió' : ''}`) : 'Sin meta del turno'}</Linea>
-        <Linea>{otros.de > 1 ? `${otros.lugar}.º de ${otros.de} turnos · ` : ''}{fallas} {fallas === 1 ? 'falla' : 'fallas'}</Linea>
-      </Compacta>
+      <TarjetaResultado d={d} onAbrir={abrir('meta')} />
 
       {/* 4 · Dónde se fueron las piezas */}
       <Compacta titulo="Dónde se fueron" icono={<Clock3 className={ic} />} n={dec(donde.totalMin)} u="min detenidas" onAbrir={abrir('donde')}>
