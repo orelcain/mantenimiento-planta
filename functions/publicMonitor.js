@@ -32,7 +32,8 @@
 const shoplogixPolling = require('./shoplogix/polling')
 const kpisMantencion = require('./shoplogix/kpisMantencion')
 const { FieldPath } = require('firebase-admin/firestore')
-const { conGrader, historialConGrader, lineaDelEspejo } = require('./graderPublico')
+const { conGrader, lineaDelEspejo } = require('./graderPublico')
+const { conExtras, conImputaciones } = require('./imputacionesPublicas')
 
 /**
  * ── Índice de turnos: la lista se lee UNA vez por refresco ──────────────────
@@ -2542,7 +2543,8 @@ async function buildTurnoArchivo(db, plantSlug, shiftDocId, { nowWall = shoplogi
   } catch {
     guardado = null
   }
-  const entrada = (live) => ({ shiftDocId, dateKey, shiftId: shiftDocId.slice(11), live })
+  /* Las causas imputadas no se guardan en el archivo: se leen al pedirlo, porque un turno viejo se puede imputar hoy. */
+  const entrada = async (live) => (await conImputaciones(db, { plantSlug }, [{ shiftDocId, dateKey, shiftId: shiftDocId.slice(11), live }]))[0]
   const vigente = archivoVigente(guardado, dateKey, nowWall, nowMs)
   /* Un archivo guardado antes del 07-12 no trae el Grader: se le agrega una vez, sin volver a armar el turno. */
   const faltaGrader = lineaDelEspejo(plantSlug) != null && vigente && !('grader' in guardado.live)
@@ -3461,10 +3463,8 @@ async function buildMonitorPatch(db, monitor, currentShiftDocIdByPlant = new Map
       monitor.forecastHistory, history, index, forecastSkip,
     )
     return {
-      /* Resumen del Grader sin sesión (solo totales): ver `graderPublico.js`. */
-      live: await conGrader(db, { plantSlug, plantLineId: monitor.plantLineId, shiftDocId: monitor.shiftDocId }, live),
-      /* También en los turnos pasados: las tarjetas de Eviscerado y las líneas de «Ritmo en vivo» salen de ahí (07-12). */
-      history: await historialConGrader(db, { plantSlug, plantLineId: monitor.plantLineId }, history),
+      /* `live` y `history` con el Grader y las causas imputadas (ver `imputacionesPublicas.js`). */
+      ...(await conExtras(db, monitor, { shiftDocId: monitor.shiftDocId, live, history })),
       sinTurnoRevisados: sinTurno.next,
       /* Lo que ofrece «Ver otro día» (ver `listarTurnosArchivo`). */
       ...(index ? { archivoTurnos: listarTurnosArchivo(index, monitor.shiftDocId) } : {}),
@@ -3528,10 +3528,8 @@ async function buildMonitorPatch(db, monitor, currentShiftDocIdByPlant = new Map
      colgaría barras de otro turno. */
   const seriesMinuto = archivarSerieMinuto(monitor)
   return {
-    /* Resumen del Grader sin sesión (solo totales): ver `graderPublico.js`. */
-    live: await conGrader(db, { plantSlug, plantLineId: monitor.plantLineId, shiftDocId: publicado.shiftDocId }, publicado.live),
-    /* También en los turnos pasados (07-12). */
-    history: await historialConGrader(db, { plantSlug, plantLineId: monitor.plantLineId }, publicado.history),
+    /* `live` y `history` con el Grader y las causas imputadas (ver `imputacionesPublicas.js`). */
+    ...(await conExtras(db, monitor, publicado)),
     /* null cuando el actual es un turno con nombre: con `merge` un campo que no
        se manda se queda, y el monitor seguiría diciendo «extraordinario». */
     extraordinario: publicado.extraordinario,
