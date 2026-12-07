@@ -40,8 +40,8 @@ export interface GraderMinutos {
   lotes?: Array<{ lote: string; desde: number; hasta: number; n: number; p0: number; g: number; kg: number }>
 }
 
-/** Un turno resumido de `shiftStats`. */
-export interface TurnoStat { dateKey: string; shiftId: string; total: number; producingMin: number }
+/** Un turno resumido de `shiftStats` (`porMaquina`: nombre `n` y piezas `p` de cada Baader). */
+export interface TurnoStat { dateKey: string; shiftId: string; total: number; producingMin: number; porMaquina?: Array<{ n: string; p: number }> }
 
 // ── Utilidades ──────────────────────────────────────────────────────────────
 
@@ -217,6 +217,15 @@ export function versusTurnos(stats: readonly TurnoStat[], shiftId: string, exclu
   const cpm = prev.map((s) => s.total / s.producingMin)
   const cinco = cpm.slice(0, 5)
   return { vsUltimo: actual - cpm[0]!, vsProm5: actual - suma(cinco) / cinco.length }
+}
+
+/** Lo mismo para una Baader (por nombre): sus piezas ÷ minutos andando de la línea en cada turno. */
+export function versusMaquina(stats: readonly TurnoStat[], shiftId: string, excluir: string | null, nombre: string, actual: number | null): { vsUltimo: number | null; vsProm5: number | null } {
+  const prev = stats
+    .filter((s) => s.shiftId === shiftId && s.dateKey !== excluir && s.producingMin > 0)
+    .map((s) => ({ dateKey: s.dateKey, shiftId, producingMin: s.producingMin, total: s.porMaquina?.find((m) => m.n === nombre)?.p ?? NaN }))
+    .filter((s) => Number.isFinite(s.total))
+  return versusTurnos(prev, shiftId, excluir, actual)
 }
 
 // ── Hora a hora (hora corregida) ────────────────────────────────────────────

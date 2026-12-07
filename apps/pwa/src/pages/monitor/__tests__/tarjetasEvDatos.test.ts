@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import fx from './fixtureEviscerado0512.json'
 import {
   contraOtrosTurnos, dondeSeFueron, graderPorMinuto, horaMetaCumplida, horasDelTurno, hhmm, hhmmss, interseccion, porLote,
-  referenciasRitmo, ritmoDeHora, ritmoTurno, tipoDeCausa, versusTurnos, type GraderMinutos,
+  referenciasRitmo, ritmoDeHora, ritmoTurno, tipoDeCausa, versusMaquina, versusTurnos, type GraderMinutos,
 } from '../tarjetasEvDatos'
 
 const L = fx.live
@@ -54,6 +54,9 @@ describe('Ritmo (andando)', () => {
   it('versus el último turno de día', () => {
     const v = versusTurnos(fx.shiftStats, 'Turno 2', '2026-12-05', L.shiftPieces / L.producingMin)
     expect(r1(v.vsUltimo)).toBe(1.2)
+    expect(r1(v.vsProm5)).toBe(5.5)
+    const e1 = versusMaquina(fx.shiftStats, 'Turno 2', '2026-12-05', 'Evisceradora 1', 5917 / 393)
+    expect([r1(e1.vsUltimo), r1(e1.vsProm5)]).toEqual([2, 3.1])
   })
 })
 

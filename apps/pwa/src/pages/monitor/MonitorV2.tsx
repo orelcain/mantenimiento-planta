@@ -1247,6 +1247,8 @@ export interface MonitorV2Props {
   ritmoLinea?: ReactNode
   /** Tarjeta «Grader» (resumen público del espejo, `live.grader`), bajo Ritmo. Sin ella, nada. */
   graderTurno?: ReactNode
+  /** Las 4 tarjetas de Eviscerado (`TarjetasEviscerado`, 06-12): con ellas no van la franja ni la tarjeta Grader (cada dato en una sola tarjeta). */
+  tarjetasEv?: ReactNode
   /** Lo que cada Baader aporta al promedio y cómo se compara consigo misma (`armarAporte`): la tarjeta Ritmo y su detalle. */
   aporte?: DatosAporte | null
   /** El control del pulso (`PulsoVivo`) para el detalle de Ritmo: el mismo que `ritmoLinea` deja bajo el gráfico. */
@@ -1572,7 +1574,7 @@ function MonitorV2Cuerpo(p: MonitorV2Props & { rep: Reproduccion }) {
           unido) → «Cada máquina · aporte» → «Ver más del turno». Duelo, fallas y tiempo perdido viven bajo «Ver más». */}
       {p.banda}
 
-      <FranjaCinta p={p} reloj={reloj} ampliadoPiezas={ampliadoPiezas} ventanaPiezasPC={ventanaPiezas} abrir={(k) => setAbierta(k)} camino={p.caminoMeta} />
+      {p.tarjetasEv ?? <FranjaCinta p={p} reloj={reloj} ampliadoPiezas={ampliadoPiezas} ventanaPiezasPC={ventanaPiezas} abrir={(k) => setAbierta(k)} camino={p.caminoMeta} />}
 
       {p.eje
         ? <GraficoRitmoVivo p={p} e={p.eje} reloj={reloj} ampliado={p.ritmoVivoAmpliado} abrirCon={p.ritmoVivoAbrirCon} />
@@ -1606,7 +1608,7 @@ function MonitorV2Cuerpo(p: MonitorV2Props & { rep: Reproduccion }) {
             </ul>
           </Tarjeta>
         )}
-      {p.graderTurno ? <div className="min-w-0">{p.graderTurno}</div> : null}
+      {p.graderTurno && !p.tarjetasEv ? <div className="min-w-0">{p.graderTurno}</div> : null}
 
       {/* «Ver más del turno»: lo que ya no vive en la vista principal (el Duelo exprés, las fallas y a dónde se fue el tiempo)
           y, debajo, lo de siempre. */}

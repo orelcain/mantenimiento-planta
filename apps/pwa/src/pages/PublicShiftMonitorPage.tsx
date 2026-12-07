@@ -40,6 +40,8 @@ import { computePaceToTarget, lineMaxPerHour, type PaceInput, type PaceToTarget 
 import { ventanaDeActividad, desdePrimeraPieza, piezasAntesDelArranque } from '@/services/shoplogix/monitorActividad'
 import { refrescarPulso, type PulsoMonitor } from '@/services/shoplogix/publicShiftMonitor.service'
 import { TarjetaGraderTurno } from './monitor/TarjetaGraderTurno'
+import { TarjetasEviscerado } from './monitor/TarjetasEviscerado'
+import { entradaDesdeLive } from './monitor/tarjetasEvEntrada'
 import { aWallClockMs, elegirContador, pulsoVivo } from './monitor/contadorCrudo'
 import type { PulsoVivoElegido } from './monitor/contadorCrudo'
 import { horaExtraDelTurno } from './monitor/horaExtra'
@@ -6225,6 +6227,22 @@ function MonitorDelToken() {
     }
   })()
 
+  /* Las 4 tarjetas de Eviscerado (06-12): solo con Grader. La meta se edita en «Resultado del turno» con el MISMO editor y
+     guardado del clásico (admin, turno vigente). */
+  const tarjetasEvEntrada = conGrader && live.grader && vista?.dateKey && vista.shiftId
+    ? entradaDesdeLive({
+      live,
+      dateKey: vista.dateKey,
+      shiftId: vista.shiftId,
+      serie: serieMinutoVista,
+      shiftStats: data.shiftStats,
+      meta: metaHero,
+      editorMeta: onGuardarCuota && metaHero != null
+        ? <EditorCuota actual={metaHero} pesoConocido={(pesoLocal !== undefined ? pesoLocal : live.pesoPromedioKg) ?? live.quotaOrigen?.pesoPromedioKg} onGuardar={onGuardarCuota} conToneladas={usaToneladas} />
+        : null,
+    })
+    : null
+
   const stale = live.lastSyncAt
     ? (now - new Date(live.lastSyncAt).getTime()) / 1000 > 15 * 60
     : true
@@ -7268,9 +7286,10 @@ function MonitorDelToken() {
               } : null}
               cerrado={turnoCerrado}
               mas={{
-                cascada,
-                cascadaDetalle: cascada ? detalleCascada({ live, cascada, serieMinuto: serieMinutoVista }) : null,
-                cascadaMeta: cascadaMeta ? { cascada: cascadaMeta.cascada, detalle: cascadaMeta.detalle, contenedor: cascadaMeta.contenedor } : null,
+                /* Con las tarjetas de Eviscerado, «Dónde se fueron las piezas» va en minutos en la tarjeta 4: la cascada en piezas sale. */
+                cascada: tarjetasEvEntrada ? null : cascada,
+                cascadaDetalle: cascada && !tarjetasEvEntrada ? detalleCascada({ live, cascada, serieMinuto: serieMinutoVista }) : null,
+                cascadaMeta: cascadaMeta && !tarjetasEvEntrada ? { cascada: cascadaMeta.cascada, detalle: cascadaMeta.detalle, contenedor: cascadaMeta.contenedor } : null,
                 tiempo: live.timeBreakdown ? {
                   windowMin: live.timeBreakdown.windowMin,
                   producingMin: live.timeBreakdown.producingMin,
@@ -7286,6 +7305,8 @@ function MonitorDelToken() {
               /* Bajo el gráfico solo queda el control del pulso: la tabla «Cada máquina · aporte» es ahora la tarjeta Ritmo de la franja. */
               ritmoLinea={<ReglaDeRitmo {...reglaPropsBase} parte="maquinas" />}
               graderTurno={conGrader && live.grader ? <TarjetaGraderTurno g={live.grader} /> : null}
+              /* Las 4 tarjetas de Eviscerado (06-12): con Grader reemplazan la franja, la tarjeta Grader y la cascada en piezas. */
+              tarjetasEv={tarjetasEvEntrada ? <TarjetasEviscerado entrada={tarjetasEvEntrada} /> : null}
               /* La tarjeta Ritmo y su detalle: aporte de cada Baader al promedio y cómo se compara consigo misma. Con las referencias que
                  EXCLUYEN el turno que se está mirando (mirando un turno pasado «vs último» se comparaba consigo mismo). */
               aporte={armarAporte({
