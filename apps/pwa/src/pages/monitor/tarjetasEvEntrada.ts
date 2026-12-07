@@ -31,6 +31,8 @@ export interface EntradaTarjetasEv {
   proyeccion?: number | null
   /** La línea está detenida: la proyección queda en pausa. */
   detenida?: boolean
+  /** Piezas por minuto del último minuto del pulso de Shoplogix; solo en vivo. */
+  ahoraCpm?: number | null
 }
 
 // ── Desde el documento del monitor ──────────────────────────────────────────
@@ -103,6 +105,7 @@ export function entradaDesdeLive(args: {
   planta?: string | null
   proyeccion?: number | null
   detenida?: boolean
+  ahoraCpm?: number | null
 }): EntradaTarjetasEv | null {
   const { live } = args
   const iniMs = Date.parse(live.scheduledStart ?? '')
@@ -135,6 +138,7 @@ export function entradaDesdeLive(args: {
     planta: args.planta ?? null,
     proyeccion: cerrado ? null : args.proyeccion ?? null,
     detenida: args.detenida ?? false,
+    ahoraCpm: cerrado ? null : args.ahoraCpm ?? null,
     microTotal: live.mantencion?.porMaquina && live.mantencion.porMaquina.length > 0 ? live.mantencion.porMaquina.reduce((a, x) => a + (x.microN ?? 0), 0) : null,
   }
 }

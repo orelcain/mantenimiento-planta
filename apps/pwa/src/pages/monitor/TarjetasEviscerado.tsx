@@ -20,6 +20,7 @@ import { clasificarMicros } from './microCausa'
 import { calibracionDe } from './causasCalibracion'
 import { ResumenCausasMicro } from './ResumenCausas'
 import { FloteMas } from './FloteMas'
+import { avanceDelTurno, quedanTxt, ritmoNecesario } from './tarjetasEvHechos'
 import { graderEn, tDelCuadro } from './graderReloj'
 import { useReproduccion } from './useReproduccionMinuto'
 import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
@@ -772,7 +773,7 @@ function Detalle({ d, base, abierto, onCerrar }: { d: Datos; base: string[] | nu
 function CarrilesMini({ d, n, loMs, hiMs }: { d: DondeSeFueron; n: number; loMs: number; hiMs: number }) {
   const span = Math.max(1, hiMs - loMs)
   return (
-    <span className="mt-1.5 block space-y-1" aria-hidden>
+    <span className="block space-y-1" aria-hidden>
       {Array.from({ length: n }, (_, m) => (
         <span key={m} className="relative block h-[6px] rounded-full bg-muted">
           {d.paros.map((p, i) => (p.maquina !== m || p.hastaMs <= loMs || p.desdeMs >= hiMs ? null : (
@@ -785,26 +786,57 @@ function CarrilesMini({ d, n, loMs, hiMs }: { d: DondeSeFueron; n: number; loMs:
 }
 
 /**
- * Una tarjeta compacta (nivel 1, 06-12): la cifra principal y dos líneas. Toda la tarjeta es un botón que abre su detalle
- * (niveles 2 a 5); lo que antes iba dentro de la tarjeta vive ahí.
+ * Una tarjeta de nivel 1 (opción B, Orel 07-12): la cifra con su veredicto, un dibujo al lado y una fila de datos con rótulo.
+ * Lo relevante se lee sin abrirla; toda la tarjeta sigue siendo un botón que abre su detalle (niveles 2 a 5).
  */
-function Compacta({ titulo, icono, n, u, flote, onAbrir, children }: { titulo: string; icono: ReactNode; n: string; u: string; flote?: ReactNode; onAbrir: () => void; children: ReactNode }) {
+type Tono = 'bien' | 'mal' | 'atento' | 'neutro'
+const TONO: Record<Tono, string | undefined> = { bien: 'var(--v2-bien)', mal: 'var(--v2-mal-texto)', atento: 'var(--v2-atento-texto)', neutro: undefined }
+interface Hecho { k: string; /** Rótulo para el celular (2 columnas de ~66 px). */ kCorto?: string; v: ReactNode; nota?: string }
+
+function Rica({ titulo, icono, n, u, flote, veredicto, tono = 'neutro', dibujo, hechos, onAbrir }: { titulo: string; icono: ReactNode; n: string; u: string; flote?: ReactNode; veredicto?: ReactNode; tono?: Tono; dibujo?: ReactNode; hechos: Array<Hecho | null>; onAbrir: () => void }) {
+  const lista = hechos.filter((h): h is Hecho => h != null)
   return (
     <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className="v2-tarjeta group flex min-w-0 flex-col rounded-card p-3 text-left transition-[transform,opacity] duration-200 hover:-translate-y-0.5 active:opacity-70 lg:p-4">
       <span className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-primary">{icono}</span><span className="leading-tight">{titulo}</span></span>
         <Capas />
       </span>
-      <span className="mt-1 block text-[24px] font-semibold leading-tight tabular-nums lg:text-[30px]">
-        {flote ? <span className="inline-flex">{n}{flote}</span> : n} <small className="block text-[12px] font-normal leading-4 text-muted-foreground lg:inline lg:text-[13px]">{u}</small>
+      <span className="mt-1 block min-w-0 xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-x-4">
+        <span className="block min-w-0">
+          <span className="block text-[24px] font-semibold leading-tight tabular-nums lg:text-[30px]">
+            {flote ? <span className="inline-flex">{n}{flote}</span> : n} <small className="block text-[12px] font-normal leading-4 text-muted-foreground lg:inline lg:text-[13px]">{u}</small>
+          </span>
+          {veredicto != null && <span className="block text-[12px] font-semibold leading-[17px] tabular-nums lg:text-[13px] lg:leading-[18px]" style={{ color: TONO[tono], fontWeight: tono === 'neutro' ? 400 : undefined }}>{veredicto}</span>}
+        </span>
+        {dibujo != null && <span className="mt-1.5 block min-w-0 xl:mt-0">{dibujo}</span>}
       </span>
-      <span className="block min-w-0 flex-1 text-[12px] leading-[17px] text-muted-foreground tabular-nums lg:text-[13px] lg:leading-[18px]">{children}</span>
-      <span className="mt-1.5 block text-[12px] text-primary">Niveles 2–5</span>
+      <span className="mt-2 grid flex-1 grid-cols-2 content-start gap-x-3 gap-y-1.5 border-t border-border pt-2 min-[1600px]:grid-cols-4">
+        {lista.map((h) => (
+          <span key={h.k} className="block min-w-0">
+            <span className="block truncate text-[11px] leading-[14px] text-muted-foreground">{h.kCorto ? <><span className="sm:hidden">{h.kCorto}</span><span className="hidden sm:inline">{h.k}</span></> : h.k}</span>
+            <span className="block whitespace-nowrap text-[15px] font-semibold leading-5 tabular-nums">{h.v}{h.nota ? <small className="ml-1 text-[12px] font-normal text-muted-foreground">{h.nota}</small> : null}</span>
+          </span>
+        ))}
+      </span>
     </button>
   )
 }
 
-const Linea = ({ children }: { children: ReactNode }) => <span className="block lg:truncate">{children}</span>
+/** Cada Baader con su ritmo andando, en barras a la misma escala. */
+function BarrasBaader({ maquinas }: { maquinas: Array<{ nombre: string; cpm: number | null }> }) {
+  const max = Math.max(1, ...maquinas.map((m) => m.cpm ?? 0)) * 1.1
+  return (
+    <span className="grid gap-1" role="img" aria-label={maquinas.map((m) => `${corto(m.nombre)} ${dec(m.cpm)} piezas por minuto`).join(', ')}>
+      {maquinas.map((m) => (
+        <span key={m.nombre} className="grid grid-cols-[30px_minmax(0,1fr)_34px] items-center gap-1.5 text-[11px] leading-[14px] text-muted-foreground tabular-nums">
+          <span className="truncate">{corto(m.nombre)}</span>
+          <span className="block h-[6px] overflow-hidden rounded-full bg-muted"><i className="block h-full origin-left rounded-full bg-primary transition-transform duration-500" style={{ transform: `scaleX(${(m.cpm ?? 0) / max})` }} /></span>
+          <span className="text-right text-foreground">{dec(m.cpm)}</span>
+        </span>
+      ))}
+    </span>
+  )
+}
 
 // ── Cifras vivas ────────────────────────────────────────────────────────────
 
@@ -841,21 +873,34 @@ function useCifrasEv(e: EntradaTarjetasEv): { baader: number; grader: number | n
 function TarjetaPiezas({ e, manual, onAbrir }: { e: EntradaTarjetasEv; manual: number; onAbrir: () => void }) {
   const { baader, grader, reloj, relojGrader } = useCifrasEv(e)
   const g = e.grader
-  const suma = Math.max(1, baader + Math.max(0, manual))
+  const man = Math.max(0, manual)
+  const suma = Math.max(1, baader + man)
   const floteBaader = reloj ? <FloteMas reloj={reloj} className={grader != null ? 'flote-linea' : undefined} /> : null
+  const av = avanceDelTurno(e.meta, baader, e.iniMs, e.finPiezasMs, e.finMs)
+  const pctB = Math.round((baader / suma) * 100)
   return (
-    <Compacta titulo="Piezas del turno" icono={<Hash className="h-4 w-4" />} n={int(grader ?? baader)} u="pz" flote={relojGrader ? <FloteMas reloj={relojGrader} /> : grader == null ? floteBaader : undefined} onAbrir={onAbrir}>
-      {grader != null && (
-        <span className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`Baader ${int(baader)}, manual ${int(manual)}`}>
-          <i className="block h-full bg-primary" style={{ width: `${(baader / suma) * 100}%` }} />
-          <i className="block h-full bg-muted-foreground/40" style={{ width: `${(Math.max(0, manual) / suma) * 100}%` }} />
+    <Rica
+      titulo="Piezas del turno" icono={<Hash className="h-4 w-4" />} n={int(grader ?? baader)} u={grader != null ? 'pz en el Grader' : 'pz de las Baader'}
+      flote={relojGrader ? <FloteMas reloj={relojGrader} /> : grader == null ? floteBaader : undefined}
+      veredicto={av ? (e.cerrado ? `${av.metaPct} % de la meta` : `${av.metaPct} % de la meta en el ${av.turnoPct} % del turno`) : undefined}
+      tono={av ? (e.cerrado ? (av.metaPct >= 100 ? 'bien' : 'mal') : av.metaPct >= av.turnoPct ? 'bien' : 'atento') : 'neutro'}
+      dibujo={grader != null ? (
+        <span className="block">
+          <span className="flex h-1.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`Baader ${pctB} %, manual ${100 - pctB} %`}>
+            <i className="block h-full bg-primary" style={{ width: `${(baader / suma) * 100}%` }} />
+            <i className="block h-full bg-muted-foreground/40" style={{ width: `${(man / suma) * 100}%` }} />
+          </span>
+          <span className="mt-1 block text-[11px] leading-[14px] text-muted-foreground tabular-nums">Baader {pctB} % · manual {100 - pctB} %</span>
         </span>
-      )}
-      {grader != null
-        ? <><span className="block"><span className="inline-flex items-end">Baader {int(baader)}{floteBaader}</span></span><Linea>manual {int(manual)}</Linea></>
-        : <Linea>Baader {int(baader)}</Linea>}
-      {g && <Linea>Puerta 0 {dec(g.p0Pct)} % · {int(g.g0)} pz</Linea>}
-    </Compacta>
+      ) : undefined}
+      hechos={[
+        { k: 'Baader', v: <span className="relative inline-flex items-end">{int(baader)}{grader != null ? floteBaader : null}</span> },
+        grader != null ? { k: 'Manual', v: int(man) } : null,
+        g ? { k: 'Puerta 0', v: int(g.g0), nota: `${dec(g.p0Pct)} %` } : null,
+        g && grader != null ? { k: 'A gates', v: int(Math.max(0, grader - g.g0)) } : null,
+      ]}
+      onAbrir={onAbrir}
+    />
   )
 }
 
@@ -881,7 +926,7 @@ function MiniTendencia({ e, serie, proyeccion, color }: { e: EntradaTarjetasEv; 
   const y = (v: number) => 45 - (v / max) * 42
   const trazo = { fill: 'none', vectorEffect: 'non-scaling-stroke' as const, strokeLinecap: 'round' as const }
   return (
-    <svg viewBox="0 0 150 48" preserveAspectRatio="none" className="my-1 block h-9 w-full" aria-hidden>
+    <svg viewBox="0 0 150 48" preserveAspectRatio="none" className="block h-10 w-full" aria-hidden>
       {e.meta ? <line x1={2} x2={148} y1={y(e.meta)} y2={y(e.meta)} stroke="currentColor" strokeOpacity={0.6} strokeDasharray="4 4" {...trazo} /> : null}
       <polyline points={[[e.iniMs, 0] as [number, number], ...puntos].map(([ms, v]) => `${x(ms)},${y(v)}`).join(' ')} stroke="var(--v2-acento)" strokeWidth={2} {...trazo} />
       {proyeccion != null && (
@@ -899,14 +944,23 @@ function TarjetaResultadoVivo({ e, serie, proyeccion, onAbrir }: { e: EntradaTar
   const { baader, reloj } = useCifrasEv(e)
   const pausa = e.detenida || Boolean(reloj?.detenida)
   const dif = e.meta ? Math.round(proyeccion) - e.meta : null
-  const color = dif != null && dif < 0 ? 'var(--v2-mal-texto)' : 'rgb(var(--brand-ink))'
+  const tono: Tono = pausa ? 'neutro' : dif != null && dif < 0 ? 'mal' : 'bien'
   const falta = e.meta ? e.meta - baader : null
+  const nec = ritmoNecesario(e.meta, baader, e.finPiezasMs, e.finMs)
   return (
-    <Compacta titulo="Resultado del turno" icono={<Target className="h-4 w-4" />} n={pausa ? 'en pausa' : int(proyeccion)} u={pausa ? 'línea detenida' : 'pz al cierre, a este ritmo'} onAbrir={onAbrir}>
-      {!pausa && dif != null && <span className="block font-semibold" style={{ color }}>{dif < 0 ? `▼ no llega: faltarían ${int(-dif)}` : dif === 0 ? 'llega justo a la meta' : `▲ llega: ${int(dif)} sobre la meta`}</span>}
-      <MiniTendencia e={e} serie={serie} proyeccion={pausa ? null : proyeccion} color={color} />
-      {falta != null && <Linea>meta {int(e.meta!)} · {falta > 0 ? `faltan ${int(falta)}` : 'cumplida'}</Linea>}
-    </Compacta>
+    <Rica
+      titulo="Resultado del turno" icono={<Target className="h-4 w-4" />} n={pausa ? 'en pausa' : int(proyeccion)} u={pausa ? 'línea detenida' : 'pz al cierre'}
+      veredicto={pausa ? 'la proyección vuelve al reanudar' : dif == null ? 'a este ritmo' : dif < 0 ? `▼ no llega: faltarían ${int(-dif)}` : dif === 0 ? 'llega justo a la meta' : `▲ llega: ${int(dif)} sobre la meta`}
+      tono={tono}
+      dibujo={<MiniTendencia e={e} serie={serie} proyeccion={pausa ? null : proyeccion} color={tono === 'mal' ? 'var(--v2-mal-texto)' : 'rgb(var(--brand-ink))'} />}
+      hechos={[
+        e.meta ? { k: 'Meta', v: int(e.meta) } : null,
+        falta != null ? { k: 'Faltan', v: falta > 0 ? int(falta) : 'cumplida' } : null,
+        nec != null && nec > 0 ? { k: 'Necesita', v: dec(nec), nota: 'pz/min' } : null,
+        { k: 'Quedan', v: quedanTxt(e.finPiezasMs, e.finMs) ?? '—' },
+      ]}
+      onAbrir={onAbrir}
+    />
   )
 }
 
@@ -936,30 +990,53 @@ export function TarjetasEviscerado({ entrada, pedido }: { entrada: EntradaTarjet
       <TarjetaPiezas e={e} manual={d.man?.manual ?? 0} onAbrir={abrir('piezas')} />
 
       {/* 2 · Ritmo */}
-      <Compacta titulo="Ritmo" icono={<Gauge className={ic} />} n={dec(ritmo.linea ?? ritmo.baader)} u="pz/min andando" onAbrir={abrir('ritmo')}>
-        <Linea>Baader {dec(ritmo.baader)}{g ? ` · manual ${dec(ritmo.manual)}` : ''}</Linea>
-        <Linea>
-          vs prom. 5 <span style={{ color: vs5 == null ? undefined : vs5 >= 0 ? 'var(--v2-bien)' : 'var(--v2-mal-texto)' }}>{delta(vs5)}</span>
-          {d.ref ? ` · mejor ${dec(d.ref.mejor)}` : ''}
-        </Linea>
-      </Compacta>
+      <Rica
+        titulo="Ritmo" icono={<Gauge className={ic} />} n={dec(ritmo.linea ?? ritmo.baader)} u="pz/min andando"
+        veredicto={vs5 == null ? undefined : Math.abs(vs5) < 0.05 ? 'igual al promedio de 5 turnos' : `${vs5 > 0 ? '▲' : '▼'} ${dec(Math.abs(vs5))} ${vs5 > 0 ? 'sobre' : 'bajo'} el promedio de 5 turnos`}
+        tono={vs5 == null || Math.abs(vs5) < 0.05 ? 'neutro' : vs5 > 0 ? 'bien' : 'mal'}
+        dibujo={<BarrasBaader maquinas={ritmo.porMaquina} />}
+        hechos={[
+          e.ahoraCpm != null ? { k: 'Ahora', v: dec(e.ahoraCpm, 0) } : null,
+          { k: 'Baader', v: dec(ritmo.baader) },
+          g ? { k: 'Manual', v: dec(ritmo.manual) } : null,
+          d.ref ? { k: 'Mejor turno', kCorto: 'Mejor', v: dec(d.ref.mejor) } : null,
+        ]}
+        onAbrir={abrir('ritmo')}
+      />
 
       {/* 3 · Resultado del turno */}
-      {!e.cerrado && e.proyeccion != null ? <TarjetaResultadoVivo e={e} serie={d.serie} proyeccion={e.proyeccion} onAbrir={abrir('meta')} /> : <Compacta
-        titulo="Resultado del turno" icono={<Target className={ic} />}
-        n={meta ? `${e.baader >= meta ? '+' : '−'}${int(Math.abs(e.baader - meta))}` : int(e.baader)}
-        u={meta ? 'pz' : 'pz de las Baader'}
-        onAbrir={abrir('meta')}
-      >
-        <Linea>{meta ? (d.metaMs != null ? `Meta ${int(meta)} cumplida a las ${hhmm(d.metaMs)}` : `Meta ${int(meta)}${e.cerrado ? ' no se cumplió' : ''}`) : 'Sin meta del turno'}</Linea>
-        <Linea>{otros.de > 1 ? `${otros.lugar}.º de ${otros.de} turnos · ` : ''}{fallas} {fallas === 1 ? 'falla' : 'fallas'}</Linea>
-      </Compacta>}
+      {!e.cerrado && e.proyeccion != null ? <TarjetaResultadoVivo e={e} serie={d.serie} proyeccion={e.proyeccion} onAbrir={abrir('meta')} /> : (
+        <Rica
+          titulo="Resultado del turno" icono={<Target className={ic} />}
+          n={meta ? `${e.baader >= meta ? '+' : '−'}${int(Math.abs(e.baader - meta))}` : int(e.baader)}
+          u={meta ? 'pz contra la meta' : 'pz de las Baader'}
+          veredicto={meta ? (d.metaMs != null ? `meta cumplida a las ${hhmm(d.metaMs)}` : e.cerrado ? 'la meta no se cumplió' : undefined) : 'sin meta del turno'}
+          tono={meta ? (d.metaMs != null ? 'bien' : e.cerrado ? 'mal' : 'neutro') : 'neutro'}
+          dibujo={<MiniTendencia e={e} serie={d.serie} proyeccion={null} color="rgb(var(--brand-ink))" />}
+          hechos={[
+            meta ? { k: 'Meta', v: int(meta) } : null,
+            { k: 'Hechas', v: int(e.baader) },
+            otros.de > 1 ? { k: 'Lugar', v: `${otros.lugar}.º`, nota: `de ${otros.de}` } : null,
+            { k: 'Fallas', v: int(fallas) },
+          ]}
+          onAbrir={abrir('meta')}
+        />
+      )}
 
       {/* 4 · Dónde se fueron las piezas */}
-      <Compacta titulo="Dónde se fueron" icono={<Clock3 className={ic} />} n={dec(donde.totalMin)} u="min detenidas" onAbrir={abrir('donde')}>
-        <CarrilesMini d={donde} n={d.nMaq} loMs={donde.iniMs} hiMs={e.cerrado ? donde.finMs : e.finMs} />
-        <Linea>sin causa {dec(donde.porTipo.sinCausa.min)} · línea entera {dec(donde.lineaSinCausa.min)}</Linea>
-      </Compacta>
+      <Rica
+        titulo="Dónde se fueron" icono={<Clock3 className={ic} />} n={dec(donde.totalMin)} u="min detenidas"
+        veredicto={donde.totalMin > 0 ? `${dec(donde.porTipo.sinCausa.min)} min sin causa anotada` : 'sin detenciones'}
+        tono={donde.porTipo.sinCausa.min >= 1 ? 'atento' : 'neutro'}
+        dibujo={<CarrilesMini d={donde} n={d.nMaq} loMs={donde.iniMs} hiMs={e.cerrado ? donde.finMs : e.finMs} />}
+        hechos={[
+          { k: 'Línea entera', kCorto: 'Línea', v: dec(donde.lineaSinCausa.min), nota: 'min' },
+          { k: 'Detenciones', kCorto: 'Detenc.', v: int(donde.porTipo.sinCausa.n + donde.porTipo.programada.n) },
+          { k: 'Micro', v: int(e.microTotal ?? donde.porTipo.micro.n) },
+          { k: 'Fallas', v: int(fallas) },
+        ]}
+        onAbrir={abrir('donde')}
+      />
 
       <Detalle key={base?.apertura ?? 0} d={d} base={base?.pila ?? null} abierto={base != null} onCerrar={() => setBase(null)} />
     </div>
