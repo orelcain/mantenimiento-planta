@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.40.0' as const
+export const APP_VERSION = '4.41.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-06' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Monitor Eviscerado: tarjetas compactas y Grader en Ritmo en vivo' as const
+export const VERSION_NAME = 'Monitor Eviscerado: Ritmo en vivo abre las tarjetas y causas de micro en Dónde se fueron' as const
 
 /**
  * Nota:
