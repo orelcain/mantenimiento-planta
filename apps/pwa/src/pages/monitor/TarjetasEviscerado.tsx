@@ -11,7 +11,7 @@ import { ChevronLeft, Clock3, Gauge, Hash, Layers, Target } from 'lucide-react'
 import { Sheet } from '@/components/piel/Sheet'
 import { cn } from '@/lib/utils'
 import {
-  DESFASE_GRADER_MIN, HORA_MS, apilar, pilaDePedido, type PedidoEv, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
+  DESFASE_GRADER_MIN, HORA_MS, apilar, manualDelTurno, pilaDePedido, type PedidoEv, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
   referenciasRitmo, ritmoDeHora, ritmoTurno, versusMaquina, versusTurnos,
   type DondeSeFueron, type FilaHora, type Paro, type SerieBaader, type TipoParo,
 } from './tarjetasEvDatos'
@@ -33,7 +33,8 @@ function armar(e: EntradaTarjetasEv) {
   const idx = e.stopMachines.map((id) => e.maquinas.findIndex((m) => m.id === id))
   const eventos = e.stopEvents.map((s) => ({ ...s, m: idx[s.m] ?? -1 }))
   const donde = dondeSeFueron({ stopEvents: eventos, stopReasons: e.stopReasons, nMaquinas: nMaq, iniMs: e.iniMs, finMs: Math.min(e.finMs, e.cerrado ? e.finMs : e.finPiezasMs) })
-  const ritmo = ritmoTurno({ grader: e.grader?.piezas ?? null, baader: e.baader, maquinas: e.maquinas, andandoMin: e.andandoMin })
+  const man = manualDelTurno({ grader: e.grader, baader: e.baader, serie: e.serie, iniMs: e.iniMs, finMs: e.finPiezasMs, cerrado: e.cerrado })
+  const ritmo = ritmoTurno({ manual: man?.manual ?? null, baader: e.baader, maquinas: e.maquinas, andandoMin: e.andandoMin })
   const ref = referenciasRitmo(e.shiftStats, e.shiftId, e.dateKey)
   const vs = versusTurnos(e.shiftStats, e.shiftId, e.dateKey, ritmo.baader)
   const vsMaq = e.maquinas.map((m, k) => versusMaquina(e.shiftStats, e.shiftId, e.dateKey, m.name, ritmo.porMaquina[k]?.cpm ?? null))
@@ -49,7 +50,7 @@ function armar(e: EntradaTarjetasEv) {
     ? clasificarMicros({ serie: { desde: e.serie.desde, maquinas: e.serie.maquinas.map((m) => ({ ...m, esperado: null })) }, stopEvents: e.stopEvents, stopReasons: e.stopReasons, stopMachines: e.stopMachines, inicioTurnoMs: e.iniMs, planta: e.planta })
       .filter((q) => q.inicioMs >= e.iniMs && q.inicioMs < finMicroMs)
     : []
-  return { e, nMaq, donde, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes, micros }
+  return { e, nMaq, donde, man, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes, micros }
 }
 type Datos = ReturnType<typeof armar>
 
@@ -275,7 +276,8 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
             <Cifra n={int(e.grader?.piezas ?? e.baader)} u="pz" sub="contadas por el Grader" />
             <Sec t="De dónde vienen">
               <Fila k="Las tres Baader" nota="lo de cada una, en «Ritmo»" v={`${int(e.baader)} pz`} />
-              {e.grader && <Fila k="Línea manual" nota="estimada: Grader − Baader" v={`${int(e.grader.piezas - e.baader)} pz`} />}
+              {d.man && <Fila k="Línea manual" nota="estimada: Grader − Baader" v={`${int(d.man.manual)} pz`} />}
+              {d.man && d.man.enCamino > 0 && <Fila k="En camino al Grader" nota="de las Baader, aún sin contar" v={`− ${int(d.man.enCamino)} pz`} />}
               {e.grader && <Fila k="Total por el Grader" v={`${int(e.grader.piezas)} pz`} />}
             </Sec>
             {e.grader && (
@@ -385,14 +387,14 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
         titulo: 'Ritmo',
         cuerpo: (
           <>
-            <Cifra n={dec(r.linea ?? r.baader)} u="pz/min andando" sub={`Por el Grader, en ${int(r.andandoMin)} min andando`} />
+            <Cifra n={dec(r.linea ?? r.baader)} u="pz/min andando" sub={`Baader y manual, en ${int(r.andandoMin)} min andando`} />
             <Sec t="Cada Baader y la manual">
               <Tabla
                 cols={['', 'pz', 'pz/min', 'vs último', 'vs prom. 5']}
                 filas={[
                   ...e.maquinas.map((m, k) => ({ key: m.id, ir: () => ir(`ev:${k}`), c: [corto(m.name), int(m.pieces), dec(r.porMaquina[k]?.cpm), delta(d.vsMaq[k]!.vsUltimo), delta(d.vsMaq[k]!.vsProm5)] })),
                   { key: 'suma', c: ['Suma Baader', '', dec(r.baader), delta(d.vs.vsUltimo), delta(d.vs.vsProm5)] },
-                  ...(e.grader ? [{ key: 'manual', ir: () => ir('manual'), c: ['Manual est.', '', dec(r.manual), '·', '·'] }, { key: 'linea', c: ['Total Grader', '', dec(r.linea), '·', '·'] }] : []),
+                  ...(e.grader ? [{ key: 'manual', ir: () => ir('manual'), c: ['Manual est.', '', dec(r.manual), '·', '·'] }, { key: 'linea', c: ['Línea', '', dec(r.linea), '·', '·'] }] : []),
                 ]}
               />
               {d.ref && <Nota>Baader: normal {dec(d.ref.normal)} · mejor turno {dec(d.ref.mejor)} (últimos {d.ref.turnos}, andando).</Nota>}
@@ -835,17 +837,18 @@ function useCifrasEv(e: EntradaTarjetasEv): { baader: number; grader: number | n
   return { baader: reloj && v ? v.b : e.baader, grader: reloj && v ? v.g : piezas, reloj, relojGrader }
 }
 
-function TarjetaPiezas({ e, onAbrir }: { e: EntradaTarjetasEv; onAbrir: () => void }) {
+/** `manual`: la de `manualDelTurno` (07-12), igual a «Ritmo en vivo»; no se recalcula por cuadro. */
+function TarjetaPiezas({ e, manual, onAbrir }: { e: EntradaTarjetasEv; manual: number; onAbrir: () => void }) {
   const { baader, grader, reloj, relojGrader } = useCifrasEv(e)
   const g = e.grader
-  const manual = grader != null ? Math.max(0, grader - baader) : 0
+  const suma = Math.max(1, baader + Math.max(0, manual))
   const floteBaader = reloj ? <FloteMas reloj={reloj} className={grader != null ? 'flote-linea' : undefined} /> : null
   return (
     <Compacta titulo="Piezas del turno" icono={<Hash className="h-4 w-4" />} n={int(grader ?? baader)} u="pz" flote={relojGrader ? <FloteMas reloj={relojGrader} /> : grader == null ? floteBaader : undefined} onAbrir={onAbrir}>
       {grader != null && (
         <span className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={`Baader ${int(baader)}, manual ${int(manual)}`}>
-          <i className="block h-full bg-primary" style={{ width: `${Math.min(1, baader / Math.max(1, grader)) * 100}%` }} />
-          <i className="block h-full bg-muted-foreground/40" style={{ width: `${(manual / Math.max(1, grader)) * 100}%` }} />
+          <i className="block h-full bg-primary" style={{ width: `${(baader / suma) * 100}%` }} />
+          <i className="block h-full bg-muted-foreground/40" style={{ width: `${(Math.max(0, manual) / suma) * 100}%` }} />
         </span>
       )}
       {grader != null
@@ -930,7 +933,7 @@ export function TarjetasEviscerado({ entrada, pedido }: { entrada: EntradaTarjet
   return (
     <div className="grid grid-cols-2 gap-2 min-[1024px]:grid-cols-4 min-[1024px]:gap-3 min-[1600px]:gap-4" aria-label="Tarjetas del turno">
       {/* 1 · Piezas del turno */}
-      <TarjetaPiezas e={e} onAbrir={abrir('piezas')} />
+      <TarjetaPiezas e={e} manual={d.man?.manual ?? 0} onAbrir={abrir('piezas')} />
 
       {/* 2 · Ritmo */}
       <Compacta titulo="Ritmo" icono={<Gauge className={ic} />} n={dec(ritmo.linea ?? ritmo.baader)} u="pz/min andando" onAbrir={abrir('ritmo')}>
