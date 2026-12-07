@@ -23,6 +23,10 @@ export interface EntradaTarjetasEv {
   mantencion: Array<{ nombre: string; disp: number | null; fallas: number }> | null
   /** Editor de la meta (solo admin y turno vigente); null = solo lectura. */
   editorMeta?: ReactNode
+  /** La planta del doc (`plantSlug`): parámetros y calibración de las causas de las micro. */
+  planta?: string | null
+  /** Total de micro del turno con las de 0 s (`microN` de mantención); null sin dato. */
+  microTotal?: number | null
 }
 
 // ── Desde el documento del monitor ──────────────────────────────────────────
@@ -38,7 +42,7 @@ interface LiveTarjetas extends VentanaLive {
   stopReasons?: string[] | null
   stopMachines?: string[] | null
   grader?: EntradaTarjetasEv['grader'] | null
-  mantencion?: { porMaquina?: Array<{ name: string; dispTecnicaPct: number | null; eventosFalla: number }> | null } | null
+  mantencion?: { porMaquina?: Array<{ name: string; dispTecnicaPct: number | null; eventosFalla: number; microN?: number | null }> | null } | null
 }
 
 /** Lo que define la ventana del turno en el `live`. */
@@ -86,6 +90,7 @@ export function entradaDesdeLive(args: {
   shiftStats: TurnoStat[] | null | undefined
   meta: number | null
   editorMeta?: ReactNode
+  planta?: string | null
 }): EntradaTarjetasEv | null {
   const { live } = args
   const iniMs = Date.parse(live.scheduledStart ?? '')
@@ -115,5 +120,7 @@ export function entradaDesdeLive(args: {
     shiftStats: args.shiftStats ?? [],
     mantencion: live.mantencion?.porMaquina?.map((m) => ({ nombre: m.name, disp: m.dispTecnicaPct, fallas: m.eventosFalla })) ?? null,
     editorMeta: args.editorMeta,
+    planta: args.planta ?? null,
+    microTotal: live.mantencion?.porMaquina && live.mantencion.porMaquina.length > 0 ? live.mantencion.porMaquina.reduce((a, x) => a + (x.microN ?? 0), 0) : null,
   }
 }

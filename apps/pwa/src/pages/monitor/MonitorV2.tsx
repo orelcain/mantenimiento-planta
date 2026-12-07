@@ -57,6 +57,7 @@ import { FranjaCinta } from './FranjaCinta'
 import { filasDeBaader } from './baadersMinuto'
 import { RitmoDetalle } from './RitmoBaaders'
 import type { DatosAporte } from './aporteBaaders'
+import type { ParoPedido } from './tarjetasEvDatos'
 import { GraficoRitmoVivo, type EjeDatos } from './GraficoRitmoVivo'
 import { useRelojDeDatos } from './useRelojDeDatos'
 import { ChipDesfase } from './ChipDesfase'
@@ -1249,6 +1250,8 @@ export interface MonitorV2Props {
   graderTurno?: ReactNode
   /** Las 4 tarjetas de Eviscerado (`TarjetasEviscerado`, 06-12): con ellas no van la franja ni la tarjeta Grader (cada dato en una sola tarjeta). */
   tarjetasEv?: ReactNode
+  /** Abre la hoja de las tarjetas de Eviscerado en un minuto, una hora o una detención: los enlaces del minuto elegido en «Ritmo en vivo». */
+  abrirDetalleEv?: (tipo: 'min' | 'hora' | 'paro', ms: number, paro?: ParoPedido) => void
   /** Lo que cada Baader aporta al promedio y cómo se compara consigo misma (`armarAporte`): la tarjeta Ritmo y su detalle. */
   aporte?: DatosAporte | null
   /** El control del pulso (`PulsoVivo`) para el detalle de Ritmo: el mismo que `ritmoLinea` deja bajo el gráfico. */
@@ -1577,7 +1580,7 @@ function MonitorV2Cuerpo(p: MonitorV2Props & { rep: Reproduccion }) {
       {p.tarjetasEv ?? <FranjaCinta p={p} reloj={reloj} ampliadoPiezas={ampliadoPiezas} ventanaPiezasPC={ventanaPiezas} abrir={(k) => setAbierta(k)} camino={p.caminoMeta} />}
 
       {p.eje
-        ? <GraficoRitmoVivo p={p} e={p.eje} reloj={reloj} ampliado={p.ritmoVivoAmpliado} abrirCon={p.ritmoVivoAbrirCon} />
+        ? <GraficoRitmoVivo p={p} e={p.eje} reloj={reloj} ampliado={p.ritmoVivoAmpliado} abrirCon={p.ritmoVivoAbrirCon} sinResumenMicro={p.tarjetasEv != null} onAbrirDetalle={p.tarjetasEv != null ? p.abrirDetalleEv : undefined} />
         : (
           /* El gráfico necesita el inicio y el fin previsto del turno y la serie por minuto (o la curva de hoy): sin ellos se dice. */
           <section className="v2-tarjeta rounded-card px-5 py-4" aria-label="Ritmo en vivo">

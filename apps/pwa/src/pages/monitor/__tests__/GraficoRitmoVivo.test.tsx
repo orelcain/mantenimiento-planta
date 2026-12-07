@@ -521,6 +521,36 @@ describe('GraficoRitmoVivo · celular', () => {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
     }
   })
+
+  it('con las tarjetas de Eviscerado (06-12): bajo el globo, en el mismo bloque, los enlaces al minuto y su hora (44 px); se trae a la vista el bloque entero y cada enlace pide su vista', () => {
+    const vistos: Element[] = []
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element) { vistos.push(this) })
+    const pedidos: Array<[string, number]> = []
+    try {
+      const { container } = render(<GraficoRitmoVivo p={p} e={eje} reloj={reloj} onAbrirDetalle={(t, ms) => pedidos.push([t, ms])} />)
+      const lienzo = container.querySelector('.v2-minuto-scroll') as HTMLElement
+      const x = Math.round((130.5 / 450) * 303)
+      act(() => { fireEvent.pointerDown(lienzo, { pointerType: 'touch', clientX: x }) })
+      act(() => { fireEvent.click(lienzo, { clientX: x }) })
+      const globo = screen.getByRole('group', { name: 'Lectura del minuto' })
+      const nav = container.querySelector('nav.rv-enlaces') as HTMLElement
+      expect(nav).toBeTruthy()
+      const bloque = nav.parentElement!
+      expect(bloque.contains(globo)).toBe(true)
+      expect(vistos).toEqual([bloque])
+      const botones = Array.from(nav.querySelectorAll('button'))
+      expect(botones.map((b) => b.textContent)).toEqual(expect.arrayContaining([expect.stringMatching(/^Ver el minuto \d\d:\d\d$/), expect.stringMatching(/^Ver la hora \d\d a \d\d h$/)]))
+      botones.forEach((b) => expect(b.className).toContain('min-h-[44px]'))
+      act(() => { fireEvent.click(botones[1]!) })
+      expect(pedidos[0]![0]).toBe('hora')
+      act(() => { fireEvent.click(botones[0]!) })
+      /* El minuto y su hora piden el mismo instante: el inicio del minuto tocado (minuto entero desde el inicio del eje). */
+      expect(pedidos[1]).toEqual(['min', pedidos[0]![1]])
+      expect((pedidos[0]![1] - INI) % 60_000).toBe(0)
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView
+    }
+  })
 })
 
 describe('GraficoRitmoVivo · escala Y con zoom', () => {
@@ -705,6 +735,11 @@ describe('GraficoRitmoVivo · micro con causa posible y probable (causas v3)', (
   const yMicro = d.micro!.y0 + d.micro!.h / 2
   /* El minuto 30 + 13 s. */
   const xMicro = xDe(30 + 13 / 60)
+
+  it('con las tarjetas de Eviscerado (`sinResumenMicro`) el resumen de causas no va bajo el gráfico: vive en «Dónde se fueron»', () => {
+    const { container } = render(<GraficoRitmoVivo p={p} e={conMicro} reloj={reloj} sinResumenMicro />)
+    expect(container.querySelector('.rv-cz')).toBeNull()
+  })
 
   it('sin calibración para la línea (el doc no trae planta): la cifra dice «3 micro» (las 6 de 0 s van en su línea bajo la barra), sin «~», y los chips muestran solo micro y tiempo', () => {
     const { container } = render(<GraficoRitmoVivo p={p} e={conMicro} reloj={reloj} />)

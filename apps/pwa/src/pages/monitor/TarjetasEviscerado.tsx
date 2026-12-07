@@ -6,16 +6,19 @@
  * Solo para líneas con Grader (Eviscerado Chonchi). El Grader por minuto viene del resumen público v2 (`live.grader.min`);
  * con un doc v1 las tablas por hora del Grader no salen y la tarjeta lo dice. La pieza suelta no está en el doc público.
  */
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, Clock3, Gauge, Hash, Layers, Target } from 'lucide-react'
 import { Sheet } from '@/components/piel/Sheet'
 import { cn } from '@/lib/utils'
 import {
-  DESFASE_GRADER_MIN, HORA_MS, apilar, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
+  DESFASE_GRADER_MIN, HORA_MS, apilar, pilaDePedido, type PedidoEv, MIN_MS, contraOtrosTurnos, dondeSeFueron, hhmm, hhmmss, horaMetaCumplida, horasDelTurno, porLote,
   referenciasRitmo, ritmoDeHora, ritmoTurno, versusMaquina, versusTurnos,
   type DondeSeFueron, type FilaHora, type Paro, type SerieBaader, type TipoParo,
 } from './tarjetasEvDatos'
 import type { EntradaTarjetasEv } from './tarjetasEvEntrada'
+import { clasificarMicros } from './microCausa'
+import { calibracionDe } from './causasCalibracion'
+import { ResumenCausasMicro } from './ResumenCausas'
 
 // ── Entrada y armado ────────────────────────────────────────────────────────
 
@@ -36,7 +39,13 @@ function armar(e: EntradaTarjetasEv) {
   const metaMs = serie && e.meta ? horaMetaCumplida(serie, e.meta, e.finPiezasMs) : null
   const otros = contraOtrosTurnos(e.shiftStats, e.shiftId, { dateKey: e.dateKey, total: e.baader }, e.meta)
   const lotes = gmin ? porLote(gmin) : []
-  return { e, nMaq, donde, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes }
+  // Las micro con hora y su causa (06-12: el resumen sale de bajo «Ritmo en vivo» y vive en «Dónde se fueron»). Mismo filtro que el gráfico.
+  const finMicroMs = e.cerrado ? e.finMs : e.finPiezasMs
+  const micros = e.serie
+    ? clasificarMicros({ serie: { desde: e.serie.desde, maquinas: e.serie.maquinas.map((m) => ({ ...m, esperado: null })) }, stopEvents: e.stopEvents, stopReasons: e.stopReasons, stopMachines: e.stopMachines, inicioTurnoMs: e.iniMs, planta: e.planta })
+      .filter((q) => q.inicioMs >= e.iniMs && q.inicioMs < finMicroMs)
+    : []
+  return { e, nMaq, donde, ritmo, ref, vs, vsMaq, gmin, serie, horas, metaMs, otros, lotes, micros }
 }
 type Datos = ReturnType<typeof armar>
 
@@ -513,6 +522,9 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
             <Leyenda items={(['sinCausa', 'micro', 'programada'] as TipoParo[]).map((k): [string, string] => [NOMBRE_TIPO[k], COLOR_TIPO[k]])} />
             {(['sinCausa', 'programada', 'micro'] as TipoParo[]).map((k) => <Fila key={k} k={NOMBRE_TIPO[k]} nota={`${t.porTipo[k].n} veces`} v={`${dec(t.porTipo[k].min)} min`} onIr={() => ir(`tipo:${k}`)} />)}
             <Fila k="Línea entera sin causa" nota={`las ${d.nMaq} Baader a la vez, ${t.lineaSinCausa.tramos.length} tramos`} v={`${dec(t.lineaSinCausa.min)} min`} onIr={() => ir('linea')} />
+            {d.micros.length > 0 && (
+              <Fila k="Causas de las micro" nota={`${minTxt(d.micros.reduce((a, q) => a + q.duracionS, 0) / 60)} min · ver causas`} v={`${int(d.micros.length)} micro`} onIr={() => ir('micro')} />
+            )}
             <Sec t="Por Baader">
               {nombres.map((n, k) => { const m = t.porMaquina[k]!; return <Fila key={n} k={n} nota={`sin causa ${minTxt(m.sinCausa.min)} · micro ${minTxt(m.micro.min)} · programada ${minTxt(m.programada.min)}`} v={`${dec(m.min)} min`} onIr={() => ir(`maq:${k}`)} /> })}
             </Sec>
@@ -520,6 +532,15 @@ function vista(id: string, d: Datos, ir: Ir): Vista {
               {horasDetencion(d).map((h) => <Fila key={h.ms} k={hh(h.ms)} nota={`${h.n} veces`} v={`${dec(h.min)} min`} onIr={() => ir(`hdet:${h.ms}`)} />)}
             </Sec>
           </>
+        ),
+      }
+    }
+    case 'micro': {
+      const cal = calibracionDe(d.e.planta ?? null)
+      return {
+        titulo: 'Causas de las micro',
+        cuerpo: (
+          <ResumenCausasMicro micros={d.micros} planta={d.e.planta} cal={cal} microTotal={d.e.microTotal ?? null} nBaader={d.nMaq} />
         ),
       }
     }
@@ -718,9 +739,9 @@ function horasDetencion(d: Datos, maquina?: number) {
 // ── Navegación por niveles ──────────────────────────────────────────────────
 
 /** El detalle de una tarjeta: una pila de vistas con ‹ para volver y el nivel (la tarjeta es el nivel 1). */
-function Detalle({ d, raiz, abierto, onCerrar }: { d: Datos; raiz: string | null; abierto: boolean; onCerrar: () => void }) {
+function Detalle({ d, base, abierto, onCerrar }: { d: Datos; base: string[] | null; abierto: boolean; onCerrar: () => void }) {
   const [pila, setPila] = useState<string[]>([])
-  const actual = pila.length > 0 ? pila : raiz ? [raiz] : []
+  const actual = pila.length > 0 ? pila : base ?? []
   const id = actual[actual.length - 1]
   const ir = (x: string) => setPila(apilar(actual, x))
   const v = id ? vista(id, d, ir) : null
@@ -781,10 +802,18 @@ const Linea = ({ children }: { children: ReactNode }) => <span className="block 
 
 // ── Las 4 tarjetas ──────────────────────────────────────────────────────────
 
-export function TarjetasEviscerado({ entrada }: { entrada: EntradaTarjetasEv }) {
+export function TarjetasEviscerado({ entrada, pedido }: { entrada: EntradaTarjetasEv; pedido?: PedidoEv | null }) {
   const d = useMemo(() => armar(entrada), [entrada])
-  const [raiz, setRaiz] = useState<string | null>(null)
-  const abrir = (id: string) => () => setRaiz(id)
+  /* La pila con que abre la hoja: [tarjeta] al tocar una tarjeta, o la que pide «Ritmo en vivo» (minuto, hora o detención). `apertura` la reinicia. */
+  const [base, setBase] = useState<{ pila: string[]; apertura: number } | null>(null)
+  const abrir = (id: string) => () => setBase((a) => ({ pila: [id], apertura: (a?.apertura ?? 0) + 1 }))
+  const nPedido = pedido?.n
+  useEffect(() => {
+    if (!pedido) return
+    const pila = pilaDePedido(pedido, { horas: d.horas, serieDesdeMs: d.serie ? Date.parse(d.serie.desde) : null, paros: d.donde.paros, maquinaIds: d.e.maquinas.map((m) => m.id) })
+    if (pila) setBase((a) => ({ pila, apertura: (a?.apertura ?? 0) + 1 }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al llegar un pedido nuevo (`n`), no con cada lectura
+  }, [nPedido])
   const { e, ritmo, donde, otros } = d
   const g = e.grader
   const total = g?.piezas ?? e.baader
@@ -832,7 +861,7 @@ export function TarjetasEviscerado({ entrada }: { entrada: EntradaTarjetasEv }) 
         <Linea>sin causa {dec(donde.porTipo.sinCausa.min)} · línea entera {dec(donde.lineaSinCausa.min)}</Linea>
       </Compacta>
 
-      <Detalle d={d} raiz={raiz} abierto={raiz != null} onCerrar={() => setRaiz(null)} />
+      <Detalle key={base?.apertura ?? 0} d={d} base={base?.pila ?? null} abierto={base != null} onCerrar={() => setBase(null)} />
     </div>
   )
 }

@@ -459,10 +459,47 @@ export function graderEnEje(args: { grader: GraderMinutos | null | undefined; se
  */
 export const PROFUNDIDAD: Record<string, number> = {
   piezas: 2, ritmo: 2, meta: 2, donde: 2,
-  p0: 3, gates: 3, peso: 3, lotes: 3, ev: 3, manual: 3, turnos: 3, mant: 3, tipo: 3, linea: 3, maq: 3, hora: 3,
+  p0: 3, gates: 3, peso: 3, lotes: 3, ev: 3, manual: 3, turnos: 3, mant: 3, tipo: 3, linea: 3, maq: 3, hora: 3, micro: 3,
   hdet: 4, tramo: 4, min: 4,
   paro: 5,
 }
+/** Un pedido desde «Ritmo en vivo» (06-12): abrir la hoja de las tarjetas en el minuto, la hora o la detención de `ms`. `n` cambia en cada toque. */
+export interface PedidoEv { tipo: 'min' | 'hora' | 'paro'; ms: number; n: number; paro?: ParoPedido }
+
+/** La detención que nombra el enlace del gráfico: su tramo y su máquina (`null` si es de la línea). */
+export interface ParoPedido { desdeMs: number; hastaMs: number; maquinaId: string | null }
+
+/**
+ * La pila de vistas para un pedido del gráfico: hora → Ritmo › hora; minuto → Ritmo › hora › minuto (en la grilla de la serie);
+ * detención → Dónde se fueron › la que nombra el enlace (`paro`: su máquina y el tramo que más coincide); sin ella, la más larga que toca
+ * ese minuto. null si no hay a dónde ir.
+ */
+export function pilaDePedido(p: Pick<PedidoEv, 'tipo' | 'ms' | 'paro'>, ctx: { horas: ReadonlyArray<{ ms: number }>; serieDesdeMs: number | null; paros: readonly Paro[]; maquinaIds?: readonly string[] }): string[] | null {
+  const hora = ctx.horas.find((f) => p.ms >= f.ms && p.ms < f.ms + HORA_MS)
+  if (p.tipo === 'paro') {
+    let mejor = -1
+    const pedido = p.paro
+    if (pedido) {
+      const maquina = pedido.maquinaId != null ? (ctx.maquinaIds ?? []).indexOf(pedido.maquinaId) : -1
+      let mejorParte = 0
+      ctx.paros.forEach((q, i) => {
+        if (maquina >= 0 && q.maquina !== maquina) return
+        const juntos = Math.min(q.hastaMs, pedido.hastaMs) - Math.max(q.desdeMs, pedido.desdeMs)
+        const parte = juntos / (Math.max(q.hastaMs, pedido.hastaMs) - Math.min(q.desdeMs, pedido.desdeMs))
+        if (parte > mejorParte) { mejorParte = parte; mejor = i }
+      })
+      if (mejor >= 0) return ['donde', `paro:${mejor}`]
+    }
+    ctx.paros.forEach((q, i) => { if (q.desdeMs < p.ms + MIN_MS && q.hastaMs > p.ms && (mejor < 0 || q.min > ctx.paros[mejor]!.min)) mejor = i })
+    return mejor >= 0 ? ['donde', `paro:${mejor}`] : null
+  }
+  if (p.tipo === 'min' && ctx.serieDesdeMs != null && p.ms >= ctx.serieDesdeMs) {
+    const m = ctx.serieDesdeMs + Math.floor((p.ms - ctx.serieDesdeMs) / MIN_MS) * MIN_MS
+    return hora ? ['ritmo', `hora:${hora.ms}`, `min:${m}`] : ['ritmo', `min:${m}`]
+  }
+  return hora ? ['ritmo', `hora:${hora.ms}`] : null
+}
+
 const prof = (id: string) => PROFUNDIDAD[id.split(':')[0]!] ?? 5
 
 /** La pila al abrir `x`: si ya está, se vuelve a ella; si no, se quitan las vistas de su profundidad o más hondas. */
