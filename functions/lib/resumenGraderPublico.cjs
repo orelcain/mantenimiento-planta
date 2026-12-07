@@ -894,6 +894,87 @@ function publicarGates(piezas, p0) {
   };
 }
 
+// apps/pwa/src/pages/monitor/p0Grader.ts
+var CORTE_TRAMO_MS = 10 * 6e4;
+var TRAMO_MIN_PZ = 30;
+var FUERA = "Fuera de l\xEDmites";
+var FOTO = "No le\xEDdo por fotoc\xE9lula";
+var JUNTA = "Muy junta o muy larga";
+var PUERTA = "Puerta no preparada";
+var SIN_PESO = "Sin peso";
+function motivoDe(q) {
+  const n = normMotivo(q.motivo ?? "");
+  if (n.startsWith("too close")) return JUNTA;
+  if (n) return MOTIVO_CANONICO[n] ?? q.motivo.trim();
+  return q.dueno === "mantencion" ? FOTO : q.dueno === "seteo" ? FUERA : SIN_PESO;
+}
+function detalleDe(q) {
+  if (/^calidad d$/i.test(q.calidad) || q.causa === "calidad-d") return "Calidad D";
+  const calidad = /^(todas)?$/i.test(q.calidad) ? "Otras" : q.calidad;
+  if (q.causa === "sin-gate-peso") return `${calidad}, sin gate para su peso`;
+  if (q.causa === "calidad-sin-gate") return `${calidad}, sin gate para su calidad`;
+  return `${calidad}, con gate de su calibre`;
+}
+function tramosDe(ms2) {
+  const out = [];
+  let desde = 0;
+  let ini = 0;
+  for (let i = 1; i <= ms2.length; i++) {
+    if (i < ms2.length && ms2[i] - ms2[i - 1] < CORTE_TRAMO_MS) continue;
+    if (i - ini >= TRAMO_MIN_PZ) {
+      out.push({ desde, hasta: i, marca: ini });
+      desde = i;
+    }
+    ini = i;
+  }
+  const u = out[out.length - 1];
+  if (!u) return ms2.length > 0 ? [{ desde: 0, hasta: ms2.length, marca: 0 }] : [];
+  u.hasta = ms2.length;
+  return out;
+}
+function p0ComoGrader(piezas, p0) {
+  const reales = piezas.filter((p) => p.cantidad > 0);
+  const tramos = tramosDe(reales.map((p) => Date.parse(p.ts)));
+  const ceros = () => tramos.map(() => 0);
+  const tramoDe = (ts) => {
+    let k = 0;
+    tramos.forEach((t, i) => {
+      if (ts >= reales[t.desde].ts) k = i;
+    });
+    return k;
+  };
+  const kg2 = ceros();
+  const out = { tramos: tramos.map((t) => ({ d: reales[t.marca].ts.slice(11, 16), h: reales[t.hasta - 1].ts.slice(11, 16) })), pz: ceros(), kg: kg2, motivos: [], est: 0 };
+  tramos.forEach((t, k) => {
+    for (let i = t.desde; i < t.hasta; i++) {
+      const p = reales[i];
+      out.pz[k] += p.cantidad;
+      if (p.gate > 0) kg2[k] += p.pesoKg ?? 0;
+    }
+  });
+  out.kg = kg2.map(Math.round);
+  const sumar2 = (l, r, q) => {
+    let x = l.find((y) => y.r === r);
+    if (!x) {
+      x = { r, n: ceros() };
+      l.push(x);
+    }
+    x.n[tramoDe(q.ts)] += q.cantidad;
+  };
+  const det = [];
+  for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, n: ceros() });
+  for (const q of p0) {
+    if (!(q.cantidad > 0)) continue;
+    const r = motivoDe(q);
+    sumar2(out.motivos, r, q);
+    if (r === FUERA) sumar2(det, detalleDe(q), q);
+    if (!q.motivo) out.est += q.cantidad;
+  }
+  const suma = (x) => x.n.reduce((t, n) => t + n, 0);
+  if (det.length > 0) out.motivos[0].det = det.sort((x, y) => suma(y) - suma(x));
+  return out;
+}
+
 // apps/pwa/src/pages/monitor/tarjetasEvDatos.ts
 var MIN_MS = 6e4;
 var minAbs = (ms2) => Math.floor(ms2 / MIN_MS);
@@ -996,6 +1077,7 @@ function resumirGraderPublico(args) {
     otrosPct: pct2(orden.slice(CALIBRES_PUBLICADOS).reduce((s, [, n]) => s + n, 0)),
     lote: lote && lote !== "" ? lote : null,
     min: graderPorMinuto(pz, startMs, endMs, reparto.porPieza.filter((q) => q.dueno === "mantencion")),
+    p0Grader: p0ComoGrader(pz, reparto.porPieza),
     ...gates ? { gates } : {}
   };
 }

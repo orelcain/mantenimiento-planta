@@ -18,6 +18,7 @@ import { BIN_SUPUESTO, altoGates, calibreCorto, calidadLarga, dibujarGates, esAn
 import type { DuenoCausa, GatesPublico } from './gatesPublicar'
 import { abrirGates, estadoGates, gatesAtrasadas, haceTexto, instanteGates, lotesLeidos, type EstadoGates, type GatesAbierto } from './gatesVivo'
 import { tDelCuadro } from './graderReloj'
+import type { P0Grader } from './p0Grader'
 import { alternarMovimiento, useMovimientoPedido } from './movimiento'
 import { hhmm, hhmmss } from './tarjetasEvDatos'
 import { useReproduccion } from './useReproduccionMinuto'
@@ -47,7 +48,7 @@ function descripcion({ e, edadS }: Vista): string {
 }
 
 /** El P0 del turno, del mismo resumen que «Ritmo en vivo»: las dos tarjetas dicen lo mismo. */
-export interface P0Turno { g0: number; p0Pct: number | null; mantencionPz: number; seteoPz: number }
+export interface P0Turno { g0: number; p0Pct: number | null; mantencionPz: number; seteoPz: number; p0Grader?: P0Grader }
 
 function Sub({ titulo, nota, children }: { titulo: string; nota?: string; children: ReactNode }) {
   return (
@@ -62,7 +63,46 @@ function Dato({ k, v, nota }: { k: string; v: string; nota?: string }) {
 }
 const p0DeLote = (l: { piezas: number; p0: number }) => `${milesPunto(l.p0)}${l.piezas > 0 ? ` · ${coma1((l.p0 / l.piezas) * 100)} %` : ''}`
 
-function P0DelTurno({ p0 }: { p0: P0Turno }) {
+const coma2 = (x: number) => x.toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** Las mismas líneas que «Resultados Clasificación» del Grader, por tramo o del turno. Parte en el último tramo: es el que cuenta esa pantalla. */
+function ComoElGrader({ d, cerrado }: { d: P0Grader; cerrado: boolean }) {
+  const ultimo = d.tramos.length - 1
+  /** null = el último, aunque empiece uno nuevo; -1 = el turno. */
+  const [elegido, setElegido] = useState<number | null>(null)
+  const k = ultimo < 1 ? -1 : Math.min(elegido ?? ultimo, ultimo)
+  const de = (x: number[]) => (k < 0 ? x.reduce((s, n) => s + n, 0) : x[k] ?? 0)
+  const pz = de(d.pz)
+  const conPct = (n: number) => `${milesPunto(n)}${pz > 0 ? ` · ${coma2((n / pz) * 100)} %` : ''}`
+  const opciones: Array<[number, string]> = [...d.tramos.map((t, i): [number, string] => [i, i === ultimo && !cerrado ? `Desde ${t.d}` : `${t.d} a ${t.h}`]), [-1, 'Turno']]
+  return (
+    <>
+      {ultimo > 0 && (
+        <div className="mb-1.5 grid grid-cols-2 gap-1" role="group" aria-label="Tramo del P0">
+          {opciones.map(([v, t]) => (
+            <button key={v} type="button" aria-pressed={k === v} onClick={() => setElegido(v === ultimo ? null : v)} className={cn('min-h-[44px] rounded-full px-2 text-[13px] font-medium', v < 0 && opciones.length % 2 === 1 && 'col-span-2', k === v ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}>{t}</button>
+          ))}
+        </div>
+      )}
+      <Dato k="P0 total" v={conPct(d.motivos.reduce((s, m) => s + de(m.n), 0))} />
+      {d.motivos.map((m) => (
+        <div key={m.r}>
+          <Dato k={m.r} v={conPct(de(m.n))} />
+          {m.det && de(m.n) > 0 && <div className="border-l-2 border-border pl-2">{m.det.filter((x) => de(x.n) > 0).map((x) => <p key={x.r} className="flex justify-between gap-x-2 py-0.5"><span>{x.r}</span><span className="text-foreground">{milesPunto(de(x.n))}</span></p>)}</div>}
+        </div>
+      ))}
+      <div className="mt-1 border-t border-border pt-1">
+        <Dato k="Piezas" v={milesPunto(pz)} />
+        <Dato k="Kilos a gates" v={milesPunto(de(d.kg))} />
+      </div>
+      {ultimo > 0 && k === ultimo && <p className="mt-1">Este tramo se compara con la pantalla del Grader, que parte de cero tras una detención.</p>}
+      {d.est > 0 && <p className="mt-1">{milesPunto(d.est)} pz del turno con motivo estimado.</p>}
+    </>
+  )
+}
+
+function P0DelTurno({ p0, cerrado = false }: { p0: P0Turno; cerrado?: boolean }) {
+  if (p0.p0Grader) return <ComoElGrader d={p0.p0Grader} cerrado={cerrado} />
   const sinClasificar = p0.g0 - p0.seteoPz - p0.mantencionPz
   return (
     <>
@@ -95,7 +135,7 @@ function GatesCierre({ a, p0 }: { a: GatesAbierto; p0: P0Turno | null }) {
   const gates = a.pub.g.slice(1)
   const mayor = Math.max(1, ...gates.map((q) => q.tot))
   return (
-    <div role="region" className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_260px]" aria-label="Gates y P0 del turno cerrado">
+    <div role="region" className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_300px] xl:grid-rows-[auto_1fr]" aria-label="Gates y P0 del turno cerrado">
       <div className="v2-tarjeta min-w-0 rounded-card px-2.5 py-3.5 lg:px-5 lg:py-4">
         <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
           <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates</h3>
@@ -118,16 +158,16 @@ function GatesCierre({ a, p0 }: { a: GatesAbierto; p0: P0Turno | null }) {
         </ul>
         <p className="mt-2 text-[13px] leading-[18px] text-muted-foreground">Piezas del turno por gate, con el último calibre y calidad de cada una.</p>
       </div>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-2 xl:grid-cols-1 xl:content-start">
-        {p0 && (
+      {p0 && (
+        <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <Sub titulo="P0" nota="turno">
             <p className="text-[22px] font-semibold leading-7 text-foreground">{p0.p0Pct == null ? '—' : `${coma1(p0.p0Pct)} %`}</p>
-            <p>{milesPunto(p0.g0)} pz</p>
-            <div className="mt-1.5 border-t border-border pt-1.5"><P0DelTurno p0={p0} /></div>
+            <p>{milesPunto(p0.g0)} pz en el turno</p>
+            <div className="mt-1.5 border-t border-border pt-1.5"><P0DelTurno p0={p0} cerrado /></div>
           </Sub>
-        )}
-        <SubLotes pub={a.pub} />
-      </div>
+        </div>
+      )}
+      <div className="min-w-0"><SubLotes pub={a.pub} /></div>
     </div>
   )
 }
@@ -251,7 +291,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
         </div>,
         lugarAviso,
       )}
-      <div role="region" ref={seccion} className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_260px]" aria-label="Gates y P0">
+      <div role="region" ref={seccion} className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_300px] xl:grid-rows-[auto_1fr]" aria-label="Gates y P0">
         <div className="v2-tarjeta min-w-0 rounded-card px-2.5 py-3.5 lg:px-5 lg:py-4">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
             <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates</h3>
@@ -280,7 +320,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
             Arriba, piezas desde el último cierre. Línea gris: cierre. Abajo, pz/min, calibre, calidad y total a gates del turno{e && e.lotes.length > 1 ? ' y por lote' : ''}.{estimado ? ` Azul claro: aún no se sabe con cuántas cierra; se llena contra ${BIN_SUPUESTO}.` : ''}{pc ? '' : ' P, Premium; I, Industrial.'}
           </p>
         </div>
-        <div className="grid min-w-0 gap-3 sm:grid-cols-3 xl:grid-cols-1 xl:content-start">
+        <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <Sub titulo="P0" nota={atrasada && e ? `10 min hasta las ${hhmm(e.tMs)}` : 'últimos 10 min'}>
             <p className="text-[22px] font-semibold leading-7 text-foreground">{e?.p0.pct == null ? '—' : `${coma1(e.p0.pct)} %`}</p>
             {e && <p>{milesPunto(e.p0.n)} de {milesPunto(e.p0.total)} pz</p>}
@@ -296,11 +336,13 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
             )}
             {p0 && (
               <div className="mt-1.5 border-t border-border pt-1.5">
-                <Dato k="Turno" v={`${milesPunto(p0.g0)}${p0.p0Pct == null ? '' : ` · ${coma1(p0.p0Pct)} %`}`} />
+                {!p0.p0Grader && <Dato k="Turno" v={`${milesPunto(p0.g0)}${p0.p0Pct == null ? '' : ` · ${coma1(p0.p0Pct)} %`}`} />}
                 <P0DelTurno p0={p0} />
               </div>
             )}
           </Sub>
+        </div>
+        <div className="grid min-w-0 content-start gap-3 sm:grid-cols-2">
           <Sub titulo="Próximos cierres">
             {!atrasada && e && e.prox.length > 0
               ? e.prox.slice(0, 3).map((p) => <Dato key={p.g} k={`G${p.g}`} v={p.min < 1 ? 'menos de 1 min' : `~${Math.round(p.min)} min`} />)

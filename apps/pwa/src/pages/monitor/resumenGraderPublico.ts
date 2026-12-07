@@ -21,6 +21,7 @@ import { elegirFuenteP0, registrosP0 } from '@/services/grader/espejo/espejoP0'
 import { loteVivo } from '@/services/grader/espejo/pescaVivo'
 import type { StoredGate0Record } from '@/services/grader/graderGate0Store'
 import { publicarGates, type GatesPublico } from './gatesPublicar'
+import { p0ComoGrader, type P0Grader } from './p0Grader'
 import { graderPorMinuto, type GraderMinutos } from './tarjetasEvDatos'
 
 /** Versión del formato publicado (`monitor.grader.v`). Subirla si cambia el significado de un campo. */
@@ -62,6 +63,8 @@ export interface ResumenGraderPublico {
    * conteos, nunca piezas sueltas. Ausente en documentos v1.
    */
   min?: GraderMinutos | null
+  /** El P0 por motivo, por tramos del turno, como la pantalla del Grader. Ausente en lo publicado antes del 07-12. */
+  p0Grader?: P0Grader
   /** «Gates y P0»: solo en `vivo/grader` y solo si se pidió con `conGates`. */
   gates?: GatesPublico
 }
@@ -137,6 +140,7 @@ export function resumirGraderPublico(args: {
     otrosPct: pct(orden.slice(CALIBRES_PUBLICADOS).reduce((s, [, n]) => s + n, 0)),
     lote: lote && lote !== '' ? lote : null,
     min: graderPorMinuto(pz, startMs, endMs, reparto.porPieza.filter((q) => q.dueno === 'mantencion')),
+    p0Grader: p0ComoGrader(pz, reparto.porPieza),
     ...(gates ? { gates } : {}),
   }
 }
