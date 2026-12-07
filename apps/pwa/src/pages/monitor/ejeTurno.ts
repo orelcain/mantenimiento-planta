@@ -718,10 +718,10 @@ export const tamanoGrafico = (w: number): TamanoGrafico => (w >= 1480 ? 'grande'
  * `lab` (rótulos de la izquierda) es 88 / 82 / 82: «Shoplogix 16» mide 79,2 px a 12 px (grande) y 72,6 px a 11 px (medio y celular),
  * con cifras tabulares, y se ancla a 8 px del borde de la columna. Con 74 y 70 sobresalía por la izquierda (10,6 px en el celular).
  */
-const MEDIDAS: Record<TamanoGrafico, { lab: number; der: number; acum: number; barras: number; ev: number; carril: number; tira: number; micro: number }> = {
-  grande: { lab: 88, der: 128, acum: 290, barras: 84, ev: 14, carril: 34, tira: 9, micro: 16 },
-  medio: { lab: 82, der: 120, acum: 150, barras: 50, ev: 11, carril: 26, tira: 8, micro: 12 },
-  chico: { lab: 82, der: 0, acum: 160, barras: 48, ev: 10, carril: 26, tira: 7, micro: 12 },
+const MEDIDAS: Record<TamanoGrafico, { lab: number; der: number; acum: number; barras: number; p0: number; ev: number; carril: number; tira: number; micro: number }> = {
+  grande: { lab: 88, der: 128, acum: 290, barras: 84, p0: 46, ev: 14, carril: 34, tira: 9, micro: 16 },
+  medio: { lab: 82, der: 120, acum: 150, barras: 50, p0: 40, ev: 11, carril: 26, tira: 8, micro: 12 },
+  chico: { lab: 82, der: 0, acum: 160, barras: 48, p0: 40, ev: 10, carril: 26, tira: 7, micro: 12 },
 }
 
 export interface Diseno {
@@ -734,6 +734,8 @@ export interface Diseno {
   acum: { y0: number; h: number }
   /** null sin serie minuto a minuto. */
   barras: { y0: number; h: number } | null
+  /** La fila «Puerta 0» (barras del Grader), bajo las barras por minuto. null sin Grader por minuto. */
+  p0: { y0: number; h: number } | null
   /** Una fila por Baader: la curva de piezas por minuto arriba y la cinta de color (`tira` px) pegada al fondo. */
   carriles: Array<{ y0: number; h: number }>
   /** Alto de la cinta de color de cada fila Ev (abajo de la fila). */
@@ -748,10 +750,10 @@ export interface Diseno {
 
 /**
  * Reparte el alto: acumulado · +16 · barras por minuto · +10 · una fila por Baader (sep 3) · +6 · paradas · (+4 · micro) · +8 ·
- * horas (18). Con 3 Baader y carril «Micro» da 584 / 405 / 386 px a 1920 / 1366 / 375. Sin serie por minuto no hay barras
+ * horas (18). Con `conP0`, la fila «Puerta 0» va a 14 px bajo las barras. Con 3 Baader y carril «Micro» da 584 / 405 / 386 px a 1920 / 1366 / 375. Sin serie por minuto no hay barras
  * ni filas (solo +16); sin `conMicro` no hay carril «Micro».
  */
-export function disenar(w: number, tam: TamanoGrafico, nMaquinas: number, conBarras: boolean, conMicro = false): Diseno {
+export function disenar(w: number, tam: TamanoGrafico, nMaquinas: number, conBarras: boolean, conMicro = false, conP0 = false): Diseno {
   const m = MEDIDAS[tam]
   const pt = 10
   let y = pt + m.acum
@@ -760,6 +762,11 @@ export function disenar(w: number, tam: TamanoGrafico, nMaquinas: number, conBar
     y += 16
     barras = { y0: y, h: m.barras }
     y += m.barras
+  }
+  let p0: Diseno['p0'] = null
+  if (conBarras && conP0) {
+    p0 = { y0: y + 14, h: m.p0 }
+    y = p0.y0 + m.p0
   }
   const filas = conBarras ? nMaquinas : 0
   const carriles: Diseno['carriles'] = []
@@ -778,7 +785,7 @@ export function disenar(w: number, tam: TamanoGrafico, nMaquinas: number, conBar
   }
   const ejeX = fondo + 8
   const pr = m.der + (tam === 'chico' ? 4 : 0)
-  return { tam, pl: m.lab, pr, plotW: Math.max(40, w - m.lab - pr), pt, acum: { y0: pt, h: m.acum }, barras, carriles, tira: m.tira, paradas, micro, ejeX, alto: ejeX + 18 }
+  return { tam, pl: m.lab, pr, plotW: Math.max(40, w - m.lab - pr), pt, acum: { y0: pt, h: m.acum }, barras, p0, carriles, tira: m.tira, paradas, micro, ejeX, alto: ejeX + 18 }
 }
 
 // ── Qué micro hay bajo el dedo o el cursor ───────────────────────────────────

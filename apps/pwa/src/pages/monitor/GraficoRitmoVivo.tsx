@@ -56,7 +56,7 @@ import { etiquetaMaquina, paradasDetalle, type ParadaDetalle } from './ritmoVivo
 import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
 import { useZoomGesto, type Ventana } from './useZoomGesto'
 import { FranjaRango } from './FranjaRango'
-import { graderEnEje, type GraderEnEje, type GraderMinutos, type ParoPedido } from './tarjetasEvDatos'
+import { barrasP0, graderEnEje, minutosPorBarraP0, p0Seteo, textoP0, topeP0, type GraderEnEje, type GraderMinutos, type MinutoGrader, type ParoPedido } from './tarjetasEvDatos'
 import type { MinutoTurno, MonitorV2Props } from './MonitorV2'
 
 // ── Datos que la página le pasa ──────────────────────────────────────────────
@@ -97,7 +97,7 @@ export interface EjeDatos {
   planta?: string | null
   /** Perillas de la línea (`live.perillas`): la vara de cada minuto es la perilla vigente o, si no hay, el esperado de Shoplogix. */
   perillas?: PerillasDeLinea | null
-  /** El Grader por minuto (`live.grader.min`, resumen público v2): suma las líneas Grader y Manual y la Puerta 0 por hora. Ausente (doc v1 u otra línea): el gráfico queda como siempre. */
+  /** El Grader por minuto (`live.grader.min`, resumen público v2): suma las líneas Grader y Manual y la fila «Puerta 0». Ausente (doc v1 u otra línea): el gráfico queda como siempre. */
   grader?: GraderMinutos | null
 }
 
@@ -170,7 +170,7 @@ interface Modelo {
   enCurso: { f0: number } | null
   cerrado: boolean
   unidad: 'carros' | 'silletas' | null
-  /** Las líneas Grader y Manual y la Puerta 0 por hora (`graderEnEje`), recortadas al eje. null sin Grader por minuto. */
+  /** Las líneas Grader y Manual, recortadas al eje, y el Grader por minuto de la fila «Puerta 0» (`graderEnEje`). null sin Grader por minuto. */
   graderEje: GraderEnEje | null
 }
 
@@ -216,6 +216,19 @@ const enBanda = (m: Modelo, v: number) => v >= m.yMin - 1e-6 && v <= m.yMax + 1e
 /** 6 px de aire a la derecha del contenido: el punto final (radio 4,5) no se corta. El mismo factor va en `minDe` y `CursorSvg`. */
 const AIRE_DER = 6
 const pxPorMinuto = (W: number, totalMin: number) => Math.max(0.0001, (W - AIRE_DER) / totalMin)
+
+/** La fila «Puerta 0» con el zoom de `pxMin`: sus barras, cada cuántos minutos va una y el tope de la escala. null sin Grader por minuto. */
+function filaP0(m: Modelo, pxMin: number) {
+  if (!m.graderEje || !m.d.p0) return null
+  const cada = minutosPorBarraP0(pxMin)
+  const barras = barrasP0({ minutos: m.graderEje.minutos, offsetMin: m.offsetMin, iniMs: m.iniMs, totalMin: m.totalMin, cada })
+  return { cada, barras, tope: topeP0(Math.max(0, ...barras.map((b) => b.p0))) }
+}
+/** Los totales del turno de la fila «Puerta 0» (cuadran con `grader.g0`). */
+function totalP0(minutos: readonly MinutoGrader[]): Pick<MinutoGrader, 'n' | 'p0' | 'pm'> {
+  return minutos.reduce<Pick<MinutoGrader, 'n' | 'p0' | 'pm'>>((a, q) => ({ n: a.n + q.n, p0: a.p0 + q.p0, pm: q.pm == null ? null : (a.pm ?? 0) + q.pm }), { n: 0, p0: 0, pm: null })
+}
+const cadaTxt = (c: number) => (c === 1 ? 'por minuto' : `cada ${c} min`)
 
 // ── El SVG ───────────────────────────────────────────────────────────────────
 
@@ -356,6 +369,25 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
         const by = yb(cb.prom)
         ;(cb.parcial ? parcialTono : porTono)[tonoRitmo(cb.prom, cb.esperado)] += rect(x(mm) + (ancho - bw) / 2, by, bw, barras.y0 + barras.h - by)
       }
+    }
+  }
+
+  // Puerta 0: una barra por minuto (o cada 5 o 10 si no cabe), fotocélula abajo y seteo encima; sin clasificar, una sola barra.
+  const p0 = filaP0(m, pxMin)
+  const p0Trazos = { foto: '', seteo: '', sin: '' }
+  if (p0 && d.p0) {
+    const piso = d.p0.y0 + d.p0.h
+    for (const b of p0.barras) {
+      if (b.p0 <= 0) continue
+      const x0 = x(Math.max(0, b.desdeMin))
+      const ancho = x(Math.min(totalMin, b.hastaMin)) - x0
+      const bw = Math.max(1, Math.min(ancho * 0.72, 24))
+      const bx = x0 + (ancho - bw) / 2
+      const alto = (v: number) => (v / p0.tope) * d.p0!.h
+      if (b.pm == null) { p0Trazos.sin += rect(bx, piso - alto(b.p0), bw, alto(b.p0)); continue }
+      const foto = Math.min(b.p0, b.pm)
+      if (foto > 0) p0Trazos.foto += rect(bx, piso - alto(foto), bw, alto(foto))
+      if (b.p0 > foto) p0Trazos.seteo += rect(bx, piso - alto(b.p0), bw, alto(b.p0 - foto))
     }
   }
 
@@ -581,24 +613,16 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
           <polyline points={puntos(m.objetivo)} fill="none" stroke="rgb(var(--muted-foreground))" strokeOpacity={0.8} strokeWidth={1.5} strokeDasharray="5 4" />
         )}
 
-        {/* El Grader (06-12): Puerta 0 por hora en barras bajas al pie, el acumulado del Grader (sólido) y la manual (raya 6-3). */}
+        {/* El Grader (06-12): el acumulado del Grader (sólido) y la manual (raya 6-3). */}
         {m.graderEje && (() => {
           const ge = m.graderEje
-          const tope = Math.max(1, ...ge.p0Hora.map((h) => h.p0))
-          const altoP0 = chico ? 16 : 22
-          const pie = d.acum.y0 + d.acum.h
           return (
             <g data-grader="">
-              {ge.p0Hora.map((h) => h.p0 > 0 && (
-                <rect key={h.min} x={r1(x(Math.max(0, h.min)) + (x(h.min + 60) - x(Math.max(0, h.min))) * 0.3)} y={r1(pie - (h.p0 / tope) * altoP0)} width={r1(Math.max(1, (x(h.min + 60) - x(Math.max(0, h.min))) * 0.4))} height={r1((h.p0 / tope) * altoP0)} rx={2} fill="var(--v2-atento)" fillOpacity={0.6}>
-                  <title>{`Puerta 0 ${relojDe(m.iniMs + h.min * 60_000)}: ${int(h.p0)} pz`}</title>
-                </rect>
-              ))}
               <polyline points={puntos(ge.manual.map((q) => ({ min: q.min, v: Math.max(0, q.v) })))} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.7} strokeWidth={1.5} strokeDasharray="6 3" strokeLinejoin="round" />
               <polyline points={puntos(ge.grader)} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.85} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               {/* Rótulo en la punta de cada línea (06-12): reemplaza su ítem en la leyenda. */}
               {([['Grader', ge.grader[ge.grader.length - 1], ge.total, -6], ['Manual', ge.manual[ge.manual.length - 1], ge.manualFinal, -6]] as const).map(([t, q, v, dy]) => q && (
-                <text key={t} x={r1(x(q.min) - 6)} y={r1(y(Math.max(0, q.v)) + dy)} textAnchor="end" fontSize={12} className="fill-foreground tabular-nums" style={HALO} data-rotulo-linea={t}>{t} <tspan fontWeight={600}>{int(v)}</tspan></text>
+                <text key={t} x={r1(Math.max(x(q.min) - 6, visIni + `${t} ${int(v)}`.length * 6.8 + 4))} y={r1(y(Math.max(0, q.v)) + dy)} textAnchor="end" fontSize={12} className="fill-foreground tabular-nums" style={HALO} data-rotulo-linea={t}>{t} <tspan fontWeight={600}>{int(v)}</tspan></text>
               ))}
             </g>
           )
@@ -661,6 +685,17 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
           style={{ transformBox: 'fill-box', transformOrigin: '50% 100%', transform: `scaleY(${(m.enCurso?.f0 ?? 1).toFixed(4)})` }}
         />
       ))}
+
+      {/* Puerta 0 del Grader: raya del tope (su cifra va en la columna fija), base y barras apiladas */}
+      {p0 && d.p0 && (
+        <g data-fila-p0={p0.cada}>
+          <line x1={0} x2={W} y1={d.p0.y0} y2={d.p0.y0} stroke="var(--v2-reja)" strokeDasharray="3 3" />
+          <line x1={0} x2={W} y1={d.p0.y0 + d.p0.h} y2={d.p0.y0 + d.p0.h} stroke="var(--v2-reja)" />
+          {p0Trazos.foto && <path d={p0Trazos.foto} fill="var(--v2-mant)" />}
+          {p0Trazos.seteo && <path d={p0Trazos.seteo} fill="var(--v2-ext)" />}
+          {p0Trazos.sin && <path d={p0Trazos.sin} fill="var(--v2-gris)" />}
+        </g>
+      )}
 
       {/* Una fila por Baader: andando casi no se nota; lenta o detenida con la línea andando toma color */}
       {filas.map(({ q, c, tramos }) => c && (
@@ -763,8 +798,9 @@ function CursorSvg({ m, W, info }: { m: Modelo; W: number; info: LecturaGlobo })
 // ── Rótulos fijos a los lados ────────────────────────────────────────────────
 
 /** Eje Y del acumulado, «pz/min» y los nombres de cada fila: no se mueven con el zoom. */
-function RotulosIzq({ m }: { m: Modelo }) {
+function RotulosIzq({ m, W }: { m: Modelo; W: number }) {
   const { d } = m
+  const p0 = filaP0(m, pxPorMinuto(W, m.totalMin))
   const chico = d.tam === 'chico'
   const fs = d.tam === 'grande' ? 12 : 11
   const ticks = rayasY(m.yMin, m.yMax, m.rejilla)
@@ -784,6 +820,13 @@ function RotulosIzq({ m }: { m: Modelo }) {
           <text x={xr} y={r1(d.barras.y0 + 12)} textAnchor="end" fontSize={fs}>pz/min</text>
           {m.esperadoLinea != null && <text x={xr} y={r1(d.barras.y0 + 26)} textAnchor="end" fontSize={fs}>esperado</text>}
           {m.esperadoLinea != null && <text x={xr} y={r1(d.barras.y0 + 39)} textAnchor="end" fontSize={fs} fontWeight={600}>{int(m.esperadoLinea)}</text>}
+        </g>
+      )}
+      {p0 && d.p0 && (
+        <g>
+          <text x={xr} y={d.p0.y0 + 4} textAnchor="end" fontSize={fs} className="fill-muted-foreground tabular-nums">{int(p0.tope)} pz</text>
+          <text x={xr} y={d.p0.y0 + d.p0.h - 14} textAnchor="end" fontSize={fs} className="fill-foreground">Puerta 0</text>
+          <text x={xr} y={d.p0.y0 + d.p0.h - 1} textAnchor="end" fontSize={fs} className="fill-muted-foreground">{cadaTxt(p0.cada)}</text>
         </g>
       )}
       {m.maquinas.map((q, i) => {
@@ -841,6 +884,16 @@ function RotulosDer({ m }: { m: Modelo }) {
       {d.barras && m.esperadoLinea != null && (
         <text x={xr} y={r1(d.barras.y0 + d.barras.h - (m.esperadoLinea / m.topBarra) * d.barras.h + 4)} fontSize={12} className="fill-muted-foreground tabular-nums">esperado {int(m.esperadoLinea)}</text>
       )}
+      {d.p0 && m.graderEje && (() => {
+        const t = totalP0(m.graderEje.minutos)
+        const y0 = d.p0.y0 + d.p0.h / 2
+        return (
+          <g className="fill-muted-foreground tabular-nums" fontSize={fsDer}>
+            <text x={xr} y={r1(y0 - 2)} fontWeight={600} className="fill-foreground">{int(t.p0)} pz{t.n > 0 ? ` · ${dec((t.p0 / t.n) * 100)} %` : ''}</text>
+            <text x={xr} y={r1(y0 + 12)}>{t.pm == null ? 'en el turno' : `foto. ${int(t.pm)} · seteo ${int(p0Seteo(t)!)}`}</text>
+          </g>
+        )
+      })()}
       {m.maquinas.map((q, i) => {
         const c = d.carriles[i]
         if (!c) return null
@@ -896,29 +949,32 @@ interface LecturaGlobo {
   paradaTxt: string | null
   /** «parcial · falta Ev 2»: el minuto en curso al que alguna Baader aún no entregó su dato. */
   parcial: string | null
-  /** Con Grader (Eviscerado): acumulado del Grader, la manual estimada y la Puerta 0 de esa hora; null sin Grader. */
+  /** Con Grader (Eviscerado): acumulado del Grader, la manual estimada y la Puerta 0 de ese minuto (y de su barra, si agrupa varios); null sin Grader. */
   grader: number | null
   manual: number | null
-  p0Hora: number | null
+  p0: (Pick<MinutoGrader, 'n' | 'p0' | 'pm'> & { barra: { rango: string; n: number; p0: number } | null }) | null
 }
 
 /**
  * Todo del modelo ya armado. El minuto en curso usa EXACTAMENTE la punta y la cuota que ven la franja y Camino a la
  * meta (una sola definición de «a esta hora»); los demás, el trazo, la curva de la meta y la serie por minuto.
  */
-/** El Grader en el minuto `kMid`: su acumulado y la manual (solo hasta su último minuto) y la Puerta 0 de la hora. */
-function graderEn(m: Modelo, kMid: number): Pick<LecturaGlobo, 'grader' | 'manual' | 'p0Hora'> {
+/** El Grader en el minuto `kMid`: su acumulado, la manual y la Puerta 0 (solo hasta su último minuto). `cada`: minutos por barra de la fila. */
+function graderEn(m: Modelo, kMid: number, cada: number): Pick<LecturaGlobo, 'grader' | 'manual' | 'p0'> {
   const ge = m.graderEje
-  if (!ge) return { grader: null, manual: null, p0Hora: null }
+  if (!ge) return { grader: null, manual: null, p0: null }
   const fin = ge.grader[ge.grader.length - 1]?.min ?? -1
   const dentro = kMid <= fin
   const g = dentro ? valorEnCurva(ge.grader, kMid) : null
   const mm = dentro ? valorEnCurva(ge.manual, kMid) : null
-  const h = ge.p0Hora.find((x) => kMid >= x.min && kMid < x.min + 60)
-  return { grader: g == null ? null : Math.round(g), manual: mm == null ? null : Math.max(0, Math.round(mm)), p0Hora: h ? h.p0 : null }
+  const q = ge.minutos[Math.floor(kMid) - m.offsetMin]
+  const b = q && cada > 1 ? barrasP0({ minutos: ge.minutos, offsetMin: m.offsetMin, iniMs: m.iniMs, totalMin: m.totalMin, cada }).find((r) => kMid >= r.desdeMin && kMid < r.hastaMin) : undefined
+  const reloj = (min: number) => relojDe(m.iniMs + min * 60_000)
+  const p0 = q ? { n: q.n, p0: q.p0, pm: q.pm, barra: b ? { rango: `${reloj(b.desdeMin)} a ${reloj(b.hastaMin)}`, n: b.n, p0: b.p0 } : null } : null
+  return { grader: g == null ? null : Math.round(g), manual: mm == null ? null : Math.max(0, Math.round(mm)), p0 }
 }
 
-function leer(m: Modelo, min: number, vivas?: CifrasVivas | null): LecturaGlobo {
+function leer(m: Modelo, min: number, vivas?: CifrasVivas | null, cadaP0 = 1): LecturaGlobo {
   const k0 = Math.floor(min)
   const kMid = k0 + 0.5
   const enAhora = k0 === Math.floor(m.ultima.min)
@@ -958,8 +1014,19 @@ function leer(m: Modelo, min: number, vivas?: CifrasVivas | null): LecturaGlobo 
     paradaQuienes: quienes,
     paradaTxt: parada ? `${relojDe(m.iniMs + parada.desdeMin * 60_000)} → ${relojDe(m.iniMs + parada.hastaMin * 60_000)} · ${horasMin(parada.hastaMin - parada.desdeMin)}` : null,
     parcial: enSerie && k >= m.completos && faltan.length > 0 ? `parcial · falta ${faltan.join(' · ')}` : null,
-    ...graderEn(m, kMid),
+    ...graderEn(m, kMid, cadaP0),
   }
+}
+
+/** «Puerta 0: 4 pz de 40 (10,0 %) · fotocélula 1 · seteo 3» en un renglón (celular y globo del minuto por dentro). */
+function LineaP0({ p0, hora }: { p0: NonNullable<LecturaGlobo['p0']>; hora?: string }) {
+  return (
+    <div className="tabular-nums text-muted-foreground" data-p0-minuto="">
+      {hora && `${hora} · `}Puerta 0: <b className="font-semibold text-foreground">{textoP0(p0)}</b>
+      {p0.pm != null && p0.p0 > 0 && ` · fotocélula ${int(p0.pm)} · seteo ${int(p0Seteo(p0)!)}`}
+      {p0.barra && p0.barra.p0 > 0 && ` · ${p0.barra.rango}: ${int(p0.barra.p0)} pz`}
+    </div>
+  )
 }
 
 /**
@@ -1017,6 +1084,7 @@ function Globo({ info, style, compacto, onCerrar }: { info: LecturaGlobo; style?
             {info.parcial && <span className="ml-1 font-semibold" style={{ color: 'var(--v2-atento-texto)' }}>· {info.parcial}</span>}
           </div>
         )}
+        {info.p0 && <LineaP0 p0={info.p0} />}
         {baaders.length > 0 && !listaRedundante && <ul className="flex flex-wrap gap-x-3 gap-y-0">{baaders}</ul>}
         {p && (
           <div className="mt-1">
@@ -1059,10 +1127,22 @@ function Globo({ info, style, compacto, onCerrar }: { info: LecturaGlobo; style?
             <dd className="text-right text-foreground">{int(info.grader)} pz{info.manual != null ? ` · manual ${int(info.manual)}` : ''}</dd>
           </>
         )}
-        {info.p0Hora != null && (
+        {info.p0 && (
           <>
-            <dt className="text-muted-foreground">Puerta 0 en la hora</dt>
-            <dd className="text-right text-foreground">{int(info.p0Hora)} pz</dd>
+            <dt className="text-muted-foreground">Puerta 0</dt>
+            <dd className="text-right font-semibold text-foreground">{textoP0(info.p0)}</dd>
+            {info.p0.pm != null && info.p0.p0 > 0 && (
+              <>
+                <dt className="text-muted-foreground">Fotocélula · seteo</dt>
+                <dd className="text-right text-foreground">{int(info.p0.pm)} · {int(p0Seteo(info.p0)!)}</dd>
+              </>
+            )}
+            {info.p0.barra && (
+              <>
+                <dt className="text-muted-foreground">Barra {info.p0.barra.rango}</dt>
+                <dd className="text-right text-foreground">{int(info.p0.barra.p0)} pz de {int(info.p0.barra.n)}</dd>
+              </>
+            )}
           </>
         )}
         {info.linea != null && (
@@ -1318,12 +1398,13 @@ function GloboMicroPc({ q, marcaX, anchoGrafico, filaTop, alto, lienzo, cal, fij
  * No frena el mouse (sigue al minuto bajo el puntero y se corre al acercarse): para llegar a sus filas de micro, un clic en el gráfico lo deja
  * FIJO (`fijo`) y entonces recibe el mouse. Siempre cabe en la pantalla: si su borde de abajo pasa de la ventana, sube lo que falte.
  */
-function GloboMinutoPc({ m, lectura, xv0, px, resumen, parcial, microAbierta, fijo, onMicroHover, onMicroClick, onSalir }: {
+function GloboMinutoPc({ m, lectura, xv0, px, resumen, puerta0, parcial, microAbierta, fijo, onMicroHover, onMicroClick, onSalir }: {
   m: Modelo
   lectura: ReturnType<typeof lecturaDelMinuto>
   xv0: number
   px: number
   resumen: { acum: number | null; futuro: boolean; tocaban: number | null; ahora: boolean; dif: number | null } | null
+  puerta0?: ReactNode
   parcial: string | null
   microAbierta: string | null
   fijo: boolean
@@ -1356,7 +1437,7 @@ function GloboMinutoPc({ m, lectura, xv0, px, resumen, parcial, microAbierta, fi
   }, [d, lectura, xv0, px])
   return (
     <GloboMinuto
-      refGlobo={ref} lectura={lectura} tam={m.d.tam} resumen={resumen} parcial={parcial} microAbierta={microAbierta} fijo={fijo} onMicroHover={onMicroHover} onMicroClick={onMicroClick} onPointerLeave={onSalir}
+      refGlobo={ref} lectura={lectura} tam={m.d.tam} resumen={resumen} puerta0={puerta0} parcial={parcial} microAbierta={microAbierta} fijo={fijo} onMicroHover={onMicroHover} onMicroClick={onMicroClick} onPointerLeave={onSalir}
       style={sitio ? { left: sitio.left, top: sitio.top } : { left: 0, top: 0, visibility: 'hidden' }}
     />
   )
@@ -1572,7 +1653,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     const previoCifra = previoPts.length > 1 ? cifraTurnoAnterior({ curva: p.curva?.previo?.curve, cerrado: p.cerrado, ultimaMin: ultima.min, baseMin: base }) : null
 
     // Escala Y: lo mayor de lo que se dibuja (meta, proyección, hoy, ritmo de la meta, turno anterior hasta el fin del eje).
-    /* El Grader (06-12): sus piezas acumuladas (incluye la manual), la manual (Grader − Baader) y la Puerta 0 por hora. */
+    /* El Grader (06-12): sus piezas acumuladas (incluye la manual), la manual (Grader − Baader) y la Puerta 0 por minuto. */
     const ge = conSerie && e.grader ? graderEnEje({ grader: e.grader, serie: minuto, iniMs: e.iniMs, finMs: Date.parse(minuto.desde) + n * 60_000, cerrado: p.cerrado }) : null
     const graderEje = ge ? { ...ge, grader: recortarCurva(ge.grader, totalMin), manual: recortarCurva(ge.manual, totalMin) } : null
     const tope = Math.max(p.meta ?? 0, proy?.hasta.v ?? 0, ultima.v, maxV(objetivo), maxV(previoPts), graderEje ? maxV(graderEje.grader) : 0)
@@ -1598,7 +1679,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
         .filter((q) => { const mn = (q.inicioMs - e.iniMs) / 60_000; return mn >= 0 && mn < totalMin && mn <= ultima.min })
       : []
     const esperadoLinea = conSerie && minuto.maquinas.every((q) => q.esperado != null) ? minuto.maquinas.reduce((a, q) => a + (varaEnMinuto(q, Date.parse(minuto.desde), Math.max(0, n - 1), e.perillas) ?? 0), 0) : null
-    const d = disenar(w, tamanoGrafico(w), maquinas.length, conSerie, conMicro)
+    const d = disenar(w, tamanoGrafico(w), maquinas.length, conSerie, conMicro, graderEje != null)
     const detalle = conMicro && minuto && pm ? detalleDeMinutos(maquinas, minuto.desde, n, pm) : null
     let enCurso: Modelo['enCurso'] = null
     if (conSerie && nCola >= 1 && cuadro.rep && cuadro.rep.animando) {
@@ -1692,6 +1773,25 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     const id = microBajoPuntero({ micros: modelo.micros, d: modelo.d, iniMs: modelo.iniMs, pxMin: pxPorMinuto(W, modelo.totalMin), x: xv + el.scrollLeft, y: ev.clientY - r.top, toque })
     return id ? { id, xv } : null
   }
+  /** El puntero está sobre la fila «Puerta 0». */
+  const enFilaP0 = (ev: { clientY: number }) => {
+    const r = scrollRef.current?.getBoundingClientRect()
+    const f = modelo?.d.p0
+    if (!r || !f) return false
+    const y = ev.clientY - r.top
+    return y >= f.y0 - 4 && y <= f.y0 + f.h + 4
+  }
+  /** El minuto que abre un clic en la fila: de los que agrupa la barra que cubre `min`, el que más Puerta 0 tuvo. */
+  const minutoDeBarraP0 = (min: number) => {
+    const ge = modelo?.graderEje
+    if (!modelo || !ge) return null
+    const k = Math.floor(min) - modelo.offsetMin
+    const b = filaP0(modelo, pxPorMinuto(W, modelo.totalMin))?.barras.find((q) => min >= q.desdeMin && min < q.hastaMin)
+    if (!b || !ge.minutos[k]) return null
+    let mejor = k
+    for (let j = Math.max(0, b.desdeMin - modelo.offsetMin); j < b.hastaMin - modelo.offsetMin && j < ge.minutos.length; j++) if (ge.minutos[j]!.p0 > ge.minutos[mejor]!.p0) mejor = j
+    return modelo.iniMs + (modelo.offsetMin + mejor) * 60_000
+  }
   const mismoMinuto = (a: { min: number } | null, b: { min: number } | null) => !!a && !!b && Math.floor(a.min) === Math.floor(b.min)
   const mover = (ev: ReactPointerEvent<HTMLDivElement>) => {
     zMove(ev)
@@ -1710,6 +1810,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
       return
     }
     if (!esMouse(ev)) return
+    if (scrollRef.current) scrollRef.current.style.cursor = onAbrirDetalle && ev.buttons === 0 && enFilaP0(ev) ? 'pointer' : ''
     /* Con el globo fijo el puntero puede recorrer el gráfico sin mover ni cerrar nada. */
     if (fijo || microFija) return
     /* Sobre una marca de micro sale su globo; en el resto de la fila, el del minuto. */
@@ -1722,6 +1823,11 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     if (tipoRef.current === 'mouse') {
       /* Un clic con el mouse deja fijo el globo del minuto (y otro lo suelta). Solo con el zoom donde el globo trae las filas de micro. */
       if (microSel) { setMicroFija((a) => !a); return }
+      /* Un clic en la fila «Puerta 0» abre el detalle de ese minuto. */
+      if (cursor && onAbrirDetalle && enFilaP0(ev)) {
+        const ms = minutoDeBarraP0(minDe(ev)?.min ?? cursor.min)
+        if (ms != null) { setCursor(null); setFijo(false); onAbrirDetalle('min', ms); return }
+      }
       if (cursor && onAbrirDetalle) setAnclado((a) => (mismoMinuto(a, cursor) ? null : cursor))
       if (cursor && modelo?.detalle && pxPorMinuto(W, modelo.totalMin) >= EXACTO_PX_MIN) setFijo((a) => !a)
       return
@@ -1768,7 +1874,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   /* Sin micro elegida no hay globo que dejar fijo. */
   useEffect(() => { if (microSel == null) setMicroFija(false) }, [microSel])
   const cal = useMemo(() => calibracionDe(e.planta), [e.planta])
-  const info = modelo && cursor ? leer(modelo, cursor.min, vivas) : null
+  const info = modelo && cursor ? leer(modelo, cursor.min, vivas, minutosPorBarraP0(pxPorMinuto(W, modelo.totalMin))) : null
   const globoIzq = modelo && cursor ? modelo.d.pl + cursor.xv + 14 : 0
   const globoX = modelo ? (globoIzq + 280 > modelo.w ? Math.max(0, globoIzq - 28 - 280) : globoIzq) : 0
   /* El minuto por dentro: con el zoom que deja ver cada parada al segundo (`EXACTO_PX_MIN`) el globo del minuto es otro (`GloboMinuto`): el minuto en 60 s,
@@ -1864,11 +1970,6 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
       <Muestra trazo="hoy" color="var(--v2-acento)" rotulo={p.cerrado ? 'este turno' : 'hoy'} />
       {modelo && modelo.objetivo.length > 1 && <Muestra trazo="meta" color="rgb(var(--muted-foreground))" opacidad={0.8} rotulo="ritmo de la meta" />}
       {hayProy && <Muestra trazo="proy" color="var(--v2-acento)" rotulo="proyección" />}
-      {modelo?.graderEje && (
-        <>
-          <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><svg width={10} height={10} aria-hidden><rect y={2} width={10} height={8} rx={2} fill="var(--v2-atento)" fillOpacity={0.6} /></svg>Puerta 0 por hora <b className="font-semibold text-foreground tabular-nums">{int(modelo.graderEje.p0Hora.reduce((a, h) => a + h.p0, 0))}</b></span>
-        </>
-      )}
       {modelo && pc && modelo.previoLabel && (
         <Muestra
           trazo="previo" color="rgb(var(--muted-foreground))" opacidad={0.65}
@@ -1886,6 +1987,17 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   /* Los símbolos de los carriles (06-12): en una fila justo bajo el gráfico, al lado de los carriles que explican. */
   const leyendaCarriles = (
     <div className="mt-1.5 flex flex-wrap items-center gap-x-[14px] gap-y-1.5 text-[12px] leading-4 text-muted-foreground" data-leyenda-carriles="">
+      {modelo?.graderEje && (() => {
+        const t = totalP0(modelo.graderEje.minutos)
+        const cuadro = (color: string) => <svg width={10} height={10} aria-hidden><rect width={10} height={10} rx={2} fill={color} /></svg>
+        return (
+          <span className="inline-flex flex-wrap items-center gap-x-2 tabular-nums" data-leyenda-p0="">
+            <span>Puerta 0 <b className="font-semibold text-foreground">{int(t.p0)} pz</b>{t.pm != null ? ':' : ''}</span>
+            {t.pm != null && <span className="inline-flex items-center gap-1.5 whitespace-nowrap">{cuadro('var(--v2-mant)')}fotocélula {int(t.pm)}</span>}
+            {t.pm != null && <span className="inline-flex items-center gap-1.5 whitespace-nowrap">{cuadro('var(--v2-ext)')}seteo {int(p0Seteo(t)!)}</span>}
+          </span>
+        )
+      })()}
       {modelo && modelo.maquinas.some((q) => q.esperado != null) && (conEscalon
         ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><svg width={18} height={10} aria-hidden><path d="M0 7H8V2H18" fill="none" stroke="var(--rv-escalon)" strokeWidth={1.6} /></svg>{`ritmo andando de ${varias ? 'cada Baader' : 'la máquina'} (calculado: piezas del minuto ÷ segundos andando)`}</span>
         : <Muestra trazo="curva" color="rgb(var(--foreground))" opacidad={0.85} rotulo={`piezas por minuto de ${varias ? 'cada Baader' : 'la máquina'}`} />)}
@@ -1927,7 +2039,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   ) : null
   /* Los enlaces del minuto elegido a la hoja de las tarjetas (opción A del mockup, 06-12): el minuto, su hora y la detención que lo cubre. */
   const elegido = onAbrirDetalle ? (tipoRef.current === 'touch' || tipoRef.current === 'pen' ? cursor : anclado) : null
-  const infoElegido = modelo && elegido ? leer(modelo, elegido.min, vivas) : null
+  const infoElegido = modelo && elegido ? leer(modelo, elegido.min, vivas, minutosPorBarraP0(pxMinAct)) : null
   const enlaces = modelo && elegido && infoElegido && !infoElegido.futuro && onAbrirDetalle ? (() => {
     const ms = modelo.iniMs + Math.floor(elegido.min) * 60_000
     const h = new Date(ms).getUTCHours()
@@ -1940,6 +2052,8 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     ]
     return (
       <nav className="rv-enlaces mt-2 flex flex-wrap gap-2" data-globo-minuto="" aria-label={`Detalle de las ${infoElegido.hora}`}>
+        {/* Al tocar una fila de abajo el globo del celular queda arriba, fuera de la pantalla: su Puerta 0 se repite junto a los enlaces. */}
+        {chico && infoElegido.p0 && <div className="w-full text-[13px] leading-[18px]"><LineaP0 p0={infoElegido.p0} hora={infoElegido.hora} /></div>}
         {items.map(([t, tipo]) => (
           <button key={tipo} type="button" onClick={() => (tipo === 'paro' ? onAbrirDetalle(tipo, ms, paro) : onAbrirDetalle(tipo, ms))} className="inline-flex min-h-[44px] max-w-full items-center gap-1 rounded-full px-3.5 text-left text-[13px] leading-4 text-primary transition-opacity active:opacity-70" style={{ background: 'var(--v2-relleno)' }}>
             <span className="min-w-0 truncate tabular-nums">{t}</span><ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
@@ -1994,7 +2108,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
 
       <div ref={medidor} className="relative" style={{ marginTop: chico ? 12 : 10 }}>
         <div className="flex" style={modelo ? { height: modelo.d.alto } : undefined} role="img" aria-label={resumen}>
-          {modelo && <RotulosIzq m={modelo} />}
+          {modelo && <RotulosIzq m={modelo} W={W} />}
           {/* Siempre montado: el hook engancha sus gestos (rueda, pellizco) una sola vez, al montar. */}
           <div
             ref={scrollRef}
@@ -2021,7 +2135,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
         </div>
         {modelo && info && !chico && !lectura && <Globo info={info} style={{ left: globoX, top: modelo.d.pt + 18 }} />}
         {modelo && info && !chico && lectura && (
-          <GloboMinutoPc m={modelo} lectura={lectura} xv0={Math.floor(cursor!.min) * pxMinAct - (scrollRef.current?.scrollLeft ?? 0)} px={pxMinAct} resumen={resumenMinuto} parcial={info.parcial} microAbierta={microSel?.id ?? null} fijo={fijo} onMicroHover={abrirMicroDeGlobo} onMicroClick={alternarMicroDeGlobo} onSalir={salirDelGlobo} />
+          <GloboMinutoPc m={modelo} lectura={lectura} xv0={Math.floor(cursor!.min) * pxMinAct - (scrollRef.current?.scrollLeft ?? 0)} px={pxMinAct} resumen={resumenMinuto} puerta0={info.p0 && <LineaP0 p0={info.p0} />} parcial={info.parcial} microAbierta={microSel?.id ?? null} fijo={fijo} onMicroHover={abrirMicroDeGlobo} onMicroClick={alternarMicroDeGlobo} onSalir={salirDelGlobo} />
         )}
         {/* Su borde de abajo queda 10 px sobre la primera fila Ev (pegado a la marca, sin tapar las filas) y, si así quedara bajo el encabezado fijo, se baja lo justo. */}
         {modelo && microInfo && microSel && !globoCompacto && <GloboMicroPc q={microInfo} marcaX={modelo.d.pl + microSel.xv} anchoGrafico={modelo.w} filaTop={modelo.d.carriles[0]?.y0 ?? modelo.d.paradas.y0} alto={modelo.d.alto} lienzo={medidor} cal={cal} fijo={microFija} onSalir={salirDelGloboMicro} onCerrar={soltarGloboMicro} />}
@@ -2047,7 +2161,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
       {modelo && info && chico && (
         <div ref={globoMinutoMovilRef} data-globo-minuto="">
           {lectura
-            ? <GloboMinuto lectura={lectura} tam={tam} compacto parcial={info.parcial} microAbierta={microSel?.id ?? null} onMicroClick={alternarMicroDeGlobo} onCerrar={() => setCursor(null)} />
+            ? <GloboMinuto lectura={lectura} tam={tam} compacto puerta0={info.p0 && <LineaP0 p0={info.p0} />} parcial={info.parcial} microAbierta={microSel?.id ?? null} onMicroClick={alternarMicroDeGlobo} onCerrar={() => setCursor(null)} />
             : <Globo info={info} compacto onCerrar={() => setCursor(null)} />}
           {enlaces}
         </div>
