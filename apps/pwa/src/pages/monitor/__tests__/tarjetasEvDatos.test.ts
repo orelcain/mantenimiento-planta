@@ -1,4 +1,4 @@
-import { apilar, manualDelTurno, pilaDePedido } from '../tarjetasEvDatos'
+import { apilar, manualDelTurno, nivelDe, pilaDePedido } from '../tarjetasEvDatos'
 import { describe, expect, it } from 'vitest'
 import fx from './fixtureEviscerado0512.json'
 import {
@@ -170,17 +170,37 @@ describe('Niveles del detalle: apilar', () => {
     expect(apilar(['ritmo', 'hora:1'], 'min:2')).toEqual(['ritmo', 'hora:1', 'min:2'])
     expect(apilar(['ritmo', 'hora:1', 'min:2'], 'paro:7')).toEqual(['ritmo', 'hora:1', 'min:2', 'paro:7'])
   })
-  it('ir de lado no suma niveles', () => {
-    const a = apilar(['ritmo', 'hora:1', 'min:2', 'paro:7'], 'maq:0')
-    expect(a).toEqual(['ritmo', 'maq:0'])
-    expect(apilar(apilar(a, 'tipo:micro'), 'paro:3')).toEqual(['ritmo', 'tipo:micro', 'paro:3'])
-    expect(apilar(['donde', 'hdet:1', 'paro:2'], 'paro:5')).toEqual(['donde', 'hdet:1', 'paro:5'])
+  /* Orel, 08-12: desde el minuto 10:05, «A gates» botaba el minuto y la hora del camino y «‹» llevaba a Ritmo. */
+  it('volver deja el camino exactamente como estaba, se abra lo que se abra', () => {
+    const caminos = [['ritmo', 'hora:1', 'min:2'], ['ritmo', 'hora:1', 'min:2', 'paro:7'], ['donde', 'hdet:1', 'paro:2'], ['piezas', 'p0'], ['ritmo', 'hora:1']]
+    const destinos = ['gates', 'p0', 'ev:0', 'maq:0', 'tipo:micro', 'paro:5', 'hora:9', 'min:8', 'piezas', 'manual', 'lotes', 'tipo:micro:1']
+    for (const camino of caminos) {
+      for (const x of destinos) {
+        if (camino.includes(x)) continue
+        const p = apilar(camino, x)
+        expect(p[p.length - 1]).toBe(x)
+        /* «‹» quita la última vista: lo que queda es el camino de antes, entero. */
+        expect(p.slice(0, -1)).toEqual(camino)
+      }
+    }
   })
-  it('nunca pasa de 4 vistas (nivel 5) y vuelve a una ya abierta', () => {
-    let p = ['piezas']
-    for (const x of ['hora:1', 'min:2', 'paro:3', 'maq:0', 'hdet:1', 'paro:4', 'maq:1', 'tipo:micro', 'paro:9']) { p = apilar(p, x); expect(p.length).toBeLessThanOrEqual(4) }
+  it('una vista que ya está en el camino no se repite: se vuelve a ella', () => {
     expect(apilar(['piezas', 'hora:1', 'min:2'], 'hora:1')).toEqual(['piezas', 'hora:1'])
-    expect(apilar(['ritmo', 'hora:1'], 'piezas')).toEqual(['piezas'])
+    let p = ['donde']
+    for (const x of ['paro:3', 'maq:0', 'hdet:1', 'paro:3', 'maq:0', 'hdet:1', 'paro:3']) { p = apilar(p, x); expect(new Set(p).size).toBe(p.length) }
+    expect(p).toEqual(['donde', 'paro:3'])
+  })
+  it('el nivel es de la vista y no pasa de 5, aunque el camino para volver sea más largo', () => {
+    /* Contando pasos, este camino (todo con el ícono de capas) rotulaba la detención «Nivel 6». */
+    expect(['piezas', 'p0', 'hora:1', 'min:2', 'paro:7'].map(nivelDe)).toEqual([2, 3, 3, 4, 5])
+    /* Detención › la Baader › esa causa en la Baader › otra detención: 5, 3, 4 y 5; «‹» desanda el camino entero. */
+    expect(['donde', 'hdet:1', 'paro:2', 'maq:0', 'tipo:micro:0', 'paro:9'].map(nivelDe)).toEqual([2, 4, 5, 3, 4, 5])
+    expect(nivelDe('tipo:micro')).toBe(3)
+    expect(nivelDe('hdet:1:2')).toBe(4)
+    for (const id of ['piezas', 'ritmo', 'meta', 'donde', 'p0', 'gates', 'peso', 'lotes', 'ev:0', 'manual', 'turnos', 'mant', 'tipo:x', 'tipo:x:1', 'linea', 'maq:0', 'hora:1', 'micro', 'hdet:1', 'tramo:1:2', 'min:1', 'paro:1', 'imputar:1']) {
+      expect(nivelDe(id)).toBeGreaterThanOrEqual(2)
+      expect(nivelDe(id)).toBeLessThanOrEqual(5)
+    }
   })
 })
 

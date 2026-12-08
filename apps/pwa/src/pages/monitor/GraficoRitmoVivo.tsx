@@ -48,7 +48,7 @@ import { calibracionDe, type CalibracionPlanta } from './causasCalibracion'
 import { CAUSAS_MICRO, COLOR_CAUSA, clasificarMicros, motivoLegible, numerosPorCelda, observacionDeForma, type CausaMicro, type MicroClasificada } from './microCausa'
 import { ResumenCausasMicro } from './ResumenCausas'
 import { ARIA_GLOBO, TXT_GLOBO, TXT_RESUMEN, detalleCerca, detalleForma, lineaCausa, lineaCerca, resumenAccesibleMicro, textoObservacion, tituloGlobo } from './textosCausas'
-import { GLOBO_SOBRE_FILA, ubicarGloboPc } from './globoPosicion'
+import { GLOBO_SOBRE_FILA, ladoGloboMinuto, ubicarGloboPc, type EntradaLado, type LadoGlobo } from './globoPosicion'
 import { AIRE_BORDE, bordeLibreArriba, traerALaVista } from './bordeLibre'
 import { GloboMinuto, MARCAS_15S } from './GloboMinuto'
 import { lecturaDelMinuto, type BaaderMinuto } from './minutoPorDentro'
@@ -1431,11 +1431,23 @@ function GloboMicroPc({ q, marcaX, anchoGrafico, filaTop, alto, lienzo, cal, fij
   return <GloboMicro q={q} refGlobo={ref} cal={cal} fijo={fijo} onSalir={onSalir} onCerrar={onCerrar} alCambiarAlto={ubicar} style={sitio == null ? { left: centrado, bottom: alto - filaTop + GLOBO_SOBRE_FILA } : { left: sitio.left, top: sitio.top }} />
 }
 
+/** Ancho del globo de siempre en PC (su `w-[280px]`). */
+const GLOBO_ANCHO = 280
+
+/** El extremo del gráfico en que va un globo, recordando el anterior entre dibujos (no salta al cruzar el centro); sin globo, se olvida. */
+function useLadoGlobo(e: Omit<EntradaLado, 'previo'> | null) {
+  const previo = useRef<LadoGlobo | null>(null)
+  const u = e ? ladoGloboMinuto({ ...e, previo: previo.current }) : null
+  previo.current = u?.lado ?? null
+  return u
+}
+
 /**
  * El globo del minuto por dentro en PC: flota sobre las filas (el borde de abajo 8 px sobre la primera fila Ev, como `GloboMicro`) y, si no cabe
- * (1366 × 768: hay 226 px de aire y el globo mide más), arranca arriba del gráfico. Va a la izquierda del minuto si hay lugar y a la derecha si no.
- * No frena el mouse (sigue al minuto bajo el puntero y se corre al acercarse): para llegar a sus filas de micro, un clic en el gráfico lo deja
- * FIJO (`fijo`) y entonces recibe el mouse. Siempre cabe en la pantalla: si su borde de abajo pasa de la ventana, sube lo que falte.
+ * (1366 × 768: hay 226 px de aire y el globo mide más), arranca arriba del gráfico. A lo ancho va en el EXTREMO OPUESTO al minuto señalado
+ * (`ladoGloboMinuto`, Orel 08-12): pegado al minuto tapaba justo lo que se estaba mirando. Se queda quieto mientras el puntero recorre el gráfico
+ * y solo se cambia de extremo cuando el minuto se le acerca. No frena el mouse: para llegar a sus filas de micro, un clic en el gráfico lo deja
+ * FIJO (`fijo`) y entonces recibe el mouse y no se mueve. Siempre cabe en la pantalla: si su borde de abajo pasa de la ventana, sube lo que falte.
  */
 function GloboMinutoPc({ m, lectura, xv0, px, resumen, puerta0, parcial, microAbierta, fijo, onMicroHover, onMicroClick, onSalir }: {
   m: Modelo
@@ -1454,6 +1466,8 @@ function GloboMinutoPc({ m, lectura, xv0, px, resumen, puerta0, parcial, microAb
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const [sitio, setSitio] = useState<{ top: number; left: number } | null>(null)
+  /* El extremo en que está: se recuerda mientras el globo vive, para que no salte de lado a lado (al salir del gráfico se desmonta y se olvida). */
+  const lado = useRef<LadoGlobo | null>(null)
   /* Se mide en cada minuto nuevo (el globo cambia de alto con lo que dice: `lectura` es nueva en cada dibujo) y solo se actualiza si el sitio cambió. */
   const { d } = m
   useLayoutEffect(() => {
@@ -1470,10 +1484,11 @@ function GloboMinutoPc({ m, lectura, xv0, px, resumen, puerta0, parcial, microAb
       const maxTop = window.innerHeight - GLOBO_PC_AIRE - lienzo.top - gh
       top = Math.max(Math.min(top, maxTop), tope)
     }
-    const izq = xv0 - gw - 16
-    const left = d.pl + (izq >= 0 ? izq : Math.max(0, Math.min(d.plotW - gw, xv0 + px + 16)))
+    const u = ladoGloboMinuto({ x: xv0, anchoMinuto: px, anchoGrafico: d.plotW, anchoGlobo: gw, previo: lado.current, fijo })
+    lado.current = u.lado
+    const left = d.pl + u.left
     setSitio((a) => (a && a.top === top && a.left === left ? a : { top, left }))
-  }, [d, lectura, xv0, px])
+  }, [d, lectura, xv0, px, fijo])
   return (
     <GloboMinuto
       refGlobo={ref} lectura={lectura} tam={m.d.tam} resumen={resumen} puerta0={puerta0} parcial={parcial} microAbierta={microAbierta} fijo={fijo} onMicroHover={onMicroHover} onMicroClick={onMicroClick} onPointerLeave={onSalir}
@@ -1925,8 +1940,9 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   useEffect(() => { if (microSel == null) setMicroFija(false) }, [microSel])
   const cal = useMemo(() => calibracionDe(e.planta), [e.planta])
   const info = modelo && cursor ? leer(modelo, cursor.min, vivas, minutosPorBarraP0(pxPorMinuto(W, modelo.totalMin))) : null
-  const globoIzq = modelo && cursor ? modelo.d.pl + cursor.xv + 14 : 0
-  const globoX = modelo ? (globoIzq + 280 > modelo.w ? Math.max(0, globoIzq - 28 - 280) : globoIzq) : 0
+  /* El globo de siempre (zoom «Turno» y «1 h») también va al extremo opuesto del puntero, como el del minuto por dentro. */
+  const ladoGlobo = useLadoGlobo(modelo && cursor ? { x: cursor.xv, anchoMinuto: 0, anchoGrafico: modelo.d.plotW, anchoGlobo: GLOBO_ANCHO } : null)
+  const globoX = modelo && ladoGlobo ? modelo.d.pl + ladoGlobo.left : 0
   /* El minuto por dentro: con el zoom que deja ver cada parada al segundo (`EXACTO_PX_MIN`) el globo del minuto es otro (`GloboMinuto`): el minuto en 60 s,
      Baader por Baader. Solo en un minuto que la serie tiene y que ya pasó; en el resto (y con menos zoom) sigue el globo de siempre. */
   const pxMinAct = modelo ? pxPorMinuto(W, modelo.totalMin) : 0

@@ -562,17 +562,6 @@ export function graderEnEje(args: { grader: GraderMinutos | null | undefined; se
   }
 }
 
-/**
- * Profundidad fija de cada vista (06-12): el nivel no crece al ir de lado (minuto → detención → Baader…).
- * Al abrir una vista se sacan de la pila las de igual o mayor profundidad; así el máximo es el nivel 5.
- */
-export const PROFUNDIDAD: Record<string, number> = {
-  piezas: 2, ritmo: 2, meta: 2, donde: 2,
-  p0: 3, gates: 3, peso: 3, lotes: 3, ev: 3, manual: 3, turnos: 3, mant: 3, tipo: 3, linea: 3, maq: 3, hora: 3, micro: 3,
-  hdet: 4, tramo: 4, min: 4,
-  paro: 5,
-  imputar: 6,
-}
 /** Un pedido desde «Ritmo en vivo» (06-12): abrir la hoja de las tarjetas en el minuto, la hora o la detención de `ms`. `n` cambia en cada toque. */
 export interface PedidoEv { tipo: 'min' | 'hora' | 'paro'; ms: number; n: number; paro?: ParoPedido }
 
@@ -610,14 +599,34 @@ export function pilaDePedido(p: Pick<PedidoEv, 'tipo' | 'ms' | 'paro'>, ctx: { h
   return hora ? ['ritmo', `hora:${hora.ms}`] : null
 }
 
-const prof = (id: string) => PROFUNDIDAD[id.split(':')[0]!] ?? 5
-
-/** La pila al abrir `x`: si ya está, se vuelve a ella; si no, se quitan las vistas de su profundidad o más hondas. */
-export function apilar(pila: string[], x: string): string[] {
+/**
+ * La pila al abrir `x`: el camino tal cual se recorrió (Orel, 08-12). Abrir una vista la pone encima y «‹» vuelve EXACTAMENTE a la anterior,
+ * venga de donde venga. Si `x` ya está en el camino se vuelve a ella, así no se arma un círculo (detención → Baader → hora → la misma detención).
+ *
+ * Antes (06-12) cada vista tenía una profundidad fija y al abrir una se botaban del camino las de igual o mayor profundidad, para no pasar del
+ * nivel 5: desde el minuto 10:05, «A gates» botaba el minuto y la hora y «‹» llevaba a Ritmo. El camino ya no se reescribe; el rótulo del nivel
+ * sale de la vista (`nivelDe`), y el ícono de capas solo abre MÁS detalle de la misma cifra (ver `Fila` en `TarjetasEviscerado`).
+ */
+export function apilar(pila: readonly string[], x: string): string[] {
   const ya = pila.indexOf(x)
-  if (ya >= 0) return pila.slice(0, ya + 1)
-  if (pila.length > 0 && prof(x) <= prof(pila[0]!)) return [x]
-  const out = [...pila]
-  while (out.length > 1 && prof(out[out.length - 1]!) >= prof(x)) out.pop()
-  return [...out, x]
+  return ya >= 0 ? pila.slice(0, ya + 1) : [...pila, x]
+}
+
+/** El nivel de cada vista (la tarjeta es el 1): tema 2 › su faceta, la hora, la Baader o la causa 3 › el minuto, el tramo o un cruce 4 › la detención 5. */
+const NIVEL: Record<string, number> = {
+  piezas: 2, ritmo: 2, meta: 2, donde: 2,
+  p0: 3, gates: 3, peso: 3, lotes: 3, ev: 3, manual: 3, turnos: 3, mant: 3, tipo: 3, linea: 3, maq: 3, hora: 3, micro: 3,
+  hdet: 4, tramo: 4, min: 4,
+  paro: 5, imputar: 5,
+}
+
+/**
+ * El nivel que rotula una vista («Nivel 4 de 5»). Es de la VISTA, no del camino: el minuto es siempre el 4 y la detención siempre el 5, se
+ * llegue por donde se llegue. El camino (`apilar`) puede ser más largo que 5 y «‹» lo desanda entero; contar pasos daba «Nivel 6» en
+ * Piezas › Puerta 0 › hora › minuto › detención. La causa en una sola Baader (`tipo:<causa>:<k>`) es un cruce: nivel 4.
+ */
+export function nivelDe(id: string): number {
+  const [tipo, , a2] = id.split(':')
+  if (tipo === 'tipo' && a2 != null) return 4
+  return NIVEL[tipo!] ?? 5
 }
