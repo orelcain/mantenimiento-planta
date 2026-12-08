@@ -15,14 +15,14 @@ import { cn } from '@/lib/utils'
 import { Sheet } from '@/components/piel/Sheet'
 import { useMovimientoReducido, useSistemaReducido } from './ampliarHooks'
 import { traerALaVista } from './bordeLibre'
-import { BIN_SUPUESTO, altoGates, calibreCorto, calidadLarga, dibujarGates, esAnchoPc, filasTotales, suavizarGates, type ColoresGates } from './gatesCanvas'
+import { BIN_SUPUESTO, altoGates, calibreCorto, calidadLarga, dibujarGates, esAnchoPc, filasTotales, soloFilaTurno, suavizarGates, type ColoresGates } from './gatesCanvas'
 import type { DuenoCausa, GatesPublico } from './gatesPublicar'
 import { abrirGates, estadoGates, gatesAtrasadas, haceTexto, instanteGates, lotesLeidos, type EstadoGates, type GatesAbierto } from './gatesVivo'
 import { tDelCuadro } from './graderReloj'
 import { minutoDelTurno, p0DeRango, p0DeTramo, type P0Grader } from './p0Grader'
 import { alternarMovimiento, useMovimientoPedido } from './movimiento'
 import { hhmm, hhmmss, type GraderMinutos } from './tarjetasEvDatos'
-import { useUnaPantalla } from './unaPantalla'
+import { useModoPantalla } from './unaPantalla'
 import { useReproduccion } from './useReproduccionMinuto'
 import type { CuadroReloj } from './useRelojDeDatos'
 
@@ -222,21 +222,22 @@ function SubLotes({ pub }: { pub: GatesPublico }) {
 
 /** Con el turno cerrado (Orel, 07-12): los totales finales, quietos, hasta que empiece el turno siguiente. */
 function GatesCierre({ a, p0 }: { a: GatesAbierto; p0: P0Turno | null }) {
+  const una = useModoPantalla().alcance === 'todo'
   const gates = a.pub.g.slice(1)
   const mayor = Math.max(1, ...gates.map((q) => q.tot))
   return (
-    <div role="region" data-gates="" className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_300px]" aria-label="Gates y P0 del turno cerrado">
+    <div role="region" data-gates="" className={cn('grid min-w-0 tabular-nums', una ? 'gates-una' : 'gap-3 xl:grid-cols-[minmax(0,1fr)_300px]')} aria-label="Gates y P0 del turno cerrado">
       <div className="v2-tarjeta min-w-0 rounded-card px-2.5 py-3.5 lg:px-5 lg:py-4">
         <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
           <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates</h3>
           <p>Turno cerrado</p>
           <p className="ml-auto">{milesPunto(gates.reduce((t, q) => t + q.tot, 0))} pz a gates</p>
         </div>
-        <ul className="mt-3 grid grid-cols-6 gap-x-1.5 gap-y-3 lg:grid-cols-12 lg:gap-x-2">
+        <ul className={cn('grid grid-cols-6 gap-x-1.5 gap-y-3 lg:grid-cols-12 lg:gap-x-2', una ? 'mt-1' : 'mt-3')}>
           {gates.map((q, i) => (
             <li key={i} className={cn('min-w-0 text-center text-[11px] leading-[14px] lg:text-[13px] lg:leading-[18px]', q.tot ? 'text-foreground' : 'text-muted-foreground')}>
               <p className="text-[13px] font-semibold leading-[18px] lg:text-[15px]"><span className="sr-only">Gate {i + 1}</span><span aria-hidden>G{i + 1}</span></p>
-              <div className="relative my-1 h-20 overflow-hidden rounded-[10px] lg:h-28" style={{ background: 'var(--v2-reja)' }} aria-hidden>
+              <div className={cn('relative my-1 h-20 overflow-hidden rounded-[10px]', una ? 'lg:h-16' : 'lg:h-28')} style={{ background: 'var(--v2-reja)' }} aria-hidden>
                 <div className="absolute inset-x-0 bottom-0 h-full origin-bottom" style={{ background: 'var(--v2-acento)', opacity: 0.6, transform: `scaleY(${q.tot / mayor})` }} />
               </div>
               <p className="font-semibold">{milesPunto(q.tot)}</p>
@@ -246,9 +247,9 @@ function GatesCierre({ a, p0 }: { a: GatesAbierto; p0: P0Turno | null }) {
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-[13px] leading-[18px] text-muted-foreground">Piezas del turno por gate, con el último calibre y calidad de cada una.</p>
+        <p className={una ? 'sr-only' : 'mt-2 text-[13px] leading-[18px] text-muted-foreground'}>Piezas del turno por gate, con el último calibre y calidad de cada una.</p>
       </div>
-      <div className="grid min-w-0 content-start gap-3 sm:grid-cols-2 xl:grid-cols-1">
+      <div className={cn('grid min-w-0', una ? 'gates-lado' : 'content-start gap-3 sm:grid-cols-2 xl:grid-cols-1')}>
         {p0 && (
           <SubP0 p0={p0} nota="turno" cerrado detalle={<DetalleP0 p0={p0} cerrado />} />
         )}
@@ -273,7 +274,9 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
   const sistemaReducido = useSistemaReducido()
   const conMovimiento = useMovimientoPedido()
   const reducido = useMovimientoReducido()
-  const una = useUnaPantalla()
+  const modo = useModoPantalla()
+  const una = modo.alcance === 'todo'
+  const talle = !una ? 'normal' : modo.apretado ? 'apretada' : 'una'
   const seccion = useRef<HTMLDivElement>(null)
   const lienzo = useRef<HTMLCanvasElement>(null)
   const gris = useRef<HTMLParagraphElement>(null)
@@ -299,7 +302,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
       const w = cv.clientWidth
       if (!w) return
       const cinta = !reducido && !atrasada
-      const h = altoGates(w, cinta, filasTotales(estado).length, una)
+      const h = altoGates(w, cinta, filasTotales(estado, soloFilaTurno(w, talle)).length, talle)
       const d = Math.max(1, window.devicePixelRatio || 1)
       if (cv.style.height !== `${h}px`) cv.style.height = `${h}px`
       if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) {
@@ -310,7 +313,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
       x.clearRect(0, 0, w, h)
       const mueve = !reducido && !quieta
       lleno = suavizarGates(lleno, estado, mueve ? SUAVE : 1)
-      dibujarGates(x, w, a, estado, tMs, colores, { una, caida: mueve && cinta, cinta, lleno, ahora: atrasada ? hhmm(tMs) : 'ahora', atrasada })
+      dibujarGates(x, w, a, estado, tMs, colores, { talle, caida: mueve && cinta, cinta, lleno, ahora: atrasada ? hhmm(tMs) : 'ahora', atrasada })
     }
     /** Cifras, textos y un dibujo. */
     const paso = () => {
@@ -322,7 +325,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
       atrasada = gatesAtrasadas(edadS)
       setVista({ e: estado, quieta, edadS })
       if (!visible) return
-      setPc(esAnchoPc(lienzo.current?.clientWidth ?? 0))
+      setPc(esAnchoPc(lienzo.current?.clientWidth ?? 0, una))
       if (lienzo.current && gris.current) {
         const cs = getComputedStyle(lienzo.current)
         const v = (k: string) => cs.getPropertyValue(k).trim()
@@ -351,7 +354,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
       window.removeEventListener('resize', paso)
       baja?.()
     }
-  }, [a, reloj, reducido, una])
+  }, [a, reloj, reducido, una, talle])
 
   if (!a) return null
   const e = vista?.e
@@ -364,7 +367,8 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
   const estimado = e?.gates.some((q, g) => g > 0 && q.meta == null && q.bin > 0)
   return (
     <>
-      {aviso && lugarAviso && createPortal(
+      {/* Apretada, las gates están a la vista: el aviso va en su propio título y no ocupa otra fila. */}
+      {aviso && lugarAviso && talle !== 'apretada' && createPortal(
         <div
           role="status"
           className="flex min-h-[44px] items-center gap-2 rounded-card px-4 text-[15px] leading-5 lg:px-5"
@@ -379,10 +383,17 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
         </div>,
         lugarAviso,
       )}
-      <div role="region" ref={seccion} data-gates="" className={cn('grid min-w-0 tabular-nums', una ? 'grid-cols-[minmax(0,1fr)_550px] gap-2.5 [&_.v2-tarjeta]:py-2.5' : 'gap-3 xl:grid-cols-[minmax(0,1fr)_300px]')} aria-label="Gates y P0">
+      <div role="region" ref={seccion} data-gates="" className={cn('grid min-w-0 tabular-nums', una ? 'gates-una' : 'gap-3 xl:grid-cols-[minmax(0,1fr)_300px]')} aria-label="Gates y P0">
         <div className="v2-tarjeta min-w-0 rounded-card px-2.5 py-3.5 lg:px-5 lg:py-4">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
             <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates</h3>
+            {aviso && talle === 'apretada' && (
+              <p role="status" className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap">
+                <Icono className="h-4 w-4 shrink-0" style={{ color: colorAviso }} aria-label={aviso.nivel === 'mal' ? 'Alerta' : 'Atención'} />
+                <b className="font-semibold" style={{ color: colorAviso }}>{aviso.titulo}</b>
+                <span className="min-w-0 truncate text-foreground">{aviso.detalle}</span>
+              </p>
+            )}
             {!aviso && !atrasada && v && <p className="text-foreground">{v.titulo}</p>}
             <div className="ml-auto flex flex-wrap items-center gap-x-3.5 gap-y-0.5">
               <p ref={gris} className={cn(atrasada && 'rounded-full bg-muted px-2.5 py-[3px] font-medium')}>
@@ -394,7 +405,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
                   aria-pressed={conMovimiento}
                   onClick={alternarMovimiento}
                   title="Este equipo pide reducir el movimiento. El botón lo activa en todo el monitor y queda guardado en este equipo."
-                  className={cn('flex min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-4 text-[15px] font-medium leading-5', conMovimiento ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}
+                  className={cn('flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-4 text-[15px] font-medium leading-5', talle === 'apretada' ? 'tap-44 min-h-[24px]' : 'min-h-[44px]', conMovimiento ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}
                 >
                   {conMovimiento && <Check className="h-4 w-4" aria-hidden />}Con movimiento
                 </button>
@@ -408,7 +419,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
             Arriba, piezas desde el último cierre. Línea gris: cierre. Abajo, pz/min, calibre, calidad y total a gates del turno{e && e.lotes.length > 1 ? ' y por lote' : ''}.{estimado ? ` Azul claro: aún no se sabe con cuántas cierra; se llena contra ${BIN_SUPUESTO}.` : ''}{pc ? '' : ' P, Premium; I, Industrial.'}
           </p>
         </div>
-        <div className={cn('grid min-w-0', una ? 'grid-cols-[300px_240px] gap-2.5' : 'content-start gap-3 sm:grid-cols-2 xl:grid-cols-1')}>
+        <div className={cn('grid min-w-0', una ? 'gates-lado' : 'content-start gap-3 sm:grid-cols-2 xl:grid-cols-1')}>
           <SubP0 p0={p0} diez={e?.p0 ?? null} nota={nota10} detalle={<DetalleP0 p0={p0} diezMin={e && e.causas.length > 0 && (
               <>
                 <h3 className={cn(ROTULO, 'mb-1')}>{atrasada ? `Los ${nota10}` : 'Últimos 10 min'}</h3>
@@ -422,7 +433,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
                 </ul>
               </>
             )} />} />
-          <div className={cn('min-w-0', una ? 'space-y-2.5' : 'contents')}>
+          <div className={cn('min-w-0', una ? 'space-y-[var(--una-aire)]' : 'contents')}>
           <Sub titulo="Próximos cierres">
             {!atrasada && e && e.prox.length > 0
               ? e.prox.slice(0, 3).map((p) => <Dato key={p.g} k={`G${p.g}`} v={p.min < 1 ? 'menos de 1 min' : `~${Math.round(p.min)} min`} />)

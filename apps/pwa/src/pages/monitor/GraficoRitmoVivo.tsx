@@ -55,7 +55,7 @@ import { lecturaDelMinuto, type BaaderMinuto } from './minutoPorDentro'
 import { etiquetaMaquina, paradasDetalle, type ParadaDetalle } from './ritmoVivo'
 import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
 import { useZoomGesto, type Ventana } from './useZoomGesto'
-import { useAcumPantalla } from './unaPantalla'
+import { useAcumPantalla, useModoPantalla } from './unaPantalla'
 import { FranjaRango } from './FranjaRango'
 import { ADELANTO_MAX_MIN, graderHasta, tDelCuadro } from './graderReloj'
 import { MEDIO_CON_HORA, barrasP0, graderEnEje, minutosPorBarraP0, p0Seteo, peoresP0, textoP0, topeP0, type GraderEnEje, type GraderMinutos, type MinutoGrader, type ParoPedido } from './tarjetasEvDatos'
@@ -645,7 +645,8 @@ const LienzoSvg = memo(function LienzoSvg({ m, W, reloj, uid }: { m: Modelo; W: 
               <polyline points={puntos([...g.curva])} fill="none" stroke="rgb(var(--foreground))" strokeOpacity={0.85} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               {/* Rótulo en la punta de cada línea (06-12): reemplaza su ítem en la leyenda. */}
               {([['Grader', g.curva[g.curva.length - 1], g.v, -6], ['Manual', manual[manual.length - 1], g.v < ge.total ? Math.max(0, manual[manual.length - 1]?.v ?? 0) : ge.manualFinal, -6]] as const).map(([t, q, v, dy]) => {
-                if (!q) return null
+                /* Con el acumulado muy bajo se monta sobre «a esta hora»; su cifra está en «Piezas del turno». */
+                if (!q || (t === 'Manual' && d.acum.h < 80)) return null
                 const ancho = `${t} ${int(v)}`.length * 6.8
                 const yRot = y(Math.max(0, q.v)) + dy
                 const xIzq = Math.max(x(q.min) - 6, visIni + ancho + 4)
@@ -842,7 +843,10 @@ function RotulosIzq({ m, W }: { m: Modelo; W: number }) {
   const p0 = filaP0(m, pxPorMinuto(W, m.totalMin))
   const chico = d.tam === 'chico'
   const fs = d.tam === 'grande' ? 12 : 11
-  const ticks = rayasY(m.yMin, m.yMax, m.rejilla)
+  const rayas = rayasY(m.yMin, m.yMax, m.rejilla)
+  /* Con el acumulado muy bajo las cifras se montan: se rotula una de cada dos o tres. */
+  const cada = rayas.length > 1 ? Math.max(1, Math.ceil(14 / Math.abs(yAcum(m, rayas[0]!) - yAcum(m, rayas[1]!)))) : 1
+  const ticks = rayas.filter((_, i) => i % cada === 0)
   /* Con zoom la rejilla cambia de valores (13.400, 13.800…): se dicen enteros; en «Turno» del celular, «2 mil». */
   const rotuloY = (v: number) => (chico && m.vent == null ? (v === 0 ? '0' : `${v / 1000} mil`) : int(v))
   /* Con zoom el piso (`yMin`) no es una raya redonda: su valor se rotula abajo, salvo que quede pegado a la primera raya. */
@@ -941,7 +945,7 @@ function RotulosDer({ m }: { m: Modelo }) {
           return (
             <g key={q.id} className="fill-muted-foreground tabular-nums" fontSize={fsDer}>
               <text x={xr} y={r1(c.y0 + c.h / 2 - 2)}>anduvo a {dec(q.anduvo)} pz/min</text>
-              {q.esperado != null && <text x={xr} y={r1(c.y0 + c.h / 2 + 12)}>esperado {int(q.esperado)}</text>}
+              {q.esperado != null && <text x={xr} y={r1(c.y0 + c.h / 2 + (c.h < 26 ? 10 : 12))}>esperado {int(q.esperado)}</text>}
             </g>
           )
         }
@@ -1640,6 +1644,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   const [medidor, { w }] = useTamano()
   const acumPantalla = useAcumPantalla()
   const unaPantalla = acumPantalla != null
+  const { alcance, apretado } = useModoPantalla()
   const [ampliada, setAmpliada] = useState(false)
   const tactil = useTactil()
   useAbrirPorClave(abrirCon, () => setAmpliada(true))
@@ -1739,7 +1744,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
         .filter((q) => { const mn = (q.inicioMs - e.iniMs) / 60_000; return mn >= 0 && mn < totalMin && mn <= ultima.min })
       : []
     const esperadoLinea = conSerie && minuto.maquinas.every((q) => q.esperado != null) ? minuto.maquinas.reduce((a, q) => a + (varaEnMinuto(q, Date.parse(minuto.desde), Math.max(0, n - 1), e.perillas) ?? 0), 0) : null
-    const d = disenar(w, tamanoGrafico(w), maquinas.length, conSerie, conMicro, graderEje != null, acumPantalla)
+    const d = disenar(w, tamanoGrafico(w), maquinas.length, conSerie, conMicro, graderEje != null, acumPantalla, apretado)
     const detalle = conMicro && minuto && pm ? detalleDeMinutos(maquinas, minuto.desde, n, pm) : null
     let enCurso: Modelo['enCurso'] = null
     if (conSerie && nCola >= 1 && cuadro.rep && cuadro.rep.animando) {
@@ -1753,7 +1758,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
       enCurso, cerrado: p.cerrado, unidad: e.unidad, micros, conMicro, microTotal: e.microTotal ?? null, detalle, graderEje,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se rehace con cada lectura (`reloj.version`) y con los datos del turno
-  }, [w, e, totalMin, finReal, p.piezas, p.proyeccion, p.meta, p.cuota, p.curva, p.cerrado, detenida, aHora, cuotaEn, reloj.version, acumPantalla])
+  }, [w, e, totalMin, finReal, p.piezas, p.proyeccion, p.meta, p.cuota, p.curva, p.cerrado, detenida, aHora, cuotaEn, reloj.version, acumPantalla, apretado])
 
   /* Con zoom, el dominio Y es el de los datos visibles en la ventana (hoy, ritmo de la meta, turno anterior, proyección);
      se recalcula cuando el hook publica la ventana (al frenar el paneo), no en cada píxel. En «Turno», igual que siempre. */
@@ -2159,7 +2164,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     <section
       ref={tarjetaRef}
       className="v2-tarjeta rv-grafico relative min-w-0 rounded-card"
-      style={{ padding: unaPantalla ? '10px 20px' : tam === 'grande' ? 24 : tam === 'medio' ? '16px 20px' : 16 }}
+      style={{ padding: unaPantalla ? (apretado ? '6px 20px 11px' : '10px 20px') : tam === 'grande' ? 24 : tam === 'medio' ? '16px 20px' : 16 }}
       aria-label="Ritmo en vivo"
     >
       {chico ? (
@@ -2215,9 +2220,10 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
         </div>
       )}
       {/* La franja de rango (spec §6): la ventana compartida del gráfico con sus dos asas; moverla acerca o aleja. */}
-      {modeloBase && leyendaCarriles}
-      {/* En una pantalla no va: quedan «1 h», «15 min», Ctrl + rueda y «Ampliar». */}
-      {modeloBase && !unaPantalla && (
+      {/* Apretado no va: el total de Puerta 0 ya está a la derecha de su fila y «Ampliar» explica los símbolos. */}
+      {modeloBase && !apretado && leyendaCarriles}
+      {/* Con las gates en la misma pantalla, o apretado, no va: quedan «1 h», «15 min», Ctrl + rueda y «Ampliar». */}
+      {modeloBase && alcance !== 'todo' && !apretado && (
         <div className="rv-rango-caja">
           <FranjaRango totalMin={totalMin} ventana={ventana} onVentana={alVentana} puntos={modeloBase.trazo} yMax={modeloBase.yMax} />
         </div>
