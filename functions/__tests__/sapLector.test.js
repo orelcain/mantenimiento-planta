@@ -78,6 +78,8 @@ function powershell() {
 }
 const PS = powershell()
 const SIN_PS = !PS && 'sin PowerShell'
+// cscript.exe sale de %SystemRoot%: en el CI (Linux con pwsh) esa ruta no existe.
+const SIN_WINDOWS = process.platform === 'win32' ? SIN_PS : 'solo Windows (cscript)'
 
 // Ejecuta un guion sobre el texto de lector dado. Devuelve las líneas de salida (JSON por línea si el guion usa Muestra).
 // Cada corrida usa su propia carpeta temporal (SAPLECTOR_DIR), donde el lector escribe sus archivos.
@@ -150,7 +152,7 @@ test('el bloque incrustado, evaluado por PowerShell, reproduce el .vbs', { skip:
 
 // ---------- Pruebas en PowerShell ----------
 
-test('pedido nuevo lanza UNA vez con los argumentos exactos; el mismo pedido no relanza', { skip: SIN_PS }, () => {
+test('pedido nuevo lanza UNA vez con los argumentos exactos; el mismo pedido no relanza', { skip: SIN_WINDOWS }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sap-c1-'))
   try {
     const out = correr(LECTOR, [
@@ -281,7 +283,7 @@ test('no cierra un PID que ya no es cscript (aunque el tope esté vencido)', { s
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
 
-test('reintento en 32 bits: una sola vez, solo si 64 bits no vio el objeto y SAP tiene procesos', { skip: SIN_PS }, () => {
+test('reintento en 32 bits: una sola vez, solo si 64 bits no vio el objeto y SAP tiene procesos', { skip: SIN_WINDOWS }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sap-c7-'))
   try {
     const sinObjeto = '{"adjunto":{"estado":"sin-objeto"},"pasivo":{"procesos":["saplogon"]}}'
