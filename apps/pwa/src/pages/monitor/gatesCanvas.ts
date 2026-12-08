@@ -22,8 +22,10 @@ export function filasTotales(s: EstadoGates): FilaTotal[] {
 const IZQ_PC = 128
 const ALTO_FILA_PC = 20
 const ALTO_FILA_CEL = 32
-export const altoGates = (ancho: number, cinta: boolean, filas = 1): number =>
-  (esAnchoPc(ancho) ? 216 + filas * ALTO_FILA_PC : 190 + filas * ALTO_FILA_CEL) + (cinta ? ALTO_CINTA : 0)
+const ALTO_FILA_UNA = 17
+/** `una` = en una pantalla de PC (`unaPantalla.ts`): más bajo. */
+export const altoGates = (ancho: number, cinta: boolean, filas = 1, una = false): number =>
+  (una && esAnchoPc(ancho) ? 153 + filas * ALTO_FILA_UNA : esAnchoPc(ancho) ? 216 + filas * ALTO_FILA_PC : 190 + filas * ALTO_FILA_CEL) + (cinta ? ALTO_CINTA : 0)
 
 const HUELLA_MS = 180_000
 const MIN = 60_000
@@ -59,17 +61,19 @@ export function columnasGates(W: number): Array<{ cx: number; w: number } | null
   return [null, ...Array.from({ length: n }, (_, i) => ({ cx: izq + i * (w + aire) + w / 2, w }))]
 }
 
-export interface OpcionesGates { caida: boolean; cinta: boolean; lleno: readonly number[]; /** Primer rótulo del eje: «ahora» o la hora de los datos. */ ahora: string; atrasada: boolean }
+export interface OpcionesGates { una?: boolean; caida: boolean; cinta: boolean; lleno: readonly number[]; /** Primer rótulo del eje: «ahora» o la hora de los datos. */ ahora: string; atrasada: boolean }
 
 export function dibujarGates(x: CanvasRenderingContext2D, W: number, a: GatesAbierto, s: EstadoGates, tMs: number, C: ColoresGates, op: OpcionesGates): void {
   const pc = esAnchoPc(W)
+  const una = pc && !!op.una
+  const filaPc = una ? ALTO_FILA_UNA : ALTO_FILA_PC
   const izq = pc ? IZQ_PC : 0
   const col = columnasGates(W)
   const yCinta = 8
   const yBin = op.cinta ? ALTO_CINTA : 0
-  const hBin = pc ? 44 : 38
+  const hBin = una ? 38 : pc ? 44 : 38
   const yH = yBin + hBin + 5
-  const hH = pc ? 104 : 96
+  const hH = una ? 54 : pc ? 104 : 96
   const rad = pc ? 10 : 5
   const r = pc ? 3.5 : 2.6
   const caja = (cx: number, y: number, w: number, h: number) => { x.beginPath(); x.roundRect(cx - w / 2, y, w, h, Math.min(rad, w / 2)); x.fill() }
@@ -119,40 +123,40 @@ export function dibujarGates(x: CanvasRenderingContext2D, W: number, a: GatesAbi
     // Nombre y piezas desde el último cierre.
     x.fillStyle = callada ? C.gris : C.texto
     letra(pc ? 15 : 13, 600)
-    x.fillText(`${pc ? 'G' : ''}${g}`, cx, yBin + (pc ? 18 : 16), w)
+    x.fillText(`${pc ? 'G' : ''}${g}`, cx, yBin + (una ? 16 : pc ? 18 : 16), w)
     letra(pc ? 13 : 12)
-    x.fillText(`${milesPunto(q.bin)}${pc && q.meta ? `/${q.meta}` : ''}`, cx, yBin + (pc ? 36 : 32), w)
+    x.fillText(`${milesPunto(q.bin)}${pc && q.meta ? `/${q.meta}` : ''}`, cx, yBin + (una ? 32 : pc ? 36 : 32), w)
 
-    let y = yH + hH + (pc ? 20 : 16)
+    let y = yH + hH + (una ? 16 : pc ? 20 : 16)
     x.fillStyle = muda ? C.mal : callada ? C.gris : C.texto
     letra(pc ? 15 : 12, 600)
     x.fillText(!pc && q.pzMin >= 9.95 ? String(Math.round(q.pzMin)) : coma1(q.pzMin), cx, y, w + 2)
-    y += pc ? 18 : 15
+    y += una ? 16 : pc ? 18 : 15
     letra(pc ? 13 : 11)
     x.fillStyle = C.gris
     if (q.calibre) {
       const c = calibreCorto(q.calibre)
       x.fillText(pc ? `${c} lb` : c, cx, y, w + 2)
-      x.fillText(pc ? calidadLarga(q.calidad ?? '') : calidadCorta(q.calidad ?? ''), cx, y + (pc ? 16 : 14), w + 2)
+      x.fillText(pc ? calidadLarga(q.calidad ?? '') : calidadCorta(q.calidad ?? ''), cx, y + (una ? 15 : pc ? 16 : 14), w + 2)
     }
   }
   if (pc) {
     x.textAlign = 'left'
     letra(13)
     x.fillStyle = C.gris
-    const rotulos: Array<[string, number]> = [[op.ahora, yH + 11], ['1 min', yH + hH / 3 + 4], ['2 min', yH + (hH * 2) / 3 + 4], ['3 min', yH + hH - 2], ['pz/min', yH + hH + 20]]
+    const rotulos: Array<[string, number]> = [[op.ahora, yH + 11], ...(una ? [] : [['1 min', yH + hH / 3 + 4], ['2 min', yH + (hH * 2) / 3 + 4]] as Array<[string, number]>), ['3 min', yH + hH - 2], ['pz/min', yH + hH + (una ? 16 : 20)]]
     for (const [t, y] of rotulos) x.fillText(t, 0, y)
     x.textAlign = 'center'
   }
 
   // Totales del turno y por lote, bajo cada gate.
-  const yTot = yH + hH + (pc ? 61 : 51)
+  const yTot = yH + hH + (una ? 53 : pc ? 61 : 51)
   filasTotales(s).forEach((f, i) => {
     const total = milesPunto(f.n.slice(1).reduce((t, n) => t + n, 0))
-    const y = yTot + (i + 1) * (pc ? ALTO_FILA_PC : ALTO_FILA_CEL) - (pc ? 4 : 2)
+    const y = yTot + (i + 1) * (pc ? filaPc : ALTO_FILA_CEL) - (pc ? 4 : 2)
     const yRot = pc ? y : y - 14
     x.fillStyle = C.reja
-    x.fillRect(0, yRot - (pc ? 15 : 13), W, 1)
+    x.fillRect(0, yRot - (una ? 13 : pc ? 15 : 13), W, 1)
     x.fillStyle = C.gris
     letra(pc ? 13 : 11)
     x.textAlign = 'left'

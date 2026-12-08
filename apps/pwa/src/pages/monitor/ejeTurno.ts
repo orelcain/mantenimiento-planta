@@ -724,6 +724,9 @@ const MEDIDAS: Record<TamanoGrafico, { lab: number; der: number; acum: number; b
   chico: { lab: 82, der: 0, acum: 160, barras: 48, p0: 56, ev: 10, carril: 26, tira: 7, micro: 12 },
 }
 
+/** Con «Gates y P0» en la misma pantalla del PC (Orel, 07-12): todo más bajo y el acumulado usa lo que sobre (`unaPantalla.ts`). */
+const UNA_PANTALLA = { lab: 88, der: 128, barras: 38, p0: 30, ev: 11, carril: 26, tira: 8, micro: 11 }
+
 export interface Diseno {
   tam: TamanoGrafico
   /** Margen izquierdo (rótulos) y derecho (rótulos; en el celular solo el aire de 4 px). */
@@ -753,8 +756,8 @@ export interface Diseno {
  * horas (18). Con `conP0`, la fila «Puerta 0» va a 14 px bajo las barras. Con 3 Baader y carril «Micro» da 584 / 405 / 386 px a 1920 / 1366 / 375. Sin serie por minuto no hay barras
  * ni filas (solo +16); sin `conMicro` no hay carril «Micro».
  */
-export function disenar(w: number, tam: TamanoGrafico, nMaquinas: number, conBarras: boolean, conMicro = false, conP0 = false): Diseno {
-  const m = MEDIDAS[tam]
+export function disenar(w: number, tam: TamanoGrafico, nMaquinas: number, conBarras: boolean, conMicro = false, conP0 = false, acumPantalla: number | null = null): Diseno {
+  const m = acumPantalla == null ? MEDIDAS[tam] : { ...UNA_PANTALLA, acum: acumPantalla }
   const pt = 10
   let y = pt + m.acum
   let barras: Diseno['barras'] = null

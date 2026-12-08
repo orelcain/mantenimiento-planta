@@ -58,6 +58,7 @@ import { filasDeBaader } from './baadersMinuto'
 import { RitmoDetalle } from './RitmoBaaders'
 import type { DatosAporte } from './aporteBaaders'
 import type { ParoPedido } from './tarjetasEvDatos'
+import { UnaPantallaCtx, useCabeEnPantalla } from './unaPantalla'
 import { GraficoRitmoVivo, type EjeDatos } from './GraficoRitmoVivo'
 import { useRelojDeDatos } from './useRelojDeDatos'
 import { ChipDesfase } from './ChipDesfase'
@@ -1571,10 +1572,12 @@ function MonitorV2Cuerpo(p: MonitorV2Props & { rep: Reproduccion }) {
     />
   )
   const cerrarDetalle = () => setAbierta(null)
+  const unaPantalla = useCabeEnPantalla(p.bajoRitmo != null)
 
   return (
     <VistaVivaCtx.Provider value={vistaViva}>
-    <div ref={raizRef} className="monitor-v2 flex flex-col gap-[12px] min-[1600px]:gap-[16px]">
+    <UnaPantallaCtx.Provider value={unaPantalla}>
+    <div ref={raizRef} data-una-pantalla={unaPantalla ? '' : undefined} className="monitor-v2 flex flex-col gap-[12px] min-[1600px]:gap-[16px]">
       {/* UN solo orden en todos los anchos: la parada en curso (si hay) → la franja de cifras → «Ritmo en vivo» (el gráfico
           unido) → «Cada máquina · aporte» → «Ver más del turno». Duelo, fallas y tiempo perdido viven bajo «Ver más». */}
       {p.banda}
@@ -1680,6 +1683,7 @@ function MonitorV2Cuerpo(p: MonitorV2Props & { rep: Reproduccion }) {
         </PanelDetalle>
       )}
     </div>
+    </UnaPantallaCtx.Provider>
     </VistaVivaCtx.Provider>
   )
 }
