@@ -159,7 +159,8 @@ function validarLatido(body) {
   if (typeof body.corrida !== 'string') return { ok: false, error: 'corrida no es texto' }
   if (typeof body.ultimo !== 'string') return { ok: false, error: 'ultimo no es texto' }
   if (!Array.isArray(body.log)) return { ok: false, error: 'log no es lista' }
-  const ultimas = body.log.slice(-LATIDO_LOG_MAX_LINEAS)
+  // El lector s1.0 manda el log anidado ([[líneas]]): se aplana (visto en planta el 08-12; sin esto, todo latido daba 400).
+  const ultimas = body.log.flat().slice(-LATIDO_LOG_MAX_LINEAS)
   if (!ultimas.every((l) => typeof l === 'string')) return { ok: false, error: 'línea de log no es texto' }
   return {
     ok: true,

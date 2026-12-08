@@ -221,3 +221,9 @@ test('alta: vigencia de 25 min y código usado no vale', () => {
   assert.strictEqual(sap.motivoAltaNoVigente({ usada: true, creadaEnMs: AHORA }, AHORA), 'código ya usado')
   assert.strictEqual(sap.motivoAltaNoVigente(null, AHORA), 'código desconocido')
 })
+
+test('latido: el log anidado del lector s1.0 ([[líneas]]) se acepta aplanado', () => {
+  const v = sap.validarLatido(latido({ log: [['uno', 'dos']] }))
+  assert.strictEqual(v.ok, true)
+  assert.deepStrictEqual(v.datos.log, ['uno', 'dos'])
+})
