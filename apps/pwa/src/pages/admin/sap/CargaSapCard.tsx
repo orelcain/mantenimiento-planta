@@ -1,10 +1,9 @@
 /**
- * «Carga manual desde SAP»: la persona exporta un reporte desde SAP a Excel y lo sube. Contenedor: lee el archivo,
+ * «Archivos SAP»: la persona exporta un reporte desde SAP a Excel y lo sube. Contenedor: lee el archivo,
  * calcula la huella, prepara la vista previa y guarda en Firestore (`sapCarga.service.ts`). La presentación vive
  * en `CargaSapVista.tsx`, que se prueba sin Firestore.
  */
 import { useState } from 'react'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui'
 import {
   MAX_BYTES_ARCHIVO,
   MENSAJE_TOPE_ARCHIVO,
@@ -158,28 +157,21 @@ export function CargaSapCard() {
     : null
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Carga manual desde SAP</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <CargaSapVista
-          resumen={resumen}
-          filas={filas}
-          borrador={vista}
-          progreso={progreso}
-          error={error}
-          ok={ok}
-          cargando={cargas === null && errorLista === null}
-          errorLista={errorLista}
-          onArchivo={onArchivo}
-          onCambiarReporte={(reporte) => setBorrador((b) => (b ? { ...b, reporte, aviso: null } : b))}
-          onCambiarDatosAl={(datosAl) => setBorrador((b) => (b ? { ...b, datosAl } : b))}
-          onGuardar={() => void guardar()}
-          onCancelar={() => { setBorrador(null); setError(null) }}
-          onBorrar={onBorrar}
-        />
-      </CardContent>
-    </Card>
+    <CargaSapVista
+      resumen={resumen}
+      filas={filas}
+      borrador={vista}
+      progreso={progreso}
+      error={error}
+      ok={ok}
+      cargando={cargas === null && errorLista === null}
+      errorLista={errorLista}
+      onArchivo={onArchivo}
+      onCambiarReporte={(reporte) => setBorrador((b) => (b ? { ...b, reporte, aviso: null } : b))}
+      onCambiarDatosAl={(datosAl) => setBorrador((b) => (b ? { ...b, datosAl } : b))}
+      onGuardar={() => void guardar()}
+      onCancelar={() => { setBorrador(null); setError(null) }}
+      onBorrar={onBorrar}
+    />
   )
 }
