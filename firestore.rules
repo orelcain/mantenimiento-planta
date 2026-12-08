@@ -2161,6 +2161,35 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Cargas manuales de reportes SAP (Excel exportado por la persona). Cabecera 'subiendo' → partes → 'lista'.
+    match /sapCargas/{id} {
+      allow read, delete: if puedeSap();
+      allow create: if puedeSap()
+        && request.resource.data.keys().hasOnly(['reporte', 'archivo', 'hoja', 'columnas', 'totalFilas', 'totalPartes', 'huella', 'datosAl', 'subidaPor', 'subidaEn', 'estado'])
+        && request.resource.data.subidaPor == request.auth.uid
+        && request.resource.data.subidaEn == request.time
+        && request.resource.data.estado == 'subiendo'
+        && request.resource.data.reporte in ['MB52', 'MB51', 'IW29', 'IW39', 'IH08', 'OTRO']
+        && request.resource.data.datosAl is string
+        && request.resource.data.datosAl.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.totalFilas is int && request.resource.data.totalFilas <= 50000
+        && request.resource.data.totalPartes is int && request.resource.data.totalPartes <= 30;
+      allow update: if puedeSap()
+        && request.resource.data.estado == 'lista'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado'])
+        && resource.data.estado == 'subiendo';
+
+      match /partes/{n} {
+        allow read, delete: if puedeSap();
+        allow create: if puedeSap()
+          && request.resource.data.keys().hasOnly(['n', 'json'])
+          && request.resource.data.n is int
+          && request.resource.data.json is string
+          && request.resource.data.json.size() <= 700000;
+        allow update: if false;
+      }
+    }
+
     // ANÁLISIS GRADER - Turnos (uploads + acciones live)
     match /graderShifts/{shiftId} {
       allow read: if isNotAnonymous();

@@ -97,3 +97,55 @@ describe('firestore.rules · sapLectorPermisos (SAP es de una sola cuenta)', () 
     }
   })
 })
+
+describe('firestore.rules · sapCargas (carga manual de reportes SAP)', () => {
+  const i = REGLAS.indexOf('match /sapCargas/{id}')
+  const fin = REGLAS.indexOf('\n    // ANÁLISIS GRADER', i)
+  const todo = REGLAS.slice(i, fin)
+  const iPartes = todo.indexOf('match /partes/{n}')
+  // Padre y subcolección por separado: el allow update de partes no debe colarse en las aserciones del padre.
+  const padre = todo.slice(0, iPartes)
+  const hijo = todo.slice(iPartes)
+  const crea = padre.slice(padre.indexOf('allow create'), padre.indexOf('allow update'))
+  const actualiza = padre.slice(padre.indexOf('allow update'))
+  const hijoCrea = hijo.slice(hijo.indexOf('allow create'), hijo.indexOf('allow update'))
+
+  it('existe; leer y borrar piden permiso SAP; crear y actualizar con reglas propias', () => {
+    expect(i).toBeGreaterThan(0)
+    expect(padre).toContain('allow read, delete: if puedeSap();')
+    expect(padre).toContain('allow create: if puedeSap()')
+    expect(padre).toContain('allow update: if puedeSap()')
+  })
+  it('create: solo los 11 campos, dueño, hora del servidor y estado inicial subiendo', () => {
+    expect(crea).toContain(
+      "request.resource.data.keys().hasOnly(['reporte', 'archivo', 'hoja', 'columnas', 'totalFilas', 'totalPartes', 'huella', 'datosAl', 'subidaPor', 'subidaEn', 'estado'])",
+    )
+    expect(crea).toContain('request.resource.data.subidaPor == request.auth.uid')
+    expect(crea).toContain('request.resource.data.subidaEn == request.time')
+    expect(crea).toContain("request.resource.data.estado == 'subiendo'")
+  })
+  it('reporte solo de la lista vigente (sin ME2M ni IP24); datosAl con formato AAAA-MM-DD', () => {
+    expect(crea).toContain("request.resource.data.reporte in ['MB52', 'MB51', 'IW29', 'IW39', 'IH08', 'OTRO']")
+    expect(crea).not.toContain('ME2M')
+    expect(crea).not.toContain('IP24')
+    expect(crea).toContain('request.resource.data.datosAl is string')
+    expect(crea).toContain("request.resource.data.datosAl.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')")
+  })
+  it('totales enteros acotados: 50.000 filas y 30 partes', () => {
+    expect(crea).toContain('request.resource.data.totalFilas is int && request.resource.data.totalFilas <= 50000')
+    expect(crea).toContain('request.resource.data.totalPartes is int && request.resource.data.totalPartes <= 30')
+  })
+  it('update solo cambia estado de subiendo a lista', () => {
+    expect(actualiza).toContain("request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado'])")
+    expect(actualiza).toContain("resource.data.estado == 'subiendo'")
+    expect(actualiza).toContain("request.resource.data.estado == 'lista'")
+  })
+  it('partes: leer y borrar con permiso; crear solo {n, json} con tope de 700.000 caracteres; sin update', () => {
+    expect(hijo).toContain('allow read, delete: if puedeSap();')
+    expect(hijoCrea).toContain("request.resource.data.keys().hasOnly(['n', 'json'])")
+    expect(hijoCrea).toContain('request.resource.data.n is int')
+    expect(hijoCrea).toContain('request.resource.data.json is string')
+    expect(hijoCrea).toContain('request.resource.data.json.size() <= 700000')
+    expect(hijo).toContain('allow update: if false;')
+  })
+})
