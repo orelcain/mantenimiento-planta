@@ -1,0 +1,407 @@
+{
+ "v": 1,
+ "versionSap": "s1.0",
+ "accion": "adjuntar",
+ "inicio": "2026-12-08T12:04:54",
+ "pasivo": {
+  "host": "AMD64",
+  "instalado": "",
+  "sesionWinLector": 1,
+  "procesos": [],
+  "registro": {
+   "UserScripting": "",
+   "WarnOnAttach": "",
+   "WarnOnConnection": "",
+   "UserScriptingMaquina": "",
+   "UserScriptingMaquina64": ""
+  }
+ },
+ "adjunto": {
+  "estado": "ok",
+  "detalle": "",
+  "conexiones": [
+   {
+    "desc": "PRD - Productivo",
+    "apagadoServidor": false,
+    "sesiones": [
+     {
+      "id": "/app/con[0]/ses[0]",
+      "ocupada": false,
+      "sistema": "PRD",
+      "mandante": "300",
+      "usuario": "OPEREZ",
+      "idioma": "ES",
+      "transaccion": "MIGO",
+      "modo": "1"
+     }
+    ]
+   }
+  ],
+  "propia": {
+   "id": "/app/con[0]/ses[1]",
+   "inicio": "SESSION_MANAGER",
+   "cerrada": true
+  },
+  "menu": {
+   "estado": "ok",
+   "id": "wnd[0]/usr/cntlIMAGE_CONTAINER/shellcont/shell/shellcont[0]/shell",
+   "nodos": [
+    {
+     "k": "F00001",
+     "n": 0,
+     "c": 1,
+     "x": "Favoritos"
+    },
+    {
+     "k": "F00002",
+     "n": 1,
+     "c": 0,
+     "x": "MB52 - Lista de stocks en almacen"
+    },
+    {
+     "k": "F00003",
+     "n": 1,
+     "c": 0,
+     "x": "IW29 - Visualizar avisos"
+    },
+    {
+     "k": "0000000002",
+     "n": 0,
+     "c": 1,
+     "x": "Menú de usuario para OPEREZ"
+    },
+    {
+     "k": "0000000003",
+     "n": 1,
+     "c": 1,
+     "x": "Avisos \"de planta\" \\ PM"
+    },
+    {
+     "k": "0000000004",
+     "n": 2,
+     "c": 0,
+     "x": "IW21 - Crear aviso"
+    },
+    {
+     "k": "0000000005",
+     "n": 2,
+     "c": 0,
+     "x": "IW29 - Visualizar avisos"
+    },
+    {
+     "k": "0000000006",
+     "n": 1,
+     "c": 0,
+     "x": "ZPM001 - Reporte de planta"
+    }
+   ],
+   "truncado": false,
+   "pasadas": 3,
+   "segundos": 0
+  },
+  "su56": {
+   "tcode": "SU56",
+   "clase": "abierta",
+   "transaccion": "SU56",
+   "programa": "RM07MLBS",
+   "dynpro": "1000",
+   "titulo": "Pantalla de SU56",
+   "msg": {
+    "tipo": "",
+    "id": "",
+    "num": "",
+    "texto": ""
+   },
+   "objetos": [
+    {
+     "i": "wnd[0]/usr",
+     "t": "UserArea"
+    },
+    {
+     "i": "wnd[0]/usr/lblWERKS",
+     "t": "Label",
+     "x": "Centro"
+    },
+    {
+     "i": "wnd[0]/usr/ctxtWERKS-LOW",
+     "t": "CTextField",
+     "m": 1
+    },
+    {
+     "i": "wnd[0]/usr/pwdCLAVE",
+     "t": "PasswordField",
+     "m": 1
+    }
+   ],
+   "arbol": null
+  },
+  "tanteo": [
+   {
+    "tcode": "MB52",
+    "clase": "abierta",
+    "transaccion": "MB52",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "Pantalla de MB52",
+    "msg": {
+     "tipo": "",
+     "id": "",
+     "num": "",
+     "texto": ""
+    },
+    "objetos": [
+     {
+      "i": "wnd[0]/usr",
+      "t": "UserArea"
+     },
+     {
+      "i": "wnd[0]/usr/lblWERKS",
+      "t": "Label",
+      "x": "Centro"
+     },
+     {
+      "i": "wnd[0]/usr/ctxtWERKS-LOW",
+      "t": "CTextField",
+      "m": 1
+     },
+     {
+      "i": "wnd[0]/usr/pwdCLAVE",
+      "t": "PasswordField",
+      "m": 1
+     }
+    ],
+    "arbol": null
+   },
+   {
+    "tcode": "MB51",
+    "clase": "abierta",
+    "transaccion": "MB51",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "Pantalla de MB51",
+    "msg": {
+     "tipo": "",
+     "id": "",
+     "num": "",
+     "texto": ""
+    },
+    "objetos": [
+     {
+      "i": "wnd[0]/usr",
+      "t": "UserArea"
+     },
+     {
+      "i": "wnd[0]/usr/lblWERKS",
+      "t": "Label",
+      "x": "Centro"
+     },
+     {
+      "i": "wnd[0]/usr/ctxtWERKS-LOW",
+      "t": "CTextField",
+      "m": 1
+     },
+     {
+      "i": "wnd[0]/usr/pwdCLAVE",
+      "t": "PasswordField",
+      "m": 1
+     }
+    ],
+    "arbol": null
+   },
+   {
+    "tcode": "ME2M",
+    "clase": "abierta",
+    "transaccion": "ME2M",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "Pantalla de ME2M",
+    "msg": {
+     "tipo": "",
+     "id": "",
+     "num": "",
+     "texto": ""
+    },
+    "objetos": [
+     {
+      "i": "wnd[0]/usr",
+      "t": "UserArea"
+     },
+     {
+      "i": "wnd[0]/usr/lblWERKS",
+      "t": "Label",
+      "x": "Centro"
+     },
+     {
+      "i": "wnd[0]/usr/ctxtWERKS-LOW",
+      "t": "CTextField",
+      "m": 1
+     },
+     {
+      "i": "wnd[0]/usr/pwdCLAVE",
+      "t": "PasswordField",
+      "m": 1
+     }
+    ],
+    "arbol": null
+   },
+   {
+    "tcode": "ME5A",
+    "clase": "denegada",
+    "transaccion": "SESSION_MANAGER",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "SAP Easy Access",
+    "msg": {
+     "tipo": "E",
+     "id": "S#",
+     "num": "077",
+     "texto": "No tiene autorización para la transacción ME5A"
+    }
+   },
+   {
+    "tcode": "IW29",
+    "clase": "abierta",
+    "transaccion": "IW29",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "Pantalla de IW29",
+    "msg": {
+     "tipo": "",
+     "id": "",
+     "num": "",
+     "texto": ""
+    },
+    "objetos": [
+     {
+      "i": "wnd[0]/usr",
+      "t": "UserArea"
+     },
+     {
+      "i": "wnd[0]/usr/lblWERKS",
+      "t": "Label",
+      "x": "Centro"
+     },
+     {
+      "i": "wnd[0]/usr/ctxtWERKS-LOW",
+      "t": "CTextField",
+      "m": 1
+     },
+     {
+      "i": "wnd[0]/usr/pwdCLAVE",
+      "t": "PasswordField",
+      "m": 1
+     }
+    ],
+    "arbol": null
+   },
+   {
+    "tcode": "IW39",
+    "clase": "denegada",
+    "transaccion": "SESSION_MANAGER",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "SAP Easy Access",
+    "msg": {
+     "tipo": "E",
+     "id": "S#",
+     "num": "077",
+     "texto": "No tiene autorización para la transacción IW39"
+    }
+   },
+   {
+    "tcode": "IW13",
+    "clase": "denegada",
+    "transaccion": "SESSION_MANAGER",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "SAP Easy Access",
+    "msg": {
+     "tipo": "E",
+     "id": "S#",
+     "num": "077",
+     "texto": "No tiene autorización para la transacción IW13"
+    }
+   },
+   {
+    "tcode": "IH08",
+    "clase": "abierta",
+    "transaccion": "IH08",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "Pantalla de IH08",
+    "msg": {
+     "tipo": "",
+     "id": "",
+     "num": "",
+     "texto": ""
+    },
+    "objetos": [
+     {
+      "i": "wnd[0]/usr",
+      "t": "UserArea"
+     },
+     {
+      "i": "wnd[0]/usr/lblWERKS",
+      "t": "Label",
+      "x": "Centro"
+     },
+     {
+      "i": "wnd[0]/usr/ctxtWERKS-LOW",
+      "t": "CTextField",
+      "m": 1
+     },
+     {
+      "i": "wnd[0]/usr/pwdCLAVE",
+      "t": "PasswordField",
+      "m": 1
+     }
+    ],
+    "arbol": null
+   },
+   {
+    "tcode": "IB03",
+    "clase": "denegada",
+    "transaccion": "SESSION_MANAGER",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "SAP Easy Access",
+    "msg": {
+     "tipo": "E",
+     "id": "S#",
+     "num": "077",
+     "texto": "No tiene autorización para la transacción IB03"
+    }
+   },
+   {
+    "tcode": "IP24",
+    "clase": "denegada",
+    "transaccion": "SESSION_MANAGER",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "SAP Easy Access",
+    "msg": {
+     "tipo": "E",
+     "id": "S#",
+     "num": "077",
+     "texto": "No tiene autorización para la transacción IP24"
+    }
+   },
+   {
+    "tcode": "SE16N",
+    "clase": "no-existe",
+    "transaccion": "SESSION_MANAGER",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "SAP Easy Access",
+    "msg": {
+     "tipo": "E",
+     "id": "S#",
+     "num": "343",
+     "texto": "La transacción SE16N no existe"
+    }
+   }
+  ],
+  "detenidoPor": ""
+ },
+ "segundos": 1
+}

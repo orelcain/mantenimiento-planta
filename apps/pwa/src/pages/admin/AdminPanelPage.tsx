@@ -33,6 +33,7 @@ import {
   Stethoscope,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { usePermisoSap } from '@/services/sap/usePermisoSap'
 
 interface AdminItem {
   to: string
@@ -132,6 +133,13 @@ const ADMIN_ITEMS: AdminItem[] = [
     section: 'config',
   },
   {
+    to: '/admin/sap',
+    title: 'SAP en planta',
+    description: 'Lector de SAP GUI del PC de planta: alta, estado y reconocimiento de solo lectura',
+    icon: <Stethoscope className="size-4" />,
+    section: 'config',
+  },
+  {
     to: '/admin/diagnostico-matrix',
     title: 'Diagnóstico Matrix',
     description: 'Revisa desde el PC de planta cómo leer el grader sin Excel manual',
@@ -182,6 +190,7 @@ const SECTION_LABELS: Record<AdminItem['section'], { title: string; footer?: str
 
 export function AdminPanelPage() {
   const navigate = useNavigate()
+  const permisoSap = usePermisoSap()
   return (
     <div className="container mx-auto max-w-3xl space-y-6 p-4 sm:p-6">
       <div className="space-y-1">
@@ -195,7 +204,7 @@ export function AdminPanelPage() {
       {/* Lista agrupada como Ajustes de iOS: ícono en recuadro neutro, título, una línea de
           descripción y chevron. El color queda para el estado, no para distinguir filas. */}
       {(['sensible', 'config'] as const).map((section) => {
-        const items = ADMIN_ITEMS.filter((it) => it.section === section)
+        const items = ADMIN_ITEMS.filter((it) => it.section === section && (it.to !== '/admin/sap' || permisoSap === 'si'))
         if (items.length === 0) return null
         return (
           <ListGroup key={section} title={SECTION_LABELS[section].title} footer={SECTION_LABELS[section].footer}>

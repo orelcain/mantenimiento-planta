@@ -1,0 +1,20 @@
+{
+ "v": 1,
+ "versionSap": "s1.0",
+ "accion": "pasivo",
+ "inicio": "2026-12-08T12:04:59",
+ "pasivo": {
+  "host": "AMD64",
+  "instalado": "",
+  "sesionWinLector": 1,
+  "procesos": [],
+  "registro": {
+   "UserScripting": "",
+   "WarnOnAttach": "",
+   "WarnOnConnection": "",
+   "UserScriptingMaquina": "",
+   "UserScriptingMaquina64": ""
+  }
+ },
+ "segundos": 0
+}

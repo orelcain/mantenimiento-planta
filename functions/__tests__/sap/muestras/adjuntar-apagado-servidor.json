@@ -1,0 +1,31 @@
+{
+ "v": 1,
+ "versionSap": "s1.0",
+ "accion": "adjuntar",
+ "inicio": "2026-12-08T12:04:56",
+ "pasivo": {
+  "host": "AMD64",
+  "instalado": "",
+  "sesionWinLector": 1,
+  "procesos": [],
+  "registro": {
+   "UserScripting": "",
+   "WarnOnAttach": "",
+   "WarnOnConnection": "",
+   "UserScriptingMaquina": "",
+   "UserScriptingMaquina64": ""
+  }
+ },
+ "adjunto": {
+  "estado": "apagado-servidor",
+  "detalle": "",
+  "conexiones": [
+   {
+    "desc": "PRD - Productivo",
+    "apagadoServidor": true,
+    "sesiones": []
+   }
+  ]
+ },
+ "segundos": 0
+}

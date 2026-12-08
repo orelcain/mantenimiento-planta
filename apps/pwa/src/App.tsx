@@ -91,6 +91,7 @@ const ShoplogixNotificationsConfigPage = lazyWithReload(() => import('@/pages/ad
 const TelegramSyncPage = lazyWithReload(() => import('@/pages/admin/TelegramSyncPage').then((mod) => ({ default: mod.TelegramSyncPage })))
 const PowerBIExportPage = lazyWithReload(() => import('@/pages/admin/PowerBIExportPage').then((mod) => ({ default: mod.PowerBIExportPage })))
 const DiagnosticoMatrixPage = lazyWithReload(() => import('@/pages/admin/DiagnosticoMatrixPage').then((mod) => ({ default: mod.DiagnosticoMatrixPage })))
+const SapEnPlantaPage = lazyWithReload(() => import('@/pages/admin/sap/SapEnPlantaPage').then((mod) => ({ default: mod.SapEnPlantaPage })))
 const Visor3DListPage = lazyWithReload(() => import('@/pages/Visor3D/Visor3DListPage').then((mod) => ({ default: mod.Visor3DListPage })))
 const Visor3DViewerPage = lazyWithReload(() => import('@/pages/Visor3D/Visor3DViewerPage').then((mod) => ({ default: mod.Visor3DViewerPage })))
 const Visor3DPublicPage = lazyWithReload(() => import('@/pages/Visor3D/Visor3DPublicPage').then((mod) => ({ default: mod.Visor3DPublicPage })))
@@ -1021,6 +1022,15 @@ export function App() {
                 <RequireReAuth reason="para abrir el diagnóstico de Matrix">
                   <Suspense fallback={<LoadingScreen />}>
                     <DiagnosticoMatrixPage />
+                  </Suspense>
+                </RequireReAuth>
+              </AdminRoute>
+            } />
+            <Route path="admin/sap" element={
+              <AdminRoute>
+                <RequireReAuth reason="para abrir SAP en planta">
+                  <Suspense fallback={<LoadingScreen />}>
+                    <SapEnPlantaPage />
                   </Suspense>
                 </RequireReAuth>
               </AdminRoute>

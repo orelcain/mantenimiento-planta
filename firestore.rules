@@ -2082,6 +2082,85 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ==================== LECTOR SAP (fork del espejo; puesto = línea) ====================
+    // Lee y escribe SOLO la cuenta con permiso SAP (admin + sapLectorPermisos/{uid}): la sesión de SAP es personal. Escribe en Altas/Version/Pedido (y revoca Llaves) (con las mismas validaciones que el
+    // espejo, salvo Llaves); Estado y Resultado solo los escribe la función sapLectorIngesta (Admin SDK).
+    function puedeSap() {
+      return isAdmin() && exists(/databases/$(database)/documents/sapLectorPermisos/$(request.auth.uid));
+    }
+
+    // Quién puede usar SAP: un documento por uid, creado a mano en la consola de Firebase. Ni otro admin puede escribirlo.
+    match /sapLectorPermisos/{uid} {
+      allow get: if isAuthenticated() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    match /sapLectorAltas/{hash} {
+      allow read: if puedeSap();
+      allow create: if puedeSap()
+        && hash.matches('^[0-9a-f]{64}$')
+        && request.resource.data.creadaPor == request.auth.uid
+        && request.resource.data.usada == false
+        // La vigencia (25 min) la calcula la función desde creadaEn, hora del servidor.
+        && request.resource.data.creadaEn == request.time;
+      allow update, delete: if false;
+    }
+
+    // Llaves del lector SAP: el id es sha256 hex de la llave (la llave en claro no se guarda).
+    // Más cerradas que las del espejo: la crea solo la función (canje del alta) y el admin solo puede REVOCARLA.
+    match /sapLectorLlaves/{hash} {
+      allow read: if puedeSap();
+      allow update: if puedeSap()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['revocada', 'revocadaEn'])
+        && request.resource.data.revocada == true
+        && request.resource.data.revocadaEn == request.time;
+      allow create, delete: if false;
+    }
+
+    // Versión del lector SAP que debe correr en planta. Solo un admin la publica.
+    match /sapLectorVersion/{doc} {
+      allow read: if puedeSap();
+      allow create, update: if puedeSap()
+        && doc == 'actual'
+        && request.resource.data.version is string
+        && request.resource.data.version.matches('^s[0-9]{1,2}[.][0-9]{1,2}$')
+        && request.resource.data.publicadaPor == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // Pedido del admin a un puesto (pasivo, adjuntar o pantalla con tcode). La función lo devuelve en el latido durante
+    // 10 min y el lector lo atiende una vez. pedidoEn = hora del servidor; un pedido por minuto por puesto.
+    match /sapLectorPedido/{puesto} {
+      allow read: if puedeSap();
+      allow create, update: if puedeSap()
+        && puesto.matches('^[a-z0-9_-]{1,40}$')
+        && request.resource.data.keys().hasOnly(['pedidoPor', 'pedidoNombre', 'pedidoEn', 'accion', 'tcode'])
+        && request.resource.data.pedidoPor == request.auth.uid
+        && request.resource.data.pedidoEn == request.time
+        && request.resource.data.pedidoNombre is string
+        && request.resource.data.pedidoNombre.size() <= 60
+        && request.resource.data.accion in ['pasivo', 'adjuntar', 'pantalla']
+        // tcode solo con 'pantalla' (y obligatorio ahí); en los demás no puede venir.
+        && ((request.resource.data.accion == 'pantalla'
+              && request.resource.data.tcode is string
+              && request.resource.data.tcode.matches('^[A-Z0-9_]{2,20}$'))
+            || (request.resource.data.accion != 'pantalla' && !('tcode' in request.resource.data)))
+        && (resource == null || request.time > resource.data.pedidoEn + duration.value(1, 'm'));
+      allow delete: if false;
+    }
+
+    // Latido del lector SAP por puesto (sapAbierto, corrida, último paso, log). Solo la función escribe.
+    match /sapLectorEstado/{puesto} {
+      allow read: if puedeSap();
+      allow write: if false;
+    }
+
+    // Resultado de un pedido (JSON de SAP o error). Solo la función escribe; lectura solo admin.
+    match /sapLectorResultado/{docId} {
+      allow read: if puedeSap();
+      allow write: if false;
+    }
+
     // ANÁLISIS GRADER - Turnos (uploads + acciones live)
     match /graderShifts/{shiftId} {
       allow read: if isNotAnonymous();
