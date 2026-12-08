@@ -126,7 +126,7 @@ function ComoElGrader({ d, min, cerrado }: { d: P0Grader; min: GraderMinutos | n
           </div>
         </>
       )}
-      {ultimo > 0 && k === ultimo && <p className="mt-1">Este tramo se compara con la pantalla del Grader, que parte de cero tras una detención.</p>}
+      {ultimo > 0 && k === ultimo && <p className="mt-1">Este tramo se compara con la pantalla del Grader, que parte de cero tras una detención o al cerrar casi todas las gates a la vez.</p>}
       {d.est > 0 && <p className="mt-1">{milesPunto(d.est)} pz del turno con motivo estimado.</p>}
     </>
   )

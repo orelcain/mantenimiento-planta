@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PiezaEspejo } from '@/services/grader/espejo/espejoFilas'
 import { clasificarP0, type PiezaP0 } from '@/services/grader/espejo/motivoP0'
 import { graderPorMinuto } from '../tarjetasEvDatos'
-import { minutoDelTurno, p0ComoGrader, p0DeRango, p0DeTramo, tramosDe } from '../p0Grader'
+import { minutoDelTurno, p0ComoGrader, p0DeRango, p0DeTramo, puestasEnCero, tramosDe } from '../p0Grader'
 
 const MIN = 60_000
 const T0 = Date.parse('2026-12-07T09:00:00.000Z')
@@ -31,6 +31,21 @@ describe('P0 como la pantalla del Grader', () => {
     expect(r.motivos.map((m) => [m.r, ...m.n])).toEqual([['Fuera de límites', 1, 1], ['No leído por fotocélula', 1, 1], ['Muy junta o muy larga', 1, 1], ['Puerta no preparada', 1, 0]])
     expect(r.motivos[0]!.det!.reduce((s, x) => s + x.n[0]! + x.n[1]!, 0)).toBe(2)
     expect(r.est).toBe(0)
+  })
+
+  it('corta también donde cierran casi todas las gates a la vez', () => {
+    const cierre = (min: number, gate: number) => ({ ...pieza(min, gate), cantidad: 0, pesoKg: null, cadena: 'd	h	No aplicable	0' }) as PiezaEspejo
+    const tanda = (n: number) => rango(1, n).map((g) => cierre(49.5 + g / 100, g))
+    const con = (n: number) => [...rango(0, 50).map((m) => pieza(m, 5)), ...tanda(n), ...rango(50, 40).map((m) => pieza(m, m < 52 ? 0 : 5))]
+    expect(puestasEnCero(con(12))).toEqual([Date.parse(cierre(49.62, 1).ts)])
+    expect(puestasEnCero(con(9))).toEqual([])
+    // Doce cierres repartidos en el turno no son una puesta en cero.
+    expect(puestasEnCero(rango(1, 12).map((g) => cierre(g * 2, g)))).toEqual([])
+    const piezas = con(12)
+    const r = p0ComoGrader(piezas, clasificarP0(piezas, null).porPieza)
+    expect(r.pz).toEqual([50, 40])
+    expect(r.tramos.map((t) => t.d)).toEqual(['09:00', '09:50'])
+    expect(r.motivos.reduce((s, m) => [s[0]! + m.n[0]!, s[1]! + m.n[1]!], [0, 0])).toEqual([0, 2])
   })
 
   it('sin pausa, todo es del turno', () => {

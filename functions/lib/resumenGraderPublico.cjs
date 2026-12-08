@@ -897,6 +897,8 @@ function publicarGates(piezas, p0) {
 // apps/pwa/src/pages/monitor/p0Grader.ts
 var CORTE_TRAMO_MS = 10 * 6e4;
 var TRAMO_MIN_PZ = 30;
+var CERO_GATES = 10;
+var CERO_MS = 6e4;
 var FUERA = "Fuera de l\xEDmites";
 var FOTO = "No le\xEDdo por fotoc\xE9lula";
 var JUNTA = "Muy junta o muy larga";
@@ -915,12 +917,26 @@ function detalleDe(q) {
   if (q.causa === "calidad-sin-gate") return `${calidad}, sin gate para su calidad`;
   return `${calidad}, con gate de su calibre`;
 }
-function tramosDe(ms2) {
+function puestasEnCero(piezas) {
+  const c = piezas.filter(esCierre).map((p) => ({ ms: Date.parse(p.ts), g: p.gate }));
+  const out = [];
+  for (let i = 0; i < c.length; i++) {
+    const gates = /* @__PURE__ */ new Set();
+    let j = i;
+    for (; j < c.length && c[j].ms - c[i].ms < CERO_MS; j++) gates.add(c[j].g);
+    if (gates.size >= CERO_GATES) {
+      out.push(c[j - 1].ms);
+      i = j - 1;
+    }
+  }
+  return out;
+}
+function tramosDe(ms2, ceros = []) {
   const out = [];
   let desde = 0;
   let ini = 0;
   for (let i = 1; i <= ms2.length; i++) {
-    if (i < ms2.length && ms2[i] - ms2[i - 1] < CORTE_TRAMO_MS) continue;
+    if (i < ms2.length && ms2[i] - ms2[i - 1] < CORTE_TRAMO_MS && !ceros.some((c) => c >= ms2[i - 1] && c < ms2[i])) continue;
     if (i - ini >= TRAMO_MIN_PZ) {
       out.push({ desde, hasta: i, marca: ini });
       desde = i;
@@ -934,7 +950,7 @@ function tramosDe(ms2) {
 }
 function p0ComoGrader(piezas, p0) {
   const reales = piezas.filter((p) => p.cantidad > 0);
-  const tramos = tramosDe(reales.map((p) => Date.parse(p.ts)));
+  const tramos = tramosDe(reales.map((p) => Date.parse(p.ts)), puestasEnCero(piezas));
   const ceros = () => tramos.map(() => 0);
   const tramoDe = (ts) => {
     let k = 0;

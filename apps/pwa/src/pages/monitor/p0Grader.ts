@@ -3,16 +3,20 @@
  * (`functions/lib/resumenGraderPublico.cjs`) y publica solo totales.
  *
  * El contador del Grader se pone en cero con el modo contrastación y al reiniciar la máquina (Orel, 07-12), casi siempre en una detención.
- * Ese momento no se lee de ninguna parte, así que el turno se corta en tramos en cada detención: el último es el que se compara con la
- * pantalla. El 07-12 calzaron las piezas a P0 (104), los kg (30.337) y las dos causas (0,91 % y 0,29 %).
+ * Ese momento no viene escrito, pero se deduce: casi todas las gates cierran a la vez, llenas o no (el 07-12 a las 12:19, las 12 en 8 s).
+ * El turno se corta ahí y en cada detención; el último tramo es el que se compara con la pantalla. El 07-12 calzaron las piezas a P0 (104), los kg (30.337) y las dos causas (0,91 % y 0,29 %).
  */
 import type { PiezaEspejo } from '@/services/grader/espejo/espejoFilas'
 import { MOTIVO_CANONICO, normMotivo, type PiezaP0 } from '@/services/grader/espejo/motivoP0'
+import { esCierre } from './gatesPublicar'
 import type { GraderMinutos } from './tarjetasEvDatos'
 
 /** Sin piezas por este rato se corta el tramo. Las sueltas (menos que esto) no son un tramo: van con el que sigue, como las cuenta el Grader. */
 export const CORTE_TRAMO_MS = 10 * 60_000
 export const TRAMO_MIN_PZ = 30
+/** Puesta en cero: estas gates distintas cierran en este rato. Del 27-11 al 07-12 fueron 11 o 12; las de 6 pueden ser otra cosa. */
+export const CERO_GATES = 10
+export const CERO_MS = 60_000
 
 /** Los arreglos llevan un número por tramo; la suma es el turno. */
 export interface LineaP0 { r: string; n: number[] }
@@ -58,13 +62,26 @@ function detalleDe(q: PiezaP0): string {
   return `${calidad}, con gate de su calibre`
 }
 
-/** Tramos `[desde, hasta)` en índices; `marca` = la pieza que abre de verdad (sin las sueltas de antes). `ms` en orden. */
-export function tramosDe(ms: readonly number[]): Array<{ desde: number; hasta: number; marca: number }> {
+/** Cuándo cerraron casi todas las gates a la vez: la hora del último cierre de cada tanda. `piezas` en orden. */
+export function puestasEnCero(piezas: readonly PiezaEspejo[]): number[] {
+  const c = piezas.filter(esCierre).map((p) => ({ ms: Date.parse(p.ts), g: p.gate }))
+  const out: number[] = []
+  for (let i = 0; i < c.length; i++) {
+    const gates = new Set<number>()
+    let j = i
+    for (; j < c.length && c[j]!.ms - c[i]!.ms < CERO_MS; j++) gates.add(c[j]!.g)
+    if (gates.size >= CERO_GATES) { out.push(c[j - 1]!.ms); i = j - 1 }
+  }
+  return out
+}
+
+/** Tramos `[desde, hasta)` en índices; `marca` = la pieza que abre de verdad (sin las sueltas de antes). `ms` y `ceros` en orden. */
+export function tramosDe(ms: readonly number[], ceros: readonly number[] = []): Array<{ desde: number; hasta: number; marca: number }> {
   const out: Array<{ desde: number; hasta: number; marca: number }> = []
   let desde = 0
   let ini = 0
   for (let i = 1; i <= ms.length; i++) {
-    if (i < ms.length && ms[i]! - ms[i - 1]! < CORTE_TRAMO_MS) continue
+    if (i < ms.length && ms[i]! - ms[i - 1]! < CORTE_TRAMO_MS && !ceros.some((c) => c >= ms[i - 1]! && c < ms[i]!)) continue
     if (i - ini >= TRAMO_MIN_PZ) { out.push({ desde, hasta: i, marca: ini }); desde = i }
     ini = i
   }
@@ -77,7 +94,7 @@ export function tramosDe(ms: readonly number[]): Array<{ desde: number; hasta: n
 /** `piezas` del turno, en orden; `p0` = `clasificarP0(...).porPieza`. */
 export function p0ComoGrader(piezas: readonly PiezaEspejo[], p0: readonly PiezaP0[]): P0Grader {
   const reales = piezas.filter((p) => p.cantidad > 0)
-  const tramos = tramosDe(reales.map((p) => Date.parse(p.ts)))
+  const tramos = tramosDe(reales.map((p) => Date.parse(p.ts)), puestasEnCero(piezas))
   const ceros = () => tramos.map(() => 0)
   const tramoDe = (ts: string) => {
     let k = 0
