@@ -270,6 +270,36 @@ export function parteFilas(filas: string[][]): string[][][] {
 /* ----------------------------- vigencia ----------------------------- */
 
 /** Una carga tal como la ve la pantalla (sin los campos técnicos de subida). */
+export const MENSAJE_CARGA_INCOMPLETA =
+  'La carga está incompleta: faltan partes o filas. Bórrala del historial y vuelve a subirla.'
+
+/**
+ * Reconstruye las filas de una carga desde sus partes. EXIGE que estén todas: nº de partes == `totalPartes`,
+ * números de parte 0..N-1 sin huecos y nº de filas == `totalFilas`. Si no, lanza error (nunca un análisis a medias).
+ */
+export function filasDesdePartes(
+  carga: { totalPartes: number; totalFilas: number },
+  partes: readonly { n: number; json: string }[],
+): string[][] {
+  const ordenadas = [...partes].sort((a, b) => a.n - b.n)
+  if (ordenadas.length !== carga.totalPartes) throw new Error(MENSAJE_CARGA_INCOMPLETA)
+  const filas: string[][] = []
+  for (let i = 0; i < ordenadas.length; i++) {
+    const parte = ordenadas[i]
+    if (!parte || parte.n !== i) throw new Error(MENSAJE_CARGA_INCOMPLETA)
+    let trozo: unknown
+    try {
+      trozo = JSON.parse(parte.json)
+    } catch {
+      throw new Error(MENSAJE_CARGA_INCOMPLETA)
+    }
+    if (!Array.isArray(trozo)) throw new Error(MENSAJE_CARGA_INCOMPLETA)
+    for (const f of trozo as string[][]) filas.push(f)
+  }
+  if (filas.length !== carga.totalFilas) throw new Error(MENSAJE_CARGA_INCOMPLETA)
+  return filas
+}
+
 export interface CargaSap {
   id: string
   reporte: ReporteSap

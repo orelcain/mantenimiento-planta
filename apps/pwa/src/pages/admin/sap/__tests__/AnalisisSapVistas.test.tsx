@@ -1,0 +1,216 @@
+/**
+ * Pruebas de RENDER de las vistas puras del Análisis SAP. Datos INVENTADOS (el repo es público).
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { analizaMb52 } from '@/services/sap/analisisMb52'
+import type { CargaSap } from '@/services/sap/sapCarga'
+import {
+  AnalisisMb52Vista,
+  ErrorMb52Vista,
+  GlobalAnalisisVista,
+  ReporteSinAnalisisVista,
+  SinCargaMb52Vista,
+  type CargadosAnalisis,
+} from '../AnalisisSapVistas'
+
+afterEach(cleanup)
+
+const COLUMNAS = [
+  'Material',
+  'Descripción del material',
+  'Centro',
+  'Almacén',
+  'Unidad medida base',
+  'Libre utilización',
+  'Valor libre util.',
+  'Moneda',
+  'Tipo de material',
+  'Grupo de artículos',
+]
+
+function fila(material: string, descripcion: string, libre: string, valor: string, tipo = 'ZREP', moneda = 'USD'): string[] {
+  return [material, descripcion, 'C100', 'A1', 'UN', libre, valor, moneda, tipo, 'G1']
+}
+
+function analisisDemo(filas: string[][], columnas = COLUMNAS) {
+  const r = analizaMb52(columnas, filas)
+  if (!r.ok) throw new Error('análisis de prueba con columnas faltantes')
+  return r.analisis
+}
+
+const filasDemo = [
+  fila('1001', 'TERMINAL DE PRUEBA', '3', '1200000'),
+  fila('1002', 'CARRO DE PRUEBA', '0', '0'),
+  fila('1003', 'MOTOR FICTICIO NO USAR', '0', '0'),
+  fila('1004', 'RODAMIENTO DE PRUEBA', '2', '150', 'ZIND'),
+  fila('1005', 'TUERCA DE PRUEBA', '0', '0'),
+]
+
+function mb52(over: Partial<Parameters<typeof AnalisisMb52Vista>[0]> = {}) {
+  return {
+    analisis: analisisDemo(filasDemo),
+    datosAl: '2026-12-01',
+    porActualizar: false,
+    hayMb51: true,
+    ...over,
+  }
+}
+
+describe('AnalisisMb52Vista · cifras', () => {
+  it('muestra el valor con moneda y separador de miles es-CL, y las cifras de materiales', () => {
+    render(<AnalisisMb52Vista {...mb52()} />)
+    // 1.200.000 + 150 = 1.200.150 (las filas de prueba son inventadas)
+    expect(screen.getByText('USD 1.200.150')).toBeTruthy()
+    expect(screen.getByText('de 5 materiales con stock').previousSibling?.textContent).toBe('2')
+    // ZREP: 4 materiales, 3 en cero
+    expect(screen.getByText('de 4 materiales ZREP en cero').previousSibling?.textContent).toBe('3')
+    expect(screen.getByText('materiales suman el 80 % del valor').previousSibling?.textContent).toBe('1')
+  })
+
+  it('muestra la fecha de los datos y «Por actualizar» cuando la carga ya no está vigente', () => {
+    render(<AnalisisMb52Vista {...mb52({ porActualizar: true })} />)
+    expect(screen.getByText('Datos al 01-12-2026')).toBeTruthy()
+    expect(screen.getByText('Por actualizar')).toBeTruthy()
+  })
+
+  it('sin valor muestra «Sin valor», no un cero', () => {
+    const sinValor = analizaMb52(COLUMNAS.filter((c) => c !== 'Valor libre util.'), filasDemo.map((f) => f.filter((_, i) => i !== 6)))
+    if (!sinValor.ok) throw new Error('columnas')
+    render(<AnalisisMb52Vista {...mb52({ analisis: sinValor.analisis })} />)
+    // KPI y celdas de la tabla dicen «Sin valor»: no es un cero en ningún lado.
+    expect(screen.getAllByText('Sin valor').length).toBeGreaterThan(1)
+    expect(screen.queryByText('USD 0')).toBeNull()
+  })
+
+  it('avisa que falta MB51 solo cuando no está cargado', () => {
+    const { unmount } = render(<AnalisisMb52Vista {...mb52({ hayMb51: false })} />)
+    expect(screen.getByText('Falta MB51 para saber qué ceros son urgentes y qué stock no se mueve.')).toBeTruthy()
+    unmount()
+    render(<AnalisisMb52Vista {...mb52({ hayMb51: true })} />)
+    expect(screen.queryByText(/Falta MB51/)).toBeNull()
+  })
+})
+
+describe('AnalisisMb52Vista · filtros y tabla', () => {
+  it('por defecto muestra solo ZREP (el tipo más importante) y no el ZIND', () => {
+    render(<AnalisisMb52Vista {...mb52()} />)
+    expect(screen.getByText('TERMINAL DE PRUEBA')).toBeTruthy()
+    expect(screen.queryByText('RODAMIENTO DE PRUEBA')).toBeNull()
+  })
+
+  it('el buscador filtra por código o descripción', () => {
+    render(<AnalisisMb52Vista {...mb52()} />)
+    fireEvent.change(screen.getByLabelText('Buscar material por código o descripción'), { target: { value: 'carro' } })
+    expect(screen.getByText('CARRO DE PRUEBA')).toBeTruthy()
+    expect(screen.queryByText('TERMINAL DE PRUEBA')).toBeNull()
+  })
+
+  it('el filtro «En cero» deja solo los materiales sin stock', () => {
+    render(<AnalisisMb52Vista {...mb52()} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'En cero' }))
+    expect(screen.getByText('CARRO DE PRUEBA')).toBeTruthy()
+    expect(screen.queryByText('TERMINAL DE PRUEBA')).toBeNull()
+  })
+
+  it('el filtro «NO USAR» deja solo esos materiales y los marca', () => {
+    render(<AnalisisMb52Vista {...mb52()} />)
+    fireEvent.click(screen.getByRole('tab', { name: '«NO USAR»' }))
+    expect(screen.getByText('MOTOR FICTICIO NO USAR')).toBeTruthy()
+    expect(screen.getAllByText('NO USAR').length).toBeGreaterThan(0)
+    expect(screen.queryByText('CARRO DE PRUEBA')).toBeNull()
+  })
+
+  it('un filtro sin resultados muestra el vacío, sin cifras', () => {
+    render(<AnalisisMb52Vista {...mb52()} />)
+    fireEvent.change(screen.getByLabelText('Buscar material por código o descripción'), { target: { value: 'zzz-no-existe' } })
+    expect(screen.getByText('Ningún material coincide con el filtro.')).toBeTruthy()
+    expect(screen.getByText('Mostrando 0 de 0')).toBeTruthy()
+  })
+})
+
+describe('AnalisisMb52Vista · mostrar más', () => {
+  it('muestra 50 por vez y «Mostrar más» agrega otros 50', () => {
+    const muchas = Array.from({ length: 120 }, (_, i) => fila(String(2000 + i), `PIEZA ${i}`, '1', '1', 'ZREP'))
+    render(<AnalisisMb52Vista {...mb52({ analisis: analisisDemo(muchas) })} />)
+    expect(screen.getByText('Mostrando 50 de 120')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar más' }))
+    expect(screen.getByText('Mostrando 100 de 120')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar más' }))
+    expect(screen.getByText('Mostrando 120 de 120')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Mostrar más' })).toBeNull()
+  })
+})
+
+describe('AnalisisMb52Vista · avisos del análisis', () => {
+  it('muestra los avisos (celdas inválidas y dos monedas) en pantalla', () => {
+    const conAvisos = analisisDemo([
+      fila('1001', 'PIEZA', 'N/D', '10', 'ZREP', 'USD'),
+      fila('1002', 'PIEZA DOS', '1', '20', 'ZREP', 'EUR'),
+    ])
+    render(<AnalisisMb52Vista {...mb52({ analisis: conAvisos })} />)
+    expect(screen.getByText('1 celda no es número y no se contó.')).toBeTruthy()
+    expect(screen.getByText(/2 monedas/)).toBeTruthy()
+  })
+})
+
+describe('Estados vacíos y de error', () => {
+  it('sin carga de MB52 invita a ir a Archivos y el botón llama al callback', () => {
+    const onIr = vi.fn()
+    render(<SinCargaMb52Vista onIrArchivos={onIr} />)
+    expect(screen.getByText(/Sube el MB52 en Archivos/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Ir a Archivos' }))
+    expect(onIr).toHaveBeenCalledTimes(1)
+  })
+
+  it('un archivo sin columnas necesarias muestra el error con las que faltan', () => {
+    render(<ErrorMb52Vista faltan={['Material', 'Libre utilización']} />)
+    expect(screen.getByRole('alert').textContent).toContain('Material, Libre utilización')
+  })
+})
+
+const CARGA: CargaSap = {
+  id: 'm51',
+  reporte: 'MB51',
+  archivo: 'MB51_prueba.xlsx',
+  hoja: 'Hoja1',
+  columnas: ['Material', 'Clase de movimiento', 'Cantidad'],
+  totalFilas: 7350,
+  totalPartes: 1,
+  huella: 'h',
+  datosAl: '2026-11-30',
+  subidaPor: 'u',
+  subidaEnMs: 1_700_000_000_000,
+  estado: 'lista',
+}
+
+describe('ReporteSinAnalisisVista', () => {
+  it('sin carga: «Sube el MB51 en Archivos» y qué responderá, sin cifras', () => {
+    render(<ReporteSinAnalisisVista reporte="MB51" carga={null} />)
+    expect(screen.getByText(/Sube el MB51 en Archivos\. Con él sabremos qué ceros son urgentes/)).toBeTruthy()
+    expect(screen.queryByText(/filas/)).toBeNull()
+  })
+
+  it('con carga: cuenta de filas con miles y la lista de columnas reales', () => {
+    render(<ReporteSinAnalisisVista reporte="MB51" carga={CARGA} />)
+    expect(screen.getByText(/Cargado con 7.350 filas\. El análisis se construye con tus columnas reales\./)).toBeTruthy()
+    expect(screen.getByText('Clase de movimiento')).toBeTruthy()
+  })
+})
+
+describe('GlobalAnalisisVista', () => {
+  it('marca «Listo para construir» solo cuando están todos los reportes del cruce', () => {
+    const cargados: CargadosAnalisis = { MB52: true, MB51: true, IW29: false, IW39: false, IH08: false }
+    render(<GlobalAnalisisVista cargados={cargados} />)
+    expect(screen.getByText('Listo para construir')).toBeTruthy()
+    expect(screen.getAllByText('Faltan datos').length).toBe(2)
+    expect(screen.getByText('Falta IW39, IH08')).toBeTruthy()
+  })
+
+  it('stock + consumo sin MB51 dice qué falta, sin cifras', () => {
+    const cargados: CargadosAnalisis = { MB52: true, MB51: false, IW29: false, IW39: false, IH08: false }
+    render(<GlobalAnalisisVista cargados={cargados} />)
+    expect(screen.getByText('Falta MB51')).toBeTruthy()
+    expect(screen.getByText('Stock por agotarse')).toBeTruthy()
+  })
+})

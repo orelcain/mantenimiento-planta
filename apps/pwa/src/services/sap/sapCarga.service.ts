@@ -23,7 +23,7 @@ import {
 } from '@/services/firestoreTracked'
 import { auth, db } from '@/services/firebase'
 import { aMs } from '@/services/grader/espejo/espejoEstado'
-import { parteFilas, REPORTES_SAP, type CargaSap, type ReporteSap } from './sapCarga'
+import { filasDesdePartes, parteFilas, REPORTES_SAP, type CargaSap, type ReporteSap } from './sapCarga'
 
 const COLECCION = 'sapCargas'
 /** Tope de cargas que muestra la pantalla (las más nuevas). */
@@ -83,6 +83,47 @@ export async function subirCarga(
 
   await updateDoc(ref, { estado: 'lista' })
   return { ok: true, id: ref.id }
+}
+
+/**
+ * Lee todas las filas de una carga 'lista' (partes ordenadas por `n`). Lanza error si la carga está incompleta.
+ */
+export async function leerFilasCarga(carga: CargaSap): Promise<string[][]> {
+  const snap = await getDocs(collection(db, COLECCION, carga.id, 'partes'))
+  const partes = snap.docs.map((d) => {
+    const x = d.data() as Record<string, unknown>
+    return { n: typeof x.n === 'number' ? x.n : -1, json: typeof x.json === 'string' ? x.json : '' }
+  })
+  return filasDesdePartes(carga, partes)
+}
+
+/**
+ * Filas de una carga, con cargando/error. Relee SOLO si cambia el id de la carga; una respuesta vieja
+ * (de otra carga, o de antes de desmontar) se descarta.
+ */
+export function useFilasCarga(carga: CargaSap | null): { filas: string[][] | null; cargando: boolean; error: string | null } {
+  const id = carga?.id ?? null
+  const [resultado, setResultado] = useState<{ id: string; filas: string[][] | null; error: string | null } | null>(null)
+  useEffect(() => {
+    if (!carga) return
+    let activo = true
+    // Relee solo al cambiar el id: el objeto `carga` cambia en cada snapshot y no debe disparar lecturas.
+    leerFilasCarga(carga).then(
+      (filas) => {
+        if (activo) setResultado({ id: carga.id, filas, error: null })
+      },
+      (e: unknown) => {
+        if (activo) setResultado({ id: carga.id, filas: null, error: e instanceof Error ? e.message : 'No pude leer la carga.' })
+      },
+    )
+    return () => {
+      activo = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- relee solo al cambiar el id (ver arriba)
+  }, [id])
+  if (!carga) return { filas: null, cargando: false, error: null }
+  if (resultado === null || resultado.id !== carga.id) return { filas: null, cargando: true, error: null }
+  return { filas: resultado.filas, cargando: false, error: resultado.error }
 }
 
 function aCarga(d: QueryDocumentSnapshot): CargaSap {

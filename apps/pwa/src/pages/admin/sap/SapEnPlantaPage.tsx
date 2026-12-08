@@ -1,28 +1,45 @@
 /**
  * SapEnPlantaPage — /admin/sap (solo la cuenta con permiso SAP). Su propio apartado, separado de Diagnóstico Matrix:
- * - «Lector SAP del PC de planta»: alta del instalador, llaves, versión publicada y estado del lector.
- * - «SAP en planta»: reconocimiento de SAP GUI de solo lectura, a pedido del lector.
+ * - «Archivos»: carga manual de los reportes SAP (Excel) y su historial.
+ * - «Análisis»: lectura de los reportes ya cargados (MB52 primero).
+ * - «Lector automático»: alta del instalador, llaves, versión publicada y estado del lector de SAP GUI (solo lectura).
  */
 import { useState } from 'react'
 import { SegmentedControl } from '@/components/piel'
 import { auth } from '@/services/firebase'
 import { usePermisoSap } from '@/services/sap/usePermisoSap'
+import { AnalisisSap } from './AnalisisSap'
 import { CargaSapCard } from './CargaSapCard'
 import { LectorSapCard } from './LectorSapCard'
 import { SapEnPlantaCard } from './SapEnPlantaCard'
 
-type PestanaSap = 'archivos' | 'lector'
+type PestanaSap = 'archivos' | 'analisis' | 'lector'
 
 export function SapEnPlantaPage() {
   const permiso = usePermisoSap()
   const [pestana, setPestana] = useState<PestanaSap>('archivos')
   return (
     <div className="space-y-6">
-      <div className="space-y-1">
-        <h1 className="text-title2">SAP en planta</h1>
-        <p className="text-footnote text-muted-foreground">
-          Lector propio de SAP GUI en el PC de planta. Solo lee: no ejecuta ni graba nada en SAP.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 space-y-1">
+          <h1 className="text-title1">SAP en planta</h1>
+          <p className="text-footnote text-muted-foreground">
+            Reportes de SAP para mantención: sube los Excel, revisa el análisis y el lector del PC de planta. Solo lee: no graba nada en SAP.
+          </p>
+        </div>
+        {permiso === 'si' && (
+          <SegmentedControl<PestanaSap>
+            ariaLabel="Vista de SAP en planta"
+            value={pestana}
+            onChange={setPestana}
+            ajustado
+            segments={[
+              { value: 'archivos', label: 'Archivos' },
+              { value: 'analisis', label: 'Análisis' },
+              { value: 'lector', label: 'Lector automático' },
+            ]}
+          />
+        )}
       </div>
       {permiso === 'cargando' && <p className="text-footnote text-muted-foreground">Revisando tu permiso…</p>}
       {permiso === 'no' && (
@@ -36,16 +53,8 @@ export function SapEnPlantaPage() {
       )}
       {permiso === 'si' && (
         <>
-          <SegmentedControl<PestanaSap>
-            ariaLabel="Vista de SAP en planta"
-            value={pestana}
-            onChange={setPestana}
-            segments={[
-              { value: 'archivos', label: 'Archivos SAP' },
-              { value: 'lector', label: 'Lector automático' },
-            ]}
-          />
           {pestana === 'archivos' && <CargaSapCard />}
+          {pestana === 'analisis' && <AnalisisSap onIrArchivos={() => setPestana('archivos')} />}
           {pestana === 'lector' && (
             <div className="space-y-6">
               <p className="text-footnote text-muted-foreground">

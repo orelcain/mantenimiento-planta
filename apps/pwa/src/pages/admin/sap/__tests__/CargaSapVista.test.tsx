@@ -1,5 +1,5 @@
 /**
- * Prueba de RENDER de «Carga manual desde SAP» con datos de mentira (sin Firestore ni lectura de archivos).
+ * Prueba de RENDER de «Archivos SAP» con datos de mentira (sin Firestore ni lectura de archivos).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -7,6 +7,13 @@ import type { CargaSap, EstadoReporte } from '@/services/sap/sapCarga'
 import { CargaSapVista, type BorradorVista, type CargaSapVistaProps, type FilaReporteVista } from '../CargaSapVista'
 
 afterEach(cleanup)
+
+/** Fila (tr) de la tabla de reportes. El nombre aparece también en el panel de detalle: se toma la de la tabla. */
+function filaDe(nombre: string): HTMLElement {
+  const tr = screen.getAllByText(nombre).map((el) => el.closest('tr')).find((x) => x !== null)
+  if (!tr) throw new Error(`sin fila para ${nombre}`)
+  return tr
+}
 
 const carga = (over: Partial<CargaSap> = {}): CargaSap => ({
   id: 'c1',
@@ -24,7 +31,7 @@ const carga = (over: Partial<CargaSap> = {}): CargaSap => ({
   ...over,
 })
 
-function filas(): FilaReporteVista[] {
+function filas(over: Partial<FilaReporteVista> = {}): FilaReporteVista[] {
   return ['MB52', 'MB51', 'IW29', 'IW39', 'IH08', 'OTRO'].map((r) => {
     const reporte = r as FilaReporteVista['reporte']
     const estado: EstadoReporte = reporte === 'MB52' ? 'al-dia' : reporte === 'OTRO' ? 'guardado' : 'sin-cargar'
@@ -34,6 +41,7 @@ function filas(): FilaReporteVista[] {
       vigente: reporte === 'MB52' ? carga() : null,
       dias: reporte === 'MB52' ? 2 : null,
       historial: reporte === 'MB52' ? [carga()] : [],
+      ...(reporte === 'MB52' ? over : {}),
     }
   })
 }
@@ -140,22 +148,72 @@ describe('CargaSapVista · progreso y error', () => {
   })
 })
 
-describe('CargaSapVista · filas por reporte y vigencia', () => {
-  it('muestra el resumen y una fila por reporte en el orden acordado', () => {
+describe('CargaSapVista · tabla de reportes y vigencia', () => {
+  it('encabezado «N de 5 reportes al día» y una fila por reporte en el orden acordado', () => {
     render(<CargaSapVista {...props()} />)
-    expect(screen.getByLabelText('Resumen de vigencia').textContent).toBe('1 al día · 0 por actualizar · 4 sin cargar')
+    expect(screen.getByText('1 de 5 reportes al día')).toBeTruthy()
     const nombres = ['MB52 Stock', 'MB51 Consumos', 'IW29 Avisos', 'IW39 Órdenes', 'IH08 Equipos', 'Otro']
-    for (const n of nombres) expect(screen.getByText(n)).toBeTruthy()
+    for (const n of nombres) expect(screen.getAllByText(n).length).toBeGreaterThan(0)
     expect(screen.queryByText(/ME2M|IP24/)).toBeNull()
   })
 
-  it('fecha de datos en DD-MM-AAAA sin corrimiento', () => {
+  it('«Sin cargar» aparece solo como estado, no repetido en el texto de la fila', () => {
+    render(<CargaSapVista {...props()} />)
+    // 4 reportes sin cargar, una pill cada uno. Ningún texto extra.
+    expect(screen.getAllByText('Sin cargar')).toHaveLength(4)
+  })
+
+  it('no muestra «Historial (0)» cuando no hay cargas', () => {
+    render(<CargaSapVista {...props()} />)
+    fireEvent.click(filaDe('IW29 Avisos'))
+    expect(screen.queryByText(/Historial \(0\)/)).toBeNull()
+    expect(screen.getByText('Historial')).toBeTruthy()
+    expect(screen.getByText('Todavía no hay cargas de este reporte.')).toBeTruthy()
+  })
+
+  it('fecha de datos en DD-MM-AAAA sin corrimiento, con la vigencia', () => {
     render(<CargaSapVista {...props()} />)
     expect(screen.getByText(/Datos al 15-03-2026 · hace 2 días · 120 filas/)).toBeTruthy()
+  })
+
+  it('las filas se muestran con separador de miles es-CL', () => {
+    render(<CargaSapVista {...props({ filas: filas({ vigente: carga({ totalFilas: 7350 }) }) })} />)
+    expect(screen.getAllByText(/7.350 filas/).length).toBeGreaterThan(0)
   })
 
   it('Otro se guarda sin vigencia', () => {
     render(<CargaSapVista {...props()} />)
     expect(screen.getByText('Guardado')).toBeTruthy()
+  })
+})
+
+describe('CargaSapVista · selección y teclado', () => {
+  it('por defecto el reporte seleccionado es el primero (MB52) y su guía va visible sin desplegar', () => {
+    render(<CargaSapVista {...props()} />)
+    expect(screen.getByText('Cómo exportarlo')).toBeTruthy()
+    expect(screen.getByText('Arrastra aquí el Excel de MB52 (PC)')).toBeTruthy()
+    expect(screen.getByText('Historial (1)')).toBeTruthy()
+  })
+
+  it('Enter sobre una fila la selecciona y el panel cambia al reporte elegido', () => {
+    render(<CargaSapVista {...props()} />)
+    const fila = filaDe('IW29 Avisos')
+    fireEvent.keyDown(fila, { key: 'Enter' })
+    expect(screen.getByText('Arrastra aquí el Excel de IW29 (PC)')).toBeTruthy()
+    expect(fila.getAttribute('aria-current')).toBe('true')
+  })
+
+  it('la flecha abajo mueve la selección a la fila siguiente', () => {
+    render(<CargaSapVista {...props()} />)
+    fireEvent.keyDown(filaDe('MB52 Stock'), { key: 'ArrowDown' })
+    expect(screen.getByText('Arrastra aquí el Excel de MB51 (PC)')).toBeTruthy()
+  })
+
+  it('Enter sobre el botón de la fila no cambia la selección (el botón sigue activable)', () => {
+    const p = props()
+    render(<CargaSapVista {...p} />)
+    const boton = screen.getAllByRole('button', { name: 'Subir' })[0] as HTMLElement
+    fireEvent.keyDown(boton, { key: 'Enter' })
+    expect(screen.getByText('Arrastra aquí el Excel de MB52 (PC)')).toBeTruthy()
   })
 })
