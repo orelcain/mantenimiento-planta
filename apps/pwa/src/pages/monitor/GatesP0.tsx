@@ -19,7 +19,7 @@ import { BIN_SUPUESTO, altoGates, calibreCorto, calidadLarga, dibujarGates, esAn
 import type { DuenoCausa, GatesPublico } from './gatesPublicar'
 import { abrirGates, estadoGates, gatesAtrasadas, haceTexto, instanteGates, lotesLeidos, type EstadoGates, type GatesAbierto } from './gatesVivo'
 import { tDelCuadro } from './graderReloj'
-import { minutoDelTurno, p0DeRango, p0DeTramo, type P0Grader } from './p0Grader'
+import { CON_GATE, CON_GATE_CIERRE, FUERA_CALIBRE, FUERA_CALIDAD, minutoDelTurno, p0DeRango, p0DeTramo, type P0Grader } from './p0Grader'
 import { alternarMovimiento, useMovimientoPedido } from './movimiento'
 import { hhmm, hhmmss, type GraderMinutos } from './tarjetasEvDatos'
 import { useModoPantalla } from './unaPantalla'
@@ -67,6 +67,32 @@ function Dato({ k, v, nota }: { k: string; v: string; nota?: string }) {
 const p0DeLote = (l: { piezas: number; p0: number }) => `${milesPunto(l.p0)}${l.piezas > 0 ? ` · ${coma1((l.p0 / l.piezas) * 100)} %` : ''}`
 
 const coma2 = (x: number) => x.toLocaleString('es-CL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+const EXPLICA: Record<string, string> = {
+  [FUERA_CALIDAD]: 'Hay gates para su peso, pero no para su calidad.',
+  [FUERA_CALIBRE]: 'Ninguna gate recibe ese peso.',
+  [CON_GATE]: 'Había una gate para su peso y su calidad. Causa sin determinar.',
+  [CON_GATE_CIERRE]: 'Su gate había cerrado hasta 20 s antes.',
+}
+/** El desglose de un motivo; lo que tenía gate va aparte, al final (Orel, 08-12). */
+function Desglose({ det }: { det: Array<{ r: string; n: number }> }) {
+  const conGate = (r: string) => r === CON_GATE || r === CON_GATE_CIERRE
+  const grupos = [det.filter((q) => q.n > 0 && !conGate(q.r)), det.filter((q) => conGate(q.r) && (q.n > 0 || q.r === CON_GATE))]
+  return (
+    <>
+      {grupos.map((g, i) => g.length > 0 && (
+        <div key={i} className="mb-1.5 border-l-2 border-border pl-2">
+          {g.map((q) => (
+            <div key={q.r} className="py-0.5">
+              <p className="flex justify-between gap-x-2 text-foreground"><span>{q.r}</span><span>{milesPunto(q.n)}</span></p>
+              {EXPLICA[q.r] && q.n > 0 && <p className="text-[13px] leading-[18px]">{EXPLICA[q.r]}</p>}
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  )
+}
 
 /** Los botones del P0: un tramo (su índice), el turno o las horas que se elijan. */
 const TURNO = -1
@@ -120,7 +146,7 @@ function ComoElGrader({ d, min, cerrado }: { d: P0Grader; min: GraderMinutos | n
           {x.motivos.map((m) => (
             <div key={m.r}>
               <Dato k={m.r} v={conPct(m.n)} />
-              {m.n > 0 && m.det.length > 0 && <div className="border-l-2 border-border pl-2">{m.det.filter((q) => q.n > 0).map((q) => <p key={q.r} className="flex justify-between gap-x-2 py-0.5"><span>{q.r}</span><span className="text-foreground">{milesPunto(q.n)}</span></p>)}</div>}
+              {m.n > 0 && <Desglose det={m.det} />}
             </div>
           ))}
           <div className="mt-1 border-t border-border pt-1">

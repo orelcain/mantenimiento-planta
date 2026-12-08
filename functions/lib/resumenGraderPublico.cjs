@@ -910,12 +910,57 @@ function motivoDe(q) {
   if (n) return MOTIVO_CANONICO[n] ?? q.motivo.trim();
   return q.dueno === "mantencion" ? FOTO : q.dueno === "seteo" ? FUERA : SIN_PESO;
 }
-function detalleDe(q) {
-  if (/^calidad d$/i.test(q.calidad) || q.causa === "calidad-d") return "Calidad D";
-  const calidad = /^(todas)?$/i.test(q.calidad) ? "Otras" : q.calidad;
-  if (q.causa === "sin-gate-peso") return `${calidad}, sin gate para su peso`;
-  if (q.causa === "calidad-sin-gate") return `${calidad}, sin gate para su calidad`;
-  return `${calidad}, con gate de su calibre`;
+var FUERA_CALIDAD = "Fuera de calidad";
+var FUERA_CALIBRE = "Fuera de calibre";
+var CON_GATE = "Con gate disponible";
+var CON_GATE_CIERRE = "Con gate disponible, posible cierre de gate";
+var SIN_DATOS = "Sin peso o calidad para saberlo";
+var PRUEBA_MS = 30 * 6e4;
+var CIERRE_MS = 2e4;
+var SEGURO_G = {
+  "2-4 lb": [1e3, 1835],
+  "4-6 lb": [1835, 2745],
+  "6-8 lb": [2745, 3665],
+  "8-10 lb": [3665, 4585],
+  "10-12 lb": [5100, 5495],
+  "12-UP lb": [5495, 8e3]
+};
+function detallador(piezas) {
+  const seteo = new SeteoInferido(piezas);
+  const porGate = /* @__PURE__ */ new Map();
+  const cierres = [];
+  for (const p of piezas) {
+    const t = Date.parse(p.ts);
+    if (esCierre(p)) cierres.push({ t, gate: p.gate });
+    else if (p.gate > 0 && p.cantidad > 0 && p.pesoKg != null) {
+      const l = porGate.get(p.gate) ?? [];
+      l.push({ t, g: p.pesoKg * 1e3 / p.cantidad, calibre: p.calibre, calidad: p.calidad });
+      porGate.set(p.gate, l);
+    }
+  }
+  const recibia = (gate, pr, t, g) => {
+    const s = SEGURO_G[pr.calibre];
+    if (s && g >= s[0] && g < s[1]) return true;
+    const cerca = porGate.get(gate).filter((x) => x.calibre === pr.calibre && x.calidad === pr.calidad && Math.abs(x.t - t) <= PRUEBA_MS);
+    const encierra = (l) => l.some((x) => x.g <= g) && l.some((x) => x.g >= g);
+    const despues = cerca.filter((x) => x.t > t);
+    return encierra(cerca.filter((x) => x.t <= t)) && (despues.length === 0 || encierra(despues));
+  };
+  return (q) => {
+    const g = q.kg * 1e3 / q.cantidad;
+    if (q.causa === null) return SIN_DATOS;
+    const t = Date.parse(q.ts);
+    const reciben = [];
+    for (const gate of porGate.keys()) {
+      const pr = seteo.programa(gate, t);
+      if (pr && q.calibres.includes(pr.calibre) && recibia(gate, pr, t, g)) reciben.push({ gate, calidad: pr.calidad });
+    }
+    const suyas = reciben.filter((x) => x.calidad === q.calidad);
+    if (suyas.length > 0) return suyas.every((x) => cierres.some((c) => c.gate === x.gate && t - c.t >= 0 && t - c.t <= CIERRE_MS)) ? CON_GATE_CIERRE : CON_GATE;
+    if (/^(calidad )?d$/i.test(q.calidad)) return FUERA_CALIDAD;
+    if (reciben.length === 0) return FUERA_CALIBRE;
+    return /^(todas|grado)?$/i.test(q.calidad) ? SIN_DATOS : FUERA_CALIDAD;
+  };
 }
 function puestasEnCero(piezas) {
   const c = piezas.filter(esCierre).map((p) => ({ ms: Date.parse(p.ts), g: p.gate }));
@@ -979,7 +1024,8 @@ function p0ComoGrader(piezas, p0) {
     }
     x.n[tramoDe(q.ts)] += q.cantidad;
   };
-  const det = [];
+  const det = [{ r: CON_GATE, n: ceros() }];
+  const detalleDe = detallador(piezas);
   const cod = [];
   const porMin = /* @__PURE__ */ new Map();
   for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, n: ceros() });
@@ -996,7 +1042,7 @@ function p0ComoGrader(piezas, p0) {
     if (!q.motivo) out.est += q.cantidad;
   }
   const suma = (x) => x.n.reduce((t, n) => t + n, 0);
-  if (det.length > 0) out.motivos[0].det = det.sort((x, y) => suma(y) - suma(x));
+  if (suma(out.motivos[0]) > 0) out.motivos[0].det = det.sort((x, y) => suma(y) - suma(x));
   out.cod = cod;
   out.ev = [...porMin].map(([k, n]) => `${k}:${n}`).join(",");
   return out;

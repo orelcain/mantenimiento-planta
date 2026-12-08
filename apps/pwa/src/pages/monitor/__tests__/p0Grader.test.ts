@@ -70,6 +70,38 @@ describe('P0 como la pantalla del Grader', () => {
     expect(minutoDelTurno('', min)).toBeNull()
   })
 
+  describe('detalle de «Fuera de límites»', () => {
+    type X = [min: number, gate: number, kg: number, calidad: string, calibre: string]
+    const x = ([min, gate, pesoKg, calidad, calibre]: X) => ({ ...pieza(min, gate), pesoKg, calidad, calibre, cadena: '' }) as PiezaEspejo
+    // G5 recibe 6-8 Premium; G8, 8-10 Premium hasta 4,58; G12, 10-12 Premium desde 5,00.
+    const gates: X[] = rango(0, 20).flatMap((m): X[] => [[m, 5, 3 + m / 100, 'Premium', '6-8 lb'], [m, 8, 4.38 + m / 100, 'Premium', '8-10 lb'], [m, 12, 5 + m / 100, 'Premium', '10-12 lb']])
+    const detalle = (kg: number, calidad: string, extra: X[] = [], cierre?: PiezaEspejo) => {
+      const piezas = [...[...gates, ...extra, [10.5, 0, kg, calidad, '0-2 lb'] as X].map(x), ...(cierre ? [cierre] : [])].sort((a, b) => (a.ts < b.ts ? -1 : 1))
+      const r = p0ComoGrader(piezas, clasificarP0(piezas, null).porPieza.map((q) => ({ ...q, motivo: 'Fuera de límites' })))
+      return r.motivos[0]!.det!.filter((d) => d.n[0]! > 0).map((d) => d.r)
+    }
+    it('hay gate para su peso, pero no para su calidad', () => {
+      expect(detalle(3.1, 'CALIDAD D')).toEqual(['Fuera de calidad'])
+      expect(detalle(3.1, 'Industrial')).toEqual(['Fuera de calidad'])
+    })
+    it('ninguna gate recibe ese peso, ni en el hueco entre dos calibres ni sobre el máximo', () => {
+      expect(detalle(1.4, 'Premium')).toEqual(['Fuera de calibre'])
+      expect(detalle(4.77, 'Premium')).toEqual(['Fuera de calibre'])
+      expect(detalle(4.77, 'Industrial')).toEqual(['Fuera de calibre'])
+      expect(detalle(10.6, 'Premium', [[3, 6, 6, 'Premium', '12-UP lb']])).toEqual(['Fuera de calibre'])
+    })
+    it('con gate solo si se prueba; si el límite cambió en medio, no', () => {
+      expect(detalle(3.1, 'Premium')).toEqual(['Con gate disponible'])
+      const antes: X[] = [[9, 8, 4.95, 'Premium', '8-10 lb']]
+      expect(detalle(4.77, 'Premium', antes)).toEqual(['Fuera de calibre'])
+      expect(detalle(4.77, 'Premium', [...antes, [12, 8, 4.9, 'Premium', '8-10 lb']])).toEqual(['Con gate disponible'])
+    })
+    it('si su única gate acababa de cerrar, es posible que sea por eso', () => {
+      expect(detalle(3.1, 'Premium', [], { ...pieza(10.4, 5), cantidad: 0, pesoKg: null, cadena: 'd	h	No aplicable	0' } as PiezaEspejo)).toEqual(['Con gate disponible, posible cierre de gate'])
+    })
+    it('sin peso no se adivina', () => expect(detalle(0, 'Premium')).toEqual(['Sin peso o calidad para saberlo']))
+  })
+
   it('la hora elegida cruza la medianoche', () => {
     const ini = Date.parse('2026-12-07T21:30:00.000Z')
     const min = graderPorMinuto([], ini, ini + 480 * MIN)!
