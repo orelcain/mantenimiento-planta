@@ -4,7 +4,7 @@
  * borde de arriba del lienzo, encabezado fijo de 49 px de alto, gráfico de 1.220 px de ancho; el globo mide de 250 a 430 px.
  */
 import { describe, expect, it } from 'vitest'
-import { GLOBO_AIRE_MARCA, GLOBO_SOBRE_FILA, ubicarGloboPc, type EntradaUbicacion } from '../globoPosicion'
+import { GLOBO_AIRE_MARCA, GLOBO_SOBRE_FILA, ladoGloboMinuto, ubicarGloboPc, type EntradaUbicacion, type LadoGlobo } from '../globoPosicion'
 
 const LIENZO_TOP = 170.75
 const FILA_TOP = 236
@@ -118,5 +118,60 @@ describe('ubicarGloboPc · bajado, el globo se corre a un lado para no tapar la 
       expect(u.lado).toBe('arriba')
       expect(u.left).toBe(Math.min(W - 8 - ANCHO, Math.max(8, marcaX - ANCHO / 2)))
     }
+  })
+})
+
+/**
+ * El globo del minuto a lo ancho (Orel, 08-12): al extremo opuesto del minuto señalado. Medidas de la captura de Orel: zoom «15 min» en un gráfico
+ * de 1.500 px (100 px por minuto) y el globo de 476 px (`.rv-gm`).
+ */
+describe('ladoGloboMinuto · el globo del minuto va al extremo opuesto del puntero', () => {
+  const G = 1500
+  const GW = 476
+  const PX = 100
+  const en = (x: number, previo: LadoGlobo | null = null, extra: { fijo?: boolean; anchoGrafico?: number } = {}) =>
+    ladoGloboMinuto({ x, anchoMinuto: PX, anchoGrafico: G, anchoGlobo: GW, previo, ...extra })
+  it('el minuto de la captura (10:04, a la derecha) deja el globo en el extremo izquierdo, lejos del minuto', () => {
+    /* Antes iba a 16 px del minuto (left 508): tapaba los 5 minutos anteriores al que se mira. Ahora quedan 524 px libres entre los dos. */
+    expect(en(1000)).toEqual({ lado: 'izq', left: 0, separacion: 524 })
+  })
+  it('con el minuto a la izquierda va al extremo derecho', () => {
+    expect(en(200)).toEqual({ lado: 'der', left: G - GW, separacion: 724 })
+  })
+  it('no salta al cruzar el centro: se queda en su extremo hasta que el minuto se le acerca', () => {
+    let lado: LadoGlobo | null = null
+    const lados: LadoGlobo[] = []
+    for (let x = 1300; x >= 0; x -= 100) { lado = en(x, lado).lado; lados.push(lado) }
+    /* De derecha a izquierda: quieto en la izquierda hasta que el minuto llega a su borde (476 + 24 = 500); ahí pasa a la derecha, una sola vez. */
+    expect(lados).toEqual(['izq', 'izq', 'izq', 'izq', 'izq', 'izq', 'izq', 'izq', 'izq', 'der', 'der', 'der', 'der', 'der'])
+    expect(en(700, 'izq').lado).toBe('izq')
+    expect(en(700, 'der').lado).toBe('der')
+  })
+  it('nunca tapa el minuto señalado y siempre queda dentro del gráfico (barrido de anchos, zooms y posiciones, en los dos sentidos)', () => {
+    for (const g of [980, 1100, 1220, 1500, 1900]) {
+      for (const px of [g / 60, g / 15]) {
+        const xs = Array.from({ length: Math.floor((g - px) / 10) + 1 }, (_, i) => i * 10)
+        for (const recorrido of [xs, [...xs].reverse()]) {
+          let lado: LadoGlobo | null = null
+          for (const x of recorrido) {
+            const u = ladoGloboMinuto({ x, anchoMinuto: px, anchoGrafico: g, anchoGlobo: GW, previo: lado })
+            lado = u.lado
+            expect(u.left).toBeGreaterThanOrEqual(0)
+            expect(u.left + GW).toBeLessThanOrEqual(g)
+            /* Mientras el gráfico mida al menos globo + minuto + globo, el globo no toca el minuto. */
+            if (g >= 2 * GW + px) expect(u.separacion).toBeGreaterThanOrEqual(0)
+          }
+        }
+      }
+    }
+  })
+  it('a 1366 × 768 (gráfico de ~980 px) va al extremo con más separación aunque ninguno tenga los 24 px de aire', () => {
+    /* Zoom «15 min» en 980 px: 65 px por minuto. En x = 480 el extremo izquierdo queda a 4 px del minuto y el derecho lo taparía 41 px. */
+    expect(ladoGloboMinuto({ x: 480, anchoMinuto: 65, anchoGrafico: 980, anchoGlobo: GW, previo: null })).toEqual({ lado: 'izq', left: 0, separacion: 4 })
+    expect(ladoGloboMinuto({ x: 420, anchoMinuto: 65, anchoGrafico: 980, anchoGlobo: GW, previo: null })).toEqual({ lado: 'der', left: 980 - GW, separacion: 19 })
+  })
+  it('fijado con un clic no cambia de extremo aunque el minuto se le acerque', () => {
+    expect(en(300, 'izq', { fijo: true })).toEqual({ lado: 'izq', left: 0, separacion: 300 - GW })
+    expect(en(300, 'izq').lado).toBe('der')
   })
 })

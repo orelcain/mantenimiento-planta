@@ -68,3 +68,49 @@ export function ubicarGloboPc(e: EntradaUbicacion): Ubicacion {
   }
   return { top: minimo, left: centrado, lado: 'bajado' }
 }
+
+// ── El globo del minuto: al extremo opuesto del puntero ─────────────────────
+
+/** Extremo del gráfico en que se apoya el globo del minuto. */
+export type LadoGlobo = 'izq' | 'der'
+/** Aire (px) entre el minuto señalado y el globo: más cerca que esto, el globo se cambia de extremo. */
+export const GLOBO_AIRE_MINUTO = 24
+
+export interface EntradaLado {
+  /** Borde izquierdo de la columna del minuto señalado dentro del área del gráfico, y su ancho (px). */
+  x: number
+  anchoMinuto: number
+  /** Ancho del área del gráfico y del globo (px). */
+  anchoGrafico: number
+  anchoGlobo: number
+  /** El extremo en que ya está (null: recién aparece). */
+  previo: LadoGlobo | null
+  /** Fijado con un clic: no cambia de extremo, para que no se escape al ir a tocarlo. */
+  fijo?: boolean
+}
+
+export interface LadoUbicado {
+  lado: LadoGlobo
+  /** `left` del globo dentro del área del gráfico. */
+  left: number
+  /** Px entre el globo y el minuto señalado; negativo si lo tapa (solo con el gráfico más angosto que globo + minuto + globo). */
+  separacion: number
+}
+
+/**
+ * Dónde va el globo del minuto a lo ancho (Orel, 08-12): en el EXTREMO del gráfico MÁS LEJANO al minuto señalado, para que no tape lo que se
+ * está mirando (el minuto, sus vecinos y las filas de abajo). Antes iba pegado al minuto (a 16 px) y tapaba justo eso.
+ *
+ * Se queda quieto mientras el puntero recorre el gráfico: solo se cambia de extremo cuando el minuto llega a `GLOBO_AIRE_MINUTO` px de él
+ * (sin eso saltaría de lado a lado al cruzar el centro). Fijado con un clic no se mueve. Con el gráfico angosto (1366 × 768) puede no haber
+ * un extremo con ese aire: va al de más separación, que sigue sin tapar el minuto mientras el gráfico mida al menos globo + minuto + globo.
+ */
+export function ladoGloboMinuto(e: EntradaLado): LadoUbicado {
+  const der = Math.max(0, e.anchoGrafico - e.anchoGlobo)
+  const left = (l: LadoGlobo) => (l === 'izq' ? 0 : der)
+  /** Px libres entre el globo, puesto en ese extremo, y el minuto. */
+  const separacion = (l: LadoGlobo) => (l === 'izq' ? e.x - e.anchoGlobo : der - (e.x + e.anchoMinuto))
+  const en = (l: LadoGlobo): LadoUbicado => ({ lado: l, left: left(l), separacion: separacion(l) })
+  if (e.previo && (e.fijo || separacion(e.previo) >= GLOBO_AIRE_MINUTO)) return en(e.previo)
+  return en(separacion('izq') >= separacion('der') ? 'izq' : 'der')
+}
