@@ -9,6 +9,7 @@
  */
 import type { PiezaEspejo } from '@/services/grader/espejo/espejoFilas'
 import { MOTIVO_CANONICO, normMotivo, type PiezaP0 } from '@/services/grader/espejo/motivoP0'
+import { SeteoInferido } from '@/services/grader/espejo/pescaVivo'
 import { esCierre } from './gatesPublicar'
 import type { GraderMinutos } from './tarjetasEvDatos'
 
@@ -55,13 +56,63 @@ function motivoDe(q: PiezaP0): string {
   return q.dueno === 'mantencion' ? FOTO : q.dueno === 'seteo' ? FUERA : SIN_PESO
 }
 
+/** El detalle de «Fuera de límites», como lo separó Orel (08-12). */
+export const FUERA_CALIDAD = 'Fuera de calidad'
+export const FUERA_CALIBRE = 'Fuera de calibre'
+export const CON_GATE = 'Con gate disponible'
+export const CON_GATE_CIERRE = 'Con gate disponible, posible cierre de gate'
+const SIN_DATOS = 'Sin peso o calidad para saberlo'
+
+/** Qué se mira de una gate, antes y después de la pieza, para creer que recibía su peso. */
+const PRUEBA_MS = 30 * 60_000
+/** En los «Puerta no preparada» del 30-11 al 07-12, la única gate había cerrado de 6 a 16 s antes en 7 de 13. */
+const CIERRE_MS = 20_000
+/**
+ * Lejos de los límites que se mueven (g): ahí basta el calibre de la gate. Fuera de esto hace falta prueba. Del 30-11 al 08-12, de 155
+ * piezas que por calibre «tenían gate», 139 pesaban 4,59 a 4,98 kg (hueco entre 8-10 y 10-12) y 15 estaban en los extremos.
+ */
+const SEGURO_G: Record<string, [number, number]> = {
+  '2-4 lb': [1000, 1835], '4-6 lb': [1835, 2745], '6-8 lb': [2745, 3665], '8-10 lb': [3665, 4585], '10-12 lb': [5100, 5495], '12-UP lb': [5495, 8000],
+}
+
 /** Por qué quedó fuera de límites, con lo que recibían las gates en ese momento. */
-function detalleDe(q: PiezaP0): string {
-  if (/^calidad d$/i.test(q.calidad) || q.causa === 'calidad-d') return 'Calidad D'
-  const calidad = /^(todas)?$/i.test(q.calidad) ? 'Otras' : q.calidad
-  if (q.causa === 'sin-gate-peso') return `${calidad}, sin gate para su peso`
-  if (q.causa === 'calidad-sin-gate') return `${calidad}, sin gate para su calidad`
-  return `${calidad}, con gate de su calibre`
+function detallador(piezas: readonly PiezaEspejo[]): (q: PiezaP0) => string {
+  const seteo = new SeteoInferido(piezas)
+  const porGate = new Map<number, Array<{ t: number; g: number; calibre: string; calidad: string }>>()
+  const cierres: Array<{ t: number; gate: number }> = []
+  for (const p of piezas) {
+    const t = Date.parse(p.ts)
+    if (esCierre(p)) cierres.push({ t, gate: p.gate })
+    else if (p.gate > 0 && p.cantidad > 0 && p.pesoKg != null) {
+      const l = porGate.get(p.gate) ?? []
+      l.push({ t, g: (p.pesoKg * 1000) / p.cantidad, calibre: p.calibre, calidad: p.calidad })
+      porGate.set(p.gate, l)
+    }
+  }
+  /** Recibió piezas más livianas y más pesadas, antes y también después (si le llegaron): el límite no cambió en medio. */
+  const recibia = (gate: number, pr: { calibre: string; calidad: string }, t: number, g: number): boolean => {
+    const s = SEGURO_G[pr.calibre]
+    if (s && g >= s[0] && g < s[1]) return true
+    const cerca = porGate.get(gate)!.filter((x) => x.calibre === pr.calibre && x.calidad === pr.calidad && Math.abs(x.t - t) <= PRUEBA_MS)
+    const encierra = (l: typeof cerca) => l.some((x) => x.g <= g) && l.some((x) => x.g >= g)
+    const despues = cerca.filter((x) => x.t > t)
+    return encierra(cerca.filter((x) => x.t <= t)) && (despues.length === 0 || encierra(despues))
+  }
+  return (q) => {
+    const g = (q.kg * 1000) / q.cantidad
+    if (q.causa === null) return SIN_DATOS
+    const t = Date.parse(q.ts)
+    const reciben: Array<{ gate: number; calidad: string }> = []
+    for (const gate of porGate.keys()) {
+      const pr = seteo.programa(gate, t)
+      if (pr && q.calibres.includes(pr.calibre) && recibia(gate, pr, t, g)) reciben.push({ gate, calidad: pr.calidad })
+    }
+    const suyas = reciben.filter((x) => x.calidad === q.calidad)
+    if (suyas.length > 0) return suyas.every((x) => cierres.some((c) => c.gate === x.gate && t - c.t >= 0 && t - c.t <= CIERRE_MS)) ? CON_GATE_CIERRE : CON_GATE
+    if (/^(calidad )?d$/i.test(q.calidad)) return FUERA_CALIDAD
+    if (reciben.length === 0) return FUERA_CALIBRE
+    return /^(todas|grado)?$/i.test(q.calidad) ? SIN_DATOS : FUERA_CALIDAD
+  }
 }
 
 /** Cuándo cerraron casi todas las gates a la vez: la hora del último cierre de cada tanda. `piezas` en orden. */
@@ -123,7 +174,9 @@ export function p0ComoGrader(piezas: readonly PiezaEspejo[], p0: readonly PiezaP
     if (!x) { x = { r, n: ceros() }; l.push(x) }
     x.n[tramoDe(q.ts)]! += q.cantidad
   }
-  const det: LineaP0[] = []
+  // «Con gate» va siempre, aunque sea 0: es la pregunta de Orel.
+  const det: LineaP0[] = [{ r: CON_GATE, n: ceros() }]
+  const detalleDe = detallador(piezas)
   const cod: string[] = []
   const porMin = new Map<string, number>()
   for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, n: ceros() })
@@ -140,7 +193,7 @@ export function p0ComoGrader(piezas: readonly PiezaEspejo[], p0: readonly PiezaP
     if (!q.motivo) out.est += q.cantidad
   }
   const suma = (x: LineaP0) => x.n.reduce((t, n) => t + n, 0)
-  if (det.length > 0) out.motivos[0]!.det = det.sort((x, y) => suma(y) - suma(x))
+  if (suma(out.motivos[0]!) > 0) out.motivos[0]!.det = det.sort((x, y) => suma(y) - suma(x))
   out.cod = cod
   out.ev = [...porMin].map(([k, n]) => `${k}:${n}`).join(',')
   return out
