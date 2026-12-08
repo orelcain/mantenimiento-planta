@@ -8,10 +8,11 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, CircleAlert, TriangleAlert } from 'lucide-react'
+import { Check, ChevronRight, CircleAlert, TriangleAlert } from 'lucide-react'
 import { aWallClockMs } from '@/lib/horaDePlanta'
 import { coma1, milesPunto } from '@/services/grader/espejo/alertasGrader'
 import { cn } from '@/lib/utils'
+import { Sheet } from '@/components/piel/Sheet'
 import { useMovimientoReducido, useSistemaReducido } from './ampliarHooks'
 import { traerALaVista } from './bordeLibre'
 import { BIN_SUPUESTO, altoGates, calibreCorto, calidadLarga, dibujarGates, esAnchoPc, filasTotales, suavizarGates, type ColoresGates } from './gatesCanvas'
@@ -50,10 +51,11 @@ function descripcion({ e, edadS }: Vista): string {
 /** El P0 del turno, del mismo resumen que «Ritmo en vivo»: las dos tarjetas dicen lo mismo. */
 export interface P0Turno { g0: number; p0Pct: number | null; mantencionPz: number; seteoPz: number; p0Grader?: P0Grader; min?: GraderMinutos | null }
 
+const ROTULO = 'text-[15px] font-semibold leading-5 text-foreground'
 function Sub({ titulo, nota, children }: { titulo: string; nota?: string; children: ReactNode }) {
   return (
     <div className="v2-tarjeta min-w-0 rounded-card px-4 py-3 text-[13px] leading-[18px] text-muted-foreground">
-      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2"><h3 className="text-[15px] font-semibold leading-5 text-foreground">{titulo}</h3>{nota && <span>{nota}</span>}</div>
+      <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-2"><h3 className={ROTULO}>{titulo}</h3>{nota && <span>{nota}</span>}</div>
       {children}
     </div>
   )
@@ -97,7 +99,7 @@ function ComoElGrader({ d, min, cerrado }: { d: P0Grader; min: GraderMinutos | n
       {opciones.length > 1 && (
         <div className="mb-1.5 grid grid-cols-2 gap-1" role="group" aria-label="Tramo del P0">
           {opciones.map(([v, t], i) => (
-            <button key={v} type="button" aria-pressed={k === v} onClick={() => elegir(v)} className={cn('min-h-[44px] rounded-full px-2 text-[13px] font-medium', i === opciones.length - 1 && opciones.length % 2 === 1 && 'col-span-2', k === v ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground')}>{t}</button>
+            <button key={v} type="button" aria-pressed={k === v} onClick={() => elegir(v)} className={cn('min-h-[44px] rounded-full px-2 text-[13px] font-medium', i === opciones.length - 1 && opciones.length % 2 === 1 && 'col-span-2', k === v ? 'bg-primary text-primary-foreground' : 'bg-[var(--v2-reja)] text-foreground')}>{t}</button>
           ))}
         </div>
       )}
@@ -105,7 +107,7 @@ function ComoElGrader({ d, min, cerrado }: { d: P0Grader; min: GraderMinutos | n
         <div className="mb-1.5 grid grid-cols-2 gap-2">
           {([['Desde', desde, setDesde], ['Hasta', hasta, setHasta]] as const).map(([t, v, poner]) => (
             <label key={t} className="min-w-0">{t}
-              <input type="time" value={v} onChange={(ev) => poner(ev.target.value)} className="mt-0.5 block min-h-[44px] w-full min-w-0 rounded-[10px] bg-muted px-2 text-[15px] text-foreground" />
+              <input type="time" value={v} onChange={(ev) => poner(ev.target.value)} className="mt-0.5 block min-h-[44px] w-full min-w-0 rounded-[10px] bg-[var(--v2-reja)] px-2 text-[15px] text-foreground" />
             </label>
           ))}
           <p className="col-span-2">{error ?? (hasta ? 'Los dos minutos se cuentan.' : 'Sin «Hasta», cuenta hasta lo último leído.')}</p>
@@ -144,6 +146,33 @@ function P0DelTurno({ p0, cerrado = false }: { p0: P0Turno; cerrado?: boolean })
   )
 }
 
+/** El botón de la subtarjeta P0 y su hoja (Orel, 07-12): en el inicio queda solo el resumen. */
+function DetalleP0({ p0, cerrado = false, diezMin }: { p0: P0Turno | null; cerrado?: boolean; diezMin?: ReactNode }) {
+  const [abierta, setAbierta] = useState(false)
+  if (!p0 && !diezMin) return null
+  const grupo = 'rounded-card bg-card px-4 py-3'
+  return (
+    <>
+      <button type="button" aria-haspopup="dialog" aria-label="Ver detalle de P0" onClick={() => setAbierta(true)} className="-mb-2 mt-1 flex min-h-[44px] w-full items-center justify-between border-t border-border text-[15px] font-medium text-primary">
+        Ver detalle<ChevronRight className="h-4 w-4" aria-hidden />
+      </button>
+      <Sheet open={abierta} onClose={() => setAbierta(false)} title="Detalle de P0" surface="grouped" presentacionPC="compacta">
+        <div className="v2-vars v2-piel space-y-3 pb-4 text-[15px] leading-5 tabular-nums text-muted-foreground">
+          {p0 && (
+            <div className={grupo}>
+              <h3 className={cn(ROTULO, 'mb-2')}>Por motivo</h3>
+              {!p0.p0Grader && <Dato k="Turno" v={textoTurno(p0)} />}
+              <P0DelTurno p0={p0} cerrado={cerrado} />
+            </div>
+          )}
+          {diezMin && <div className={grupo}>{diezMin}</div>}
+        </div>
+      </Sheet>
+    </>
+  )
+}
+const textoTurno = (p0: P0Turno) => `${milesPunto(p0.g0)}${p0.p0Pct == null ? '' : ` · ${coma1(p0.p0Pct)} %`}`
+
 function SubLotes({ pub }: { pub: GatesPublico }) {
   const lotes = lotesLeidos(pub)
   const uno = lotes[0]
@@ -166,7 +195,7 @@ function GatesCierre({ a, p0 }: { a: GatesAbierto; p0: P0Turno | null }) {
   const gates = a.pub.g.slice(1)
   const mayor = Math.max(1, ...gates.map((q) => q.tot))
   return (
-    <div role="region" className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_300px] xl:grid-rows-[auto_1fr]" aria-label="Gates y P0 del turno cerrado">
+    <div role="region" className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_300px]" aria-label="Gates y P0 del turno cerrado">
       <div className="v2-tarjeta min-w-0 rounded-card px-2.5 py-3.5 lg:px-5 lg:py-4">
         <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
           <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates</h3>
@@ -189,16 +218,16 @@ function GatesCierre({ a, p0 }: { a: GatesAbierto; p0: P0Turno | null }) {
         </ul>
         <p className="mt-2 text-[13px] leading-[18px] text-muted-foreground">Piezas del turno por gate, con el último calibre y calidad de cada una.</p>
       </div>
-      {p0 && (
-        <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+      <div className="grid min-w-0 content-start gap-3 sm:grid-cols-2 xl:grid-cols-1">
+        {p0 && (
           <Sub titulo="P0" nota="turno">
             <p className="text-[22px] font-semibold leading-7 text-foreground">{p0.p0Pct == null ? '—' : `${coma1(p0.p0Pct)} %`}</p>
             <p>{milesPunto(p0.g0)} pz en el turno</p>
-            <div className="mt-1.5 border-t border-border pt-1.5"><P0DelTurno p0={p0} cerrado /></div>
+            <DetalleP0 p0={p0} cerrado />
           </Sub>
-        </div>
-      )}
-      <div className="min-w-0"><SubLotes pub={a.pub} /></div>
+        )}
+        <SubLotes pub={a.pub} />
+      </div>
     </div>
   )
 }
@@ -304,6 +333,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
   const aviso = !atrasada && v?.nivel ? v : null
   const Icono = aviso?.nivel === 'mal' ? TriangleAlert : CircleAlert
   const colorAviso = aviso?.nivel === 'mal' ? 'var(--v2-mal-texto)' : 'var(--v2-atento-texto)'
+  const nota10 = atrasada && e ? `10 min hasta las ${hhmm(e.tMs)}` : 'últimos 10 min'
   const estimado = e?.gates.some((q, g) => g > 0 && q.meta == null && q.bin > 0)
   return (
     <>
@@ -322,7 +352,7 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
         </div>,
         lugarAviso,
       )}
-      <div role="region" ref={seccion} className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_300px] xl:grid-rows-[auto_1fr]" aria-label="Gates y P0">
+      <div role="region" ref={seccion} className="grid min-w-0 gap-3 tabular-nums xl:grid-cols-[minmax(0,1fr)_300px]" aria-label="Gates y P0">
         <div className="v2-tarjeta min-w-0 rounded-card px-2.5 py-3.5 lg:px-5 lg:py-4">
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-0.5 text-[13px] leading-[18px] text-muted-foreground">
             <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Gates</h3>
@@ -351,29 +381,25 @@ function GatesEnVivo({ gates, turno, p0 }: Props) {
             Arriba, piezas desde el último cierre. Línea gris: cierre. Abajo, pz/min, calibre, calidad y total a gates del turno{e && e.lotes.length > 1 ? ' y por lote' : ''}.{estimado ? ` Azul claro: aún no se sabe con cuántas cierra; se llena contra ${BIN_SUPUESTO}.` : ''}{pc ? '' : ' P, Premium; I, Industrial.'}
           </p>
         </div>
-        <div className="min-w-0 xl:col-start-2 xl:row-span-2 xl:row-start-1">
-          <Sub titulo="P0" nota={atrasada && e ? `10 min hasta las ${hhmm(e.tMs)}` : 'últimos 10 min'}>
+        <div className="grid min-w-0 content-start gap-3 sm:grid-cols-2 xl:grid-cols-1">
+          <Sub titulo="P0" nota={nota10}>
             <p className="text-[22px] font-semibold leading-7 text-foreground">{e?.p0.pct == null ? '—' : `${coma1(e.p0.pct)} %`}</p>
             {e && <p>{milesPunto(e.p0.n)} de {milesPunto(e.p0.total)} pz</p>}
-            {e && e.causas.length > 0 && (
-              <ul className="mt-1" aria-label="Causas de P0 en 10 minutos">
-                {e.causas.slice(0, 4).map((c) => (
-                  <li key={`${c.dueno}${c.rotulo}`} className="flex items-baseline gap-1.5">
-                    <i className={cn('inline-block h-2 w-2 shrink-0', c.dueno === 'mantencion' ? 'rounded-[2px]' : 'rounded-full')} style={{ background: COLOR_DUENO[c.dueno] }} title={DUENO[c.dueno]} aria-label={DUENO[c.dueno]} role="img" />
-                    <span className="min-w-0 flex-1">{c.rotulo}</span><b className="font-semibold text-foreground">{c.n}</b>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {p0 && (
-              <div className="mt-1.5 border-t border-border pt-1.5">
-                {!p0.p0Grader && <Dato k="Turno" v={`${milesPunto(p0.g0)}${p0.p0Pct == null ? '' : ` · ${coma1(p0.p0Pct)} %`}`} />}
-                <P0DelTurno p0={p0} />
-              </div>
-            )}
+            {p0 && <Dato k="Turno" v={textoTurno(p0)} />}
+            <DetalleP0 p0={p0} diezMin={e && e.causas.length > 0 && (
+              <>
+                <h3 className={cn(ROTULO, 'mb-1')}>{atrasada ? `Los ${nota10}` : 'Últimos 10 min'}</h3>
+                <ul aria-label="Causas de P0 en 10 minutos">
+                  {e.causas.slice(0, 4).map((c) => (
+                    <li key={`${c.dueno}${c.rotulo}`} className="flex items-baseline gap-1.5 py-0.5">
+                      <i className={cn('inline-block h-2 w-2 shrink-0', c.dueno === 'mantencion' ? 'rounded-[2px]' : 'rounded-full')} style={{ background: COLOR_DUENO[c.dueno] }} title={DUENO[c.dueno]} aria-label={DUENO[c.dueno]} role="img" />
+                      <span className="min-w-0 flex-1">{c.rotulo}</span><b className="font-semibold text-foreground">{c.n}</b>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )} />
           </Sub>
-        </div>
-        <div className="grid min-w-0 content-start gap-3 sm:grid-cols-2">
           <Sub titulo="Próximos cierres">
             {!atrasada && e && e.prox.length > 0
               ? e.prox.slice(0, 3).map((p) => <Dato key={p.g} k={`G${p.g}`} v={p.min < 1 ? 'menos de 1 min' : `~${Math.round(p.min)} min`} />)
