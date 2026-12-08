@@ -19,7 +19,7 @@ export interface Hecho { k: string; /** Rótulo para el celular (2 columnas de ~
 export function Rica({ titulo, icono, n, u, flote, veredicto, tono = 'neutro', dibujo, ancho = false, hechos, onAbrir }: { titulo: string; icono: ReactNode; n: string; u: string; flote?: ReactNode; veredicto?: ReactNode; tono?: Tono; dibujo?: ReactNode; /** El dibujo bajo la cifra, a todo el ancho (cifras vivas). */ ancho?: boolean; hechos: Array<Hecho | null>; onAbrir: () => void }) {
   const lista = hechos.filter((h): h is Hecho => h != null)
   return (
-    <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className="rica v2-tarjeta group flex min-w-0 flex-col rounded-card p-3 text-left transition-[transform,opacity] duration-200 hover:-translate-y-0.5 active:opacity-70 lg:p-4">
+    <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className={cn('rica v2-tarjeta group flex min-w-0 flex-col rounded-card p-3 text-left transition-[transform,opacity] duration-200 hover:-translate-y-0.5 active:opacity-70 lg:p-4', ancho && 'rica-viva')}>
       <span className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-primary">{icono}</span><span className="leading-tight">{titulo}</span></span>
         <Capas />

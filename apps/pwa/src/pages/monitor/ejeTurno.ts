@@ -725,7 +725,12 @@ const MEDIDAS: Record<TamanoGrafico, { lab: number; der: number; acum: number; b
 }
 
 /** Con «Gates y P0» en la misma pantalla del PC (Orel, 07-12): todo más bajo y el acumulado usa lo que sobre (`unaPantalla.ts`). */
-const UNA_PANTALLA = { lab: 88, der: 128, barras: 38, p0: 30, ev: 11, carril: 26, tira: 8, micro: 11 }
+const UNA_PANTALLA = { barras: 38, p0: 30, ev: 11, carril: 26, tira: 8, micro: 11 }
+/** El segundo grado, para pantallas de 725 a 900 px de alto. Las filas no bajan de 22: es lo que piden sus dos renglones de 11 px. */
+const APRETADO = { barras: 28, p0: 30, ev: 11, carril: 22, tira: 6, micro: 11 }
+
+const SEP = { barras: 16, p0: 14, filas: 10, fila: 3, paradas: 6, eje: 8 }
+const SEP_APRETADO = { barras: 10, p0: 12, filas: 6, fila: 2, paradas: 4, eje: 6 }
 
 export interface Diseno {
   tam: TamanoGrafico
@@ -756,29 +761,30 @@ export interface Diseno {
  * horas (18). Con `conP0`, la fila «Puerta 0» va a 14 px bajo las barras. Con 3 Baader y carril «Micro» da 584 / 405 / 386 px a 1920 / 1366 / 375. Sin serie por minuto no hay barras
  * ni filas (solo +16); sin `conMicro` no hay carril «Micro».
  */
-export function disenar(w: number, tam: TamanoGrafico, nMaquinas: number, conBarras: boolean, conMicro = false, conP0 = false, acumPantalla: number | null = null): Diseno {
-  const m = acumPantalla == null ? MEDIDAS[tam] : { ...UNA_PANTALLA, acum: acumPantalla }
+export function disenar(w: number, tam: TamanoGrafico, nMaquinas: number, conBarras: boolean, conMicro = false, conP0 = false, acumPantalla: number | null = null, apretado = false): Diseno {
+  const m = acumPantalla == null ? MEDIDAS[tam] : { ...MEDIDAS[tam], ...(apretado ? APRETADO : UNA_PANTALLA), acum: acumPantalla }
   const pt = 10
+  const s = acumPantalla != null && apretado ? SEP_APRETADO : SEP
   let y = pt + m.acum
   let barras: Diseno['barras'] = null
   if (conBarras) {
-    y += 16
+    y += s.barras
     barras = { y0: y, h: m.barras }
     y += m.barras
   }
   let p0: Diseno['p0'] = null
   if (conBarras && conP0) {
-    p0 = { y0: y + 14, h: m.p0 }
+    p0 = { y0: y + s.p0, h: m.p0 }
     y = p0.y0 + m.p0
   }
   const filas = conBarras ? nMaquinas : 0
   const carriles: Diseno['carriles'] = []
   if (filas > 0) {
-    y += 10
-    for (let i = 0; i < filas; i++) carriles.push({ y0: y + i * (m.carril + 3), h: m.carril })
-    y += filas * m.carril + (filas - 1) * 3
+    y += s.filas
+    for (let i = 0; i < filas; i++) carriles.push({ y0: y + i * (m.carril + s.fila), h: m.carril })
+    y += filas * m.carril + (filas - 1) * s.fila
   }
-  y += conBarras ? 6 : 16
+  y += conBarras ? s.paradas : 16
   const paradas = { y0: y, h: m.ev }
   let fondo = paradas.y0 + m.ev
   let micro: Diseno['micro'] = null
@@ -786,7 +792,7 @@ export function disenar(w: number, tam: TamanoGrafico, nMaquinas: number, conBar
     micro = { y0: fondo + 4, h: m.micro }
     fondo = micro.y0 + m.micro
   }
-  const ejeX = fondo + 8
+  const ejeX = fondo + s.eje
   const pr = m.der + (tam === 'chico' ? 4 : 0)
   return { tam, pl: m.lab, pr, plotW: Math.max(40, w - m.lab - pr), pt, acum: { y0: pt, h: m.acum }, barras, p0, carriles, tira: m.tira, paradas, micro, ejeX, alto: ejeX + 18 }
 }
