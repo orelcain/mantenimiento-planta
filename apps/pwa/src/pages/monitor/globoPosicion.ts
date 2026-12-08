@@ -68,3 +68,56 @@ export function ubicarGloboPc(e: EntradaUbicacion): Ubicacion {
   }
   return { top: minimo, left: centrado, lado: 'bajado' }
 }
+
+// ── El globo del minuto: al extremo opuesto del puntero ─────────────────────
+
+/** Extremo del gráfico en que se apoya el globo del minuto. */
+export type LadoGlobo = 'izq' | 'der'
+/** Aire (px) entre el minuto señalado y el globo: más cerca que esto, el globo se cambia de extremo. */
+export const GLOBO_AIRE_MINUTO = 24
+/** Aire (px) entre el minuto y el globo cuando el gráfico es angosto y el globo va junto al minuto. */
+const GLOBO_JUNTO_AL_MINUTO = 16
+
+export interface EntradaLado {
+  /** Borde izquierdo de la columna del minuto señalado dentro del área del gráfico, y su ancho (px). */
+  x: number
+  anchoMinuto: number
+  /** Ancho del área del gráfico y del globo (px). */
+  anchoGrafico: number
+  anchoGlobo: number
+  /** El extremo en que ya está (null: recién aparece). */
+  previo: LadoGlobo | null
+  /** Fijado con un clic: no cambia de extremo, para que no se escape al ir a tocarlo. */
+  fijo?: boolean
+}
+
+export interface LadoUbicado {
+  lado: LadoGlobo
+  /** `left` del globo dentro del área del gráfico. */
+  left: number
+  /** `false`: el gráfico es tan angosto que el globo no cabe en ningún extremo sin tocar el minuto, y va junto a él. */
+  enExtremo: boolean
+}
+
+/**
+ * Dónde va el globo del minuto a lo ancho (Orel, 08-12): en el EXTREMO OPUESTO al minuto señalado, para que no tape lo que se está mirando
+ * (el minuto, sus vecinos y las filas de abajo). Antes iba pegado al minuto (a 16 px) y tapaba justo eso.
+ *
+ * Se queda quieto mientras el puntero recorre el gráfico: solo se cambia de extremo cuando el minuto llega a `GLOBO_AIRE_MINUTO` px de él
+ * (sin eso saltaría de lado a lado al cruzar el centro). Fijado con un clic no se mueve. Con el gráfico tan angosto que no cabe en ningún
+ * extremo sin tocar el minuto, va junto al minuto, como antes.
+ */
+export function ladoGloboMinuto(e: EntradaLado): LadoUbicado {
+  const izq = 0
+  const der = Math.max(0, e.anchoGrafico - e.anchoGlobo)
+  const left = (l: LadoGlobo) => (l === 'izq' ? izq : der)
+  const libre = (l: LadoGlobo) => (l === 'izq' ? e.x >= e.anchoGlobo + GLOBO_AIRE_MINUTO : e.x + e.anchoMinuto <= der - GLOBO_AIRE_MINUTO)
+  if (e.previo && (e.fijo || libre(e.previo))) return { lado: e.previo, left: left(e.previo), enExtremo: true }
+  const opuesto: LadoGlobo = e.x + e.anchoMinuto / 2 >= e.anchoGrafico / 2 ? 'izq' : 'der'
+  const otro: LadoGlobo = opuesto === 'izq' ? 'der' : 'izq'
+  if (libre(opuesto)) return { lado: opuesto, left: left(opuesto), enExtremo: true }
+  if (libre(otro)) return { lado: otro, left: left(otro), enExtremo: true }
+  const aLaIzquierda = e.x - e.anchoGlobo - GLOBO_JUNTO_AL_MINUTO
+  if (aLaIzquierda >= 0) return { lado: 'izq', left: aLaIzquierda, enExtremo: false }
+  return { lado: 'der', left: Math.max(0, Math.min(der, e.x + e.anchoMinuto + GLOBO_JUNTO_AL_MINUTO)), enExtremo: false }
+}

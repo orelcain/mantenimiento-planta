@@ -562,17 +562,6 @@ export function graderEnEje(args: { grader: GraderMinutos | null | undefined; se
   }
 }
 
-/**
- * Profundidad fija de cada vista (06-12): el nivel no crece al ir de lado (minuto → detención → Baader…).
- * Al abrir una vista se sacan de la pila las de igual o mayor profundidad; así el máximo es el nivel 5.
- */
-export const PROFUNDIDAD: Record<string, number> = {
-  piezas: 2, ritmo: 2, meta: 2, donde: 2,
-  p0: 3, gates: 3, peso: 3, lotes: 3, ev: 3, manual: 3, turnos: 3, mant: 3, tipo: 3, linea: 3, maq: 3, hora: 3, micro: 3,
-  hdet: 4, tramo: 4, min: 4,
-  paro: 5,
-  imputar: 6,
-}
 /** Un pedido desde «Ritmo en vivo» (06-12): abrir la hoja de las tarjetas en el minuto, la hora o la detención de `ms`. `n` cambia en cada toque. */
 export interface PedidoEv { tipo: 'min' | 'hora' | 'paro'; ms: number; n: number; paro?: ParoPedido }
 
@@ -610,14 +599,29 @@ export function pilaDePedido(p: Pick<PedidoEv, 'tipo' | 'ms' | 'paro'>, ctx: { h
   return hora ? ['ritmo', `hora:${hora.ms}`] : null
 }
 
-const prof = (id: string) => PROFUNDIDAD[id.split(':')[0]!] ?? 5
+/**
+ * La pila al abrir `x`: el camino tal cual se recorrió (Orel, 08-12). Abrir una vista la pone encima y «‹» vuelve EXACTAMENTE a la anterior,
+ * venga de donde venga. Si `x` ya está en el camino se vuelve a ella, así no se arma un círculo (detención → Baader → hora → la misma detención).
+ *
+ * Antes (06-12) cada vista tenía una profundidad fija y al abrir una se botaban del camino las de igual o mayor profundidad, para no pasar del
+ * nivel 5: desde el minuto 10:05, «A gates» botaba el minuto y la hora y «‹» llevaba a Ritmo. El tope ya no se fuerza reescribiendo el camino:
+ * sale de que el ícono de capas solo abre MÁS detalle de la misma cifra (ver `Fila` en `TarjetasEviscerado`).
+ */
+export function apilar(pila: readonly string[], x: string): string[] {
+  const ya = pila.findIndex((y) => sinSalto(y) === sinSalto(x))
+  return ya >= 0 ? pila.slice(0, ya + 1) : [...pila, x]
+}
 
-/** La pila al abrir `x`: si ya está, se vuelve a ella; si no, se quitan las vistas de su profundidad o más hondas. */
-export function apilar(pila: string[], x: string): string[] {
-  const ya = pila.indexOf(x)
-  if (ya >= 0) return pila.slice(0, ya + 1)
-  if (pila.length > 0 && prof(x) <= prof(pila[0]!)) return [x]
-  const out = [...pila]
-  while (out.length > 1 && prof(out[out.length - 1]!) >= prof(x)) out.pop()
-  return [...out, x]
+/** Marca de una vista abierta por un enlace «relacionado» (la flecha ›, no el ícono de capas): `>maq:2`. */
+export const SALTO = '>'
+export const sinSalto = (id: string) => (id.startsWith(SALTO) ? id.slice(SALTO.length) : id)
+
+/**
+ * El nivel de la vista de arriba (la tarjeta es el 1). Cada vista de detalle suma uno. Una «relacionada» no es un nivel más hondo: es otra rama,
+ * y arranca en su nivel propio, el 3 (tema › la Baader, o tema › la hora). Así el rótulo sigue siendo «de 5» aunque el camino para volver sea largo.
+ */
+export function nivelDe(pila: readonly string[]): number {
+  let n = 1
+  for (const x of pila) n = x.startsWith(SALTO) ? 3 : n + 1
+  return n
 }
