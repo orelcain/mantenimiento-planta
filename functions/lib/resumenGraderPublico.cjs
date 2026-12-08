@@ -901,7 +901,7 @@ var CERO_GATES = 10;
 var CERO_MS = 6e4;
 var FUERA = "Fuera de l\xEDmites";
 var FOTO = "No le\xEDdo por fotoc\xE9lula";
-var JUNTA = "Muy junta o muy larga";
+var JUNTA = "Too close or too long";
 var PUERTA = "Puerta no preparada";
 var SIN_PESO = "Sin peso";
 function motivoDe(q) {
@@ -924,10 +924,12 @@ function puestasEnCero(piezas) {
     const gates = /* @__PURE__ */ new Set();
     let j = i;
     for (; j < c.length && c[j].ms - c[i].ms < CERO_MS; j++) gates.add(c[j].g);
-    if (gates.size >= CERO_GATES) {
-      out.push(c[j - 1].ms);
-      i = j - 1;
-    }
+    if (gates.size < CERO_GATES) continue;
+    const fin = c[j - 1].ms;
+    const antes = piezas.filter((p) => p.cantidad > 0 && Date.parse(p.ts) <= fin).pop();
+    const despues = piezas.find((p) => p.cantidad > 0 && Date.parse(p.ts) > fin);
+    if (!antes?.lote || !despues?.lote || antes.lote === despues.lote) out.push(fin);
+    i = j - 1;
   }
   return out;
 }

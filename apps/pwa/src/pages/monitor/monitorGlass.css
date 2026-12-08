@@ -1427,3 +1427,13 @@ html[data-v2-capa] [data-glass='v2'] :is(.v2-tarjeta, .v2-ritmo > section, .v2-c
 .gm.movil .gm-tabla th, .gm.movil .gm-tabla td { padding-left: 5px; padding-right: 5px; }
 /* `contain: inline-size`: la leyenda es larga y, sin esto, su ancho de una sola línea ensancha la columna derecha y estrecha la izquierda (el globo se estiraba a 600-800 px). */
 .gm-ley-tri { display: flex; align-items: center; gap: 5px; font-size: 11px; line-height: 14px; margin-top: -4px; contain: inline-size; }
+
+/* Una pantalla de PC (`unaPantalla.ts`): las 4 tarjetas, «Ritmo en vivo» y «Gates y P0» sin desplazarse. */
+[data-una-pantalla].monitor-v2 { margin-top: -6px !important; gap: 10px; }
+[data-una-pantalla] .rica { padding: 8px 14px; }
+[data-una-pantalla] .rica-cuerpo { display: grid; grid-template-columns: minmax(0, max-content) minmax(120px, 1fr); align-items: center; column-gap: 16px; margin-top: 0; }
+[data-una-pantalla] .rica-dibujo { margin-top: 0; }
+[data-una-pantalla] .rica-dibujo > span > :first-child { height: 60px; }
+[data-una-pantalla] .rica-dibujo > span > :nth-child(2) { display: none; }
+[data-una-pantalla] .rica-veredicto { min-height: 0; max-width: 210px; }
+[data-una-pantalla] .rica-hechos { margin-top: 4px; padding-top: 4px; }

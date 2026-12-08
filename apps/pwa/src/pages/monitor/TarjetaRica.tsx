@@ -19,21 +19,21 @@ export interface Hecho { k: string; /** Rótulo para el celular (2 columnas de ~
 export function Rica({ titulo, icono, n, u, flote, veredicto, tono = 'neutro', dibujo, ancho = false, hechos, onAbrir }: { titulo: string; icono: ReactNode; n: string; u: string; flote?: ReactNode; veredicto?: ReactNode; tono?: Tono; dibujo?: ReactNode; /** El dibujo bajo la cifra, a todo el ancho (cifras vivas). */ ancho?: boolean; hechos: Array<Hecho | null>; onAbrir: () => void }) {
   const lista = hechos.filter((h): h is Hecho => h != null)
   return (
-    <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className="v2-tarjeta group flex min-w-0 flex-col rounded-card p-3 text-left transition-[transform,opacity] duration-200 hover:-translate-y-0.5 active:opacity-70 lg:p-4">
+    <button type="button" onClick={onAbrir} aria-label={`${titulo}: ${n} ${u}. Ver detalle, niveles 2 a 5`} className="rica v2-tarjeta group flex min-w-0 flex-col rounded-card p-3 text-left transition-[transform,opacity] duration-200 hover:-translate-y-0.5 active:opacity-70 lg:p-4">
       <span className="flex items-center justify-between gap-2 text-[13px] text-muted-foreground">
         <span className="flex min-w-0 items-center gap-1.5"><span className="shrink-0 text-primary">{icono}</span><span className="leading-tight">{titulo}</span></span>
         <Capas />
       </span>
-      <span className={cn('mt-1 block min-w-0', !ancho && 'xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-x-4')}>
+      <span className={cn('rica-cuerpo mt-1 block min-w-0', !ancho && 'xl:grid xl:grid-cols-[auto_minmax(0,1fr)] xl:items-center xl:gap-x-4')}>
         <span className="block min-w-0">
           <span className="block text-[24px] font-semibold leading-tight tabular-nums lg:text-[30px]">
             {flote ? <span className="inline-flex">{n}{flote}</span> : n} <small className="block text-[12px] font-normal leading-4 text-muted-foreground lg:inline lg:text-[13px]">{u}</small>
           </span>
-          {veredicto != null && <span className={cn('block text-[12px] font-semibold leading-[17px] tabular-nums lg:text-[13px] lg:leading-[18px]', ancho && 'min-h-[34px] lg:min-h-[36px] min-[1600px]:min-h-[18px]')} style={{ color: TONO[tono], fontWeight: tono === 'neutro' ? 400 : undefined }}>{veredicto}</span>}
+          {veredicto != null && <span className={cn('rica-veredicto block text-[12px] font-semibold leading-[17px] tabular-nums lg:text-[13px] lg:leading-[18px]', ancho && 'min-h-[34px] lg:min-h-[36px] min-[1600px]:min-h-[18px]')} style={{ color: TONO[tono], fontWeight: tono === 'neutro' ? 400 : undefined }}>{veredicto}</span>}
         </span>
-        {dibujo != null && <span className={cn('mt-1.5 block min-w-0', !ancho && 'xl:mt-0')}>{dibujo}</span>}
+        {dibujo != null && <span className={cn('rica-dibujo mt-1.5 block min-w-0', !ancho && 'xl:mt-0')}>{dibujo}</span>}
       </span>
-      <span className="mt-2 grid flex-1 grid-cols-2 content-start gap-x-3 gap-y-1.5 border-t border-border pt-2 min-[1600px]:grid-cols-4">
+      <span className="rica-hechos mt-2 grid flex-1 grid-cols-2 content-start gap-x-3 gap-y-1.5 border-t border-border pt-2 min-[1600px]:grid-cols-4">
         {lista.map((h) => (
           <span key={h.k} className="block min-w-0">
             <span className="block truncate text-[11px] leading-[14px] text-muted-foreground">{h.kCorto ? <><span className="sm:hidden">{h.kCorto}</span><span className="hidden sm:inline">{h.k}</span></> : h.k}</span>

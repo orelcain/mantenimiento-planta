@@ -28,7 +28,7 @@ describe('P0 como la pantalla del Grader', () => {
     expect(r.tramos).toEqual([{ d: '09:00', h: '09:59' }, { d: '10:40', h: '11:19' }])
     expect(r.pz).toEqual([60, 40])
     expect(r.kg).toEqual([168, 111])
-    expect(r.motivos.map((m) => [m.r, ...m.n])).toEqual([['Fuera de límites', 1, 1], ['No leído por fotocélula', 1, 1], ['Muy junta o muy larga', 1, 1], ['Puerta no preparada', 1, 0]])
+    expect(r.motivos.map((m) => [m.r, ...m.n])).toEqual([['Fuera de límites', 1, 1], ['No leído por fotocélula', 1, 1], ['Too close or too long', 1, 1], ['Puerta no preparada', 1, 0]])
     expect(r.motivos[0]!.det!.reduce((s, x) => s + x.n[0]! + x.n[1]!, 0)).toBe(2)
     expect(r.est).toBe(0)
   })
@@ -39,6 +39,8 @@ describe('P0 como la pantalla del Grader', () => {
     const con = (n: number) => [...rango(0, 50).map((m) => pieza(m, 5)), ...tanda(n), ...rango(50, 40).map((m) => pieza(m, m < 52 ? 0 : 5))]
     expect(puestasEnCero(con(12))).toEqual([Date.parse(cierre(49.62, 1).ts)])
     expect(puestasEnCero(con(9))).toEqual([])
+    // Si el lote cambia en ese cierre, el Grader sigue contando (07-12, 21:54).
+    expect(puestasEnCero(con(12).map((p) => (Date.parse(p.ts) >= T0 + 50 * MIN ? { ...p, lote: 'M' } : p)))).toEqual([])
     // Doce cierres repartidos en el turno no son una puesta en cero.
     expect(puestasEnCero(rango(1, 12).map((g) => cierre(g * 2, g)))).toEqual([])
     const piezas = con(12)

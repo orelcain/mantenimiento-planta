@@ -4,6 +4,7 @@
  *
  * El contador del Grader se pone en cero con el modo contrastación y al reiniciar la máquina (Orel, 07-12), casi siempre en una detención.
  * Ese momento no viene escrito, pero se deduce: casi todas las gates cierran a la vez, llenas o no (el 07-12 a las 12:19, las 12 en 8 s).
+ * Si el lote cambia en ese cierre, NO se puso en cero: a las 21:54 cerraron las 12 por el lote nuevo y el Grader siguió contando (foto de las 22:37).
  * El turno se corta ahí y en cada detención; el último tramo es el que se compara con la pantalla. El 07-12 calzaron las piezas a P0 (104), los kg (30.337) y las dos causas (0,91 % y 0,29 %).
  */
 import type { PiezaEspejo } from '@/services/grader/espejo/espejoFilas'
@@ -42,7 +43,8 @@ export interface RangoP0 { pz: number; kg: number; motivos: Array<{ r: string; n
 
 const FUERA = 'Fuera de límites'
 const FOTO = 'No leído por fotocélula'
-const JUNTA = 'Muy junta o muy larga'
+/** En inglés, como lo muestra el Grader. */
+const JUNTA = 'Too close or too long'
 const PUERTA = 'Puerta no preparada'
 const SIN_PESO = 'Sin peso'
 
@@ -70,7 +72,12 @@ export function puestasEnCero(piezas: readonly PiezaEspejo[]): number[] {
     const gates = new Set<number>()
     let j = i
     for (; j < c.length && c[j]!.ms - c[i]!.ms < CERO_MS; j++) gates.add(c[j]!.g)
-    if (gates.size >= CERO_GATES) { out.push(c[j - 1]!.ms); i = j - 1 }
+    if (gates.size < CERO_GATES) continue
+    const fin = c[j - 1]!.ms
+    const antes = piezas.filter((p) => p.cantidad > 0 && Date.parse(p.ts) <= fin).pop()
+    const despues = piezas.find((p) => p.cantidad > 0 && Date.parse(p.ts) > fin)
+    if (!antes?.lote || !despues?.lote || antes.lote === despues.lote) out.push(fin)
+    i = j - 1
   }
   return out
 }

@@ -55,6 +55,7 @@ import { lecturaDelMinuto, type BaaderMinuto } from './minutoPorDentro'
 import { etiquetaMaquina, paradasDetalle, type ParadaDetalle } from './ritmoVivo'
 import type { CuadroReloj, RelojDeDatos } from './useRelojDeDatos'
 import { useZoomGesto, type Ventana } from './useZoomGesto'
+import { useAcumPantalla } from './unaPantalla'
 import { FranjaRango } from './FranjaRango'
 import { ADELANTO_MAX_MIN, graderHasta, tDelCuadro } from './graderReloj'
 import { MEDIO_CON_HORA, barrasP0, graderEnEje, minutosPorBarraP0, p0Seteo, peoresP0, textoP0, topeP0, type GraderEnEje, type GraderMinutos, type MinutoGrader, type ParoPedido } from './tarjetasEvDatos'
@@ -1622,6 +1623,8 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   const uid = useId().replace(/[^a-zA-Z0-9]/g, '')
   const tarjetaRef = useRef<HTMLElement>(null)
   const [medidor, { w }] = useTamano()
+  const acumPantalla = useAcumPantalla()
+  const unaPantalla = acumPantalla != null
   const [ampliada, setAmpliada] = useState(false)
   const tactil = useTactil()
   useAbrirPorClave(abrirCon, () => setAmpliada(true))
@@ -1721,7 +1724,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
         .filter((q) => { const mn = (q.inicioMs - e.iniMs) / 60_000; return mn >= 0 && mn < totalMin && mn <= ultima.min })
       : []
     const esperadoLinea = conSerie && minuto.maquinas.every((q) => q.esperado != null) ? minuto.maquinas.reduce((a, q) => a + (varaEnMinuto(q, Date.parse(minuto.desde), Math.max(0, n - 1), e.perillas) ?? 0), 0) : null
-    const d = disenar(w, tamanoGrafico(w), maquinas.length, conSerie, conMicro, graderEje != null)
+    const d = disenar(w, tamanoGrafico(w), maquinas.length, conSerie, conMicro, graderEje != null, acumPantalla)
     const detalle = conMicro && minuto && pm ? detalleDeMinutos(maquinas, minuto.desde, n, pm) : null
     let enCurso: Modelo['enCurso'] = null
     if (conSerie && nCola >= 1 && cuadro.rep && cuadro.rep.animando) {
@@ -1735,7 +1738,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
       enCurso, cerrado: p.cerrado, unidad: e.unidad, micros, conMicro, microTotal: e.microTotal ?? null, detalle, graderEje,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- se rehace con cada lectura (`reloj.version`) y con los datos del turno
-  }, [w, e, totalMin, finReal, p.piezas, p.proyeccion, p.meta, p.cuota, p.curva, p.cerrado, detenida, aHora, cuotaEn, reloj.version])
+  }, [w, e, totalMin, finReal, p.piezas, p.proyeccion, p.meta, p.cuota, p.curva, p.cerrado, detenida, aHora, cuotaEn, reloj.version, acumPantalla])
 
   /* Con zoom, el dominio Y es el de los datos visibles en la ventana (hoy, ritmo de la meta, turno anterior, proyección);
      se recalcula cuando el hook publica la ventana (al frenar el paneo), no en cada píxel. En «Turno», igual que siempre. */
@@ -1994,7 +1997,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
   const resumen = `Hechas del turno: ${int(mostradas)}${p.meta ? ` de ${int(p.meta)}` : ''}${p.proyeccion != null && !p.cerrado ? `, al cierre ${int(p.proyeccion)}` : ''}. Debajo, el ritmo por minuto, cada Baader y las detenciones en las mismas horas.${modelo && modelo.micros.length > 0 ? resumenAccesibleMicro(modelo.micros.length) : ''}`
   const hayProy = modelo?.proy != null
   const titulo = (
-    <div className="min-w-0">
+    <div className={unaPantalla ? 'flex min-w-0 items-baseline gap-3' : 'min-w-0'}>
       <h3 className="text-[17px] font-semibold leading-[22px] text-foreground">Ritmo en vivo</h3>
       <p className="text-[13px] leading-[18px] text-muted-foreground">{sub}</p>
     </div>
@@ -2140,7 +2143,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
     <section
       ref={tarjetaRef}
       className="v2-tarjeta rv-grafico relative min-w-0 rounded-card"
-      style={{ padding: tam === 'grande' ? 24 : tam === 'medio' ? '16px 20px' : 16 }}
+      style={{ padding: unaPantalla ? '10px 20px' : tam === 'grande' ? 24 : tam === 'medio' ? '16px 20px' : 16 }}
       aria-label="Ritmo en vivo"
     >
       {chico ? (
@@ -2153,7 +2156,7 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2">{titulo}{leyenda}{segmentado}{botonAmpliar}</div>
       )}
 
-      <div ref={medidor} className="relative" style={{ marginTop: chico ? 12 : 10 }}>
+      <div ref={medidor} className="relative" style={{ marginTop: unaPantalla ? 0 : chico ? 12 : 10 }}>
         <div className="flex" style={modelo ? { height: modelo.d.alto } : undefined} role="img" aria-label={resumen}>
           {modelo && <RotulosIzq m={modelo} W={W} />}
           {/* Siempre montado: el hook engancha sus gestos (rueda, pellizco) una sola vez, al montar. */}
@@ -2197,7 +2200,8 @@ export function GraficoRitmoVivo({ p, e, reloj, ampliado, abrirCon, sinResumenMi
       )}
       {/* La franja de rango (spec §6): la ventana compartida del gráfico con sus dos asas; moverla acerca o aleja. */}
       {modeloBase && leyendaCarriles}
-      {modeloBase && (
+      {/* En una pantalla no va: quedan «1 h», «15 min», Ctrl + rueda y «Ampliar». */}
+      {modeloBase && !unaPantalla && (
         <div className="rv-rango-caja">
           <FranjaRango totalMin={totalMin} ventana={ventana} onVentana={alVentana} puntos={modeloBase.trazo} yMax={modeloBase.yMax} />
         </div>
