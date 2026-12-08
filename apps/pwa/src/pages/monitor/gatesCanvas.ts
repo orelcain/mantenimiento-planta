@@ -7,25 +7,31 @@ export interface ColoresGates { texto: string; gris: string; reja: string; acent
 
 /** Sobre este ancho van los rótulos completos (menos y «Industrial» se montan). */
 const ANCHO_PC = 860
-export const esAnchoPc = (ancho: number): boolean => ancho >= ANCHO_PC
+/** En una pantalla, con rótulos de 11 px y la columna de la izquierda más angosta, alcanza con esto. */
+const ANCHO_PC_UNA = 640
+export const esAnchoPc = (ancho: number, una = false): boolean => ancho >= (una ? ANCHO_PC_UNA : ANCHO_PC)
+/** `una` = en una pantalla de PC; `apretada` = además, con menos alto (`unaPantalla.ts`). */
+export type TalleGates = 'normal' | 'una' | 'apretada'
 /** La fila de la cinta, solo con movimiento. */
 const ALTO_CINTA = 26
 /** Lotes que se dibujan; con uno solo basta su fila. */
 const LOTES_VISTOS = 3
 export interface FilaTotal { rotulo: string; n: number[] }
 /** Piezas a gates: la fila del turno y una por lote (con un solo lote, una fila). Índice 0 = P0, no se dibuja. */
-export function filasTotales(s: EstadoGates): FilaTotal[] {
+export function filasTotales(s: EstadoGates, soloTurno = false): FilaTotal[] {
   const turno = { rotulo: 'Turno', n: s.totales }
-  return s.lotes.length < 2 ? [turno] : [turno, ...s.lotes.slice(0, LOTES_VISTOS).map((l) => ({ rotulo: l.lote || 'sin lote', n: l.n }))]
+  return soloTurno || s.lotes.length < 2 ? [turno] : [turno, ...s.lotes.slice(0, LOTES_VISTOS).map((l) => ({ rotulo: l.lote || 'sin lote', n: l.n }))]
 }
 /** La columna de rótulos de la izquierda (PC): cabe un lote y su total. */
 const IZQ_PC = 128
+const IZQ_ESTRECHA = 92
+/** En una pantalla estrecha: solo el total del turno (los lotes van en su subtarjeta). */
+export const soloFilaTurno = (ancho: number, talle: TalleGates): boolean => talle === 'apretada' || (talle === 'una' && ancho < ANCHO_PC)
 const ALTO_FILA_PC = 20
 const ALTO_FILA_CEL = 32
 const ALTO_FILA_UNA = 17
-/** `una` = en una pantalla de PC (`unaPantalla.ts`): más bajo. */
-export const altoGates = (ancho: number, cinta: boolean, filas = 1, una = false): number =>
-  (una && esAnchoPc(ancho) ? 153 + filas * ALTO_FILA_UNA : esAnchoPc(ancho) ? 216 + filas * ALTO_FILA_PC : 190 + filas * ALTO_FILA_CEL) + (cinta ? ALTO_CINTA : 0)
+export const altoGates = (ancho: number, cinta: boolean, filas = 1, talle: TalleGates = 'normal'): number =>
+  (talle !== 'normal' && esAnchoPc(ancho, true) ? (talle === 'apretada' ? 121 : 153) + filas * ALTO_FILA_UNA : esAnchoPc(ancho) ? 216 + filas * ALTO_FILA_PC : 190 + filas * ALTO_FILA_CEL) + (cinta ? ALTO_CINTA : 0)
 
 const HUELLA_MS = 180_000
 const MIN = 60_000
@@ -51,29 +57,33 @@ export function suavizarGates(previo: number[] | null, s: EstadoGates, paso: num
   return !previo || paso >= 1 ? lleno : lleno.map((x, i) => previo[i]! + (x - previo[i]!) * paso)
 }
 
+const columnaIzq = (W: number, una: boolean): number => (!esAnchoPc(W, una) ? 0 : W < ANCHO_PC ? IZQ_ESTRECHA : IZQ_PC)
 /** Centro y ancho de las gates 1 a 12 (el índice 0, P0, no tiene columna): todas iguales, reciban o no. */
-export function columnasGates(W: number): Array<{ cx: number; w: number } | null> {
-  const pc = esAnchoPc(W)
-  const izq = pc ? IZQ_PC : 0
-  const aire = pc ? 8 : 3
+export function columnasGates(W: number, una = false): Array<{ cx: number; w: number } | null> {
+  const pc = esAnchoPc(W, una)
+  const izq = columnaIzq(W, una)
+  const aire = !pc ? 3 : W < ANCHO_PC ? 5 : 8
   const n = N_GATES - 1
   const w = (W - izq - aire * (n - 1)) / n
   return [null, ...Array.from({ length: n }, (_, i) => ({ cx: izq + i * (w + aire) + w / 2, w }))]
 }
 
-export interface OpcionesGates { una?: boolean; caida: boolean; cinta: boolean; lleno: readonly number[]; /** Primer rótulo del eje: «ahora» o la hora de los datos. */ ahora: string; atrasada: boolean }
+export interface OpcionesGates { talle?: TalleGates; caida: boolean; cinta: boolean; lleno: readonly number[]; /** Primer rótulo del eje: «ahora» o la hora de los datos. */ ahora: string; atrasada: boolean }
 
 export function dibujarGates(x: CanvasRenderingContext2D, W: number, a: GatesAbierto, s: EstadoGates, tMs: number, C: ColoresGates, op: OpcionesGates): void {
-  const pc = esAnchoPc(W)
-  const una = pc && !!op.una
+  const talle = op.talle ?? 'normal'
+  const pc = esAnchoPc(W, talle !== 'normal')
+  const una = pc && talle !== 'normal'
+  /** Los rótulos de una columna estrecha: «Industrial» cabe a 11 px. */
+  const chica = pc && W >= ANCHO_PC ? 13 : 11
   const filaPc = una ? ALTO_FILA_UNA : ALTO_FILA_PC
-  const izq = pc ? IZQ_PC : 0
-  const col = columnasGates(W)
+  const izq = columnaIzq(W, talle !== 'normal')
+  const col = columnasGates(W, talle !== 'normal')
   const yCinta = 8
   const yBin = op.cinta ? ALTO_CINTA : 0
-  const hBin = una ? 38 : pc ? 44 : 38
+  const hBin = una ? (talle === 'apretada' ? 34 : 38) : pc ? 44 : 38
   const yH = yBin + hBin + 5
-  const hH = una ? 54 : pc ? 104 : 96
+  const hH = una ? (talle === 'apretada' ? 26 : 54) : pc ? 104 : 96
   const rad = pc ? 10 : 5
   const r = pc ? 3.5 : 2.6
   const caja = (cx: number, y: number, w: number, h: number) => { x.beginPath(); x.roundRect(cx - w / 2, y, w, h, Math.min(rad, w / 2)); x.fill() }
@@ -123,16 +133,16 @@ export function dibujarGates(x: CanvasRenderingContext2D, W: number, a: GatesAbi
     // Nombre y piezas desde el último cierre.
     x.fillStyle = callada ? C.gris : C.texto
     letra(pc ? 15 : 13, 600)
-    x.fillText(`${pc ? 'G' : ''}${g}`, cx, yBin + (una ? 16 : pc ? 18 : 16), w)
-    letra(pc ? 13 : 12)
-    x.fillText(`${milesPunto(q.bin)}${pc && q.meta ? `/${q.meta}` : ''}`, cx, yBin + (una ? 32 : pc ? 36 : 32), w)
+    x.fillText(`${pc ? 'G' : ''}${g}`, cx, yBin + (talle === 'apretada' && una ? 15 : una ? 16 : pc ? 18 : 16), w)
+    letra(pc ? (W >= ANCHO_PC ? 13 : 12) : 12)
+    x.fillText(`${milesPunto(q.bin)}${pc && q.meta ? `/${q.meta}` : ''}`, cx, yBin + (talle === 'apretada' && una ? 29 : una ? 32 : pc ? 36 : 32), w)
 
     let y = yH + hH + (una ? 16 : pc ? 20 : 16)
     x.fillStyle = muda ? C.mal : callada ? C.gris : C.texto
     letra(pc ? 15 : 12, 600)
     x.fillText(!pc && q.pzMin >= 9.95 ? String(Math.round(q.pzMin)) : coma1(q.pzMin), cx, y, w + 2)
     y += una ? 16 : pc ? 18 : 15
-    letra(pc ? 13 : 11)
+    letra(chica)
     x.fillStyle = C.gris
     if (q.calibre) {
       const c = calibreCorto(q.calibre)
@@ -142,7 +152,7 @@ export function dibujarGates(x: CanvasRenderingContext2D, W: number, a: GatesAbi
   }
   if (pc) {
     x.textAlign = 'left'
-    letra(13)
+    letra(chica)
     x.fillStyle = C.gris
     const rotulos: Array<[string, number]> = [[op.ahora, yH + 11], ...(una ? [] : [['1 min', yH + hH / 3 + 4], ['2 min', yH + (hH * 2) / 3 + 4]] as Array<[string, number]>), ['3 min', yH + hH - 2], ['pz/min', yH + hH + (una ? 16 : 20)]]
     for (const [t, y] of rotulos) x.fillText(t, 0, y)
@@ -151,7 +161,7 @@ export function dibujarGates(x: CanvasRenderingContext2D, W: number, a: GatesAbi
 
   // Totales del turno y por lote, bajo cada gate.
   const yTot = yH + hH + (una ? 53 : pc ? 61 : 51)
-  filasTotales(s).forEach((f, i) => {
+  filasTotales(s, soloFilaTurno(W, talle)).forEach((f, i) => {
     const total = milesPunto(f.n.slice(1).reduce((t, n) => t + n, 0))
     const y = yTot + (i + 1) * (pc ? filaPc : ALTO_FILA_CEL) - (pc ? 4 : 2)
     const yRot = pc ? y : y - 14

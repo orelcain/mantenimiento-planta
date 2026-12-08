@@ -1428,12 +1428,51 @@ html[data-v2-capa] [data-glass='v2'] :is(.v2-tarjeta, .v2-ritmo > section, .v2-c
 /* `contain: inline-size`: la leyenda es larga y, sin esto, su ancho de una sola línea ensancha la columna derecha y estrecha la izquierda (el globo se estiraba a 600-800 px). */
 .gm-ley-tri { display: flex; align-items: center; gap: 5px; font-size: 11px; line-height: 14px; margin-top: -4px; contain: inline-size; }
 
-/* Una pantalla de PC (`unaPantalla.ts`): las 4 tarjetas, «Ritmo en vivo» y «Gates y P0» sin desplazarse. */
-[data-una-pantalla].monitor-v2 { margin-top: -6px !important; gap: 10px; }
+/* Una pantalla de PC (`unaPantalla.ts`): aprieta lo necesario para mostrar lo máximo sin desplazarse. `data-apretado` es el segundo grado. */
+[data-una-pantalla].monitor-v2 { --una-aire: 10px; margin-top: -6px !important; gap: var(--una-aire); }
 [data-una-pantalla] .rica { padding: 8px 14px; }
 [data-una-pantalla] .rica-cuerpo { display: grid; grid-template-columns: minmax(0, max-content) minmax(120px, 1fr); align-items: center; column-gap: 16px; margin-top: 0; }
 [data-una-pantalla] .rica-dibujo { margin-top: 0; }
-[data-una-pantalla] .rica-dibujo > span > :first-child { height: 60px; }
-[data-una-pantalla] .rica-dibujo > span > :nth-child(2) { display: none; }
+/* Solo en vivo: el dibujo con su pie. Con el turno cerrado el segundo hijo es un dato (Ev 2). */
+[data-una-pantalla] .rica-viva .rica-dibujo > span > :first-child { height: 60px; }
+[data-una-pantalla] .rica-viva .rica-dibujo > span > :nth-child(2) { display: none; }
 [data-una-pantalla] .rica-veredicto { min-height: 0; max-width: 210px; }
 [data-una-pantalla] .rica-hechos { margin-top: 4px; padding-top: 4px; }
+[data-una-pantalla] .gates-una { grid-template-columns: minmax(0, 1fr) 550px; gap: var(--una-aire); }
+[data-una-pantalla] .gates-una .v2-tarjeta { padding-top: 10px; padding-bottom: 10px; }
+[data-una-pantalla] .gates-lado { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr); gap: var(--una-aire); }
+[data-apretado].monitor-v2 { --una-aire: 8px; }
+[data-apretado] .rv-banda { min-height: 0; padding-top: 4px; padding-bottom: 4px; }
+[data-apretado] .rv-banda-crono { font-size: 17px; line-height: 22px; }
+[data-apretado] .rica { padding: 6px 14px; }
+[data-apretado] .rica-cuerpo > :first-child > :first-child { font-size: 24px; line-height: 28px; }
+[data-apretado] .rica-viva .rica-dibujo > span > :first-child { height: 46px; }
+[data-apretado] .rica-hechos { margin-top: 3px; padding-top: 3px; }
+[data-apretado] .rica-hechos > span > :last-child { line-height: 17px; }
+[data-apretado] #aviso-gates > div, [data-apretado] #aviso-gates button { min-height: 36px; }
+[data-apretado] .gates-una .v2-tarjeta { padding-top: 6px; padding-bottom: 6px; }
+[data-apretado] .gates-lado .v2-tarjeta { line-height: 16px; }
+[data-apretado] .gates-lado .v2-tarjeta p { padding-top: 1px; padding-bottom: 1px; }
+[data-apretado] .gates-lado button { min-height: 30px; margin: 0; }
+/* Bajo 1900 de ancho la cifra y su unidad van a la izquierda del dibujo y el veredicto ocupa el renglón de abajo (si no, las horas de las barras se montan). */
+@media (max-width: 1899px) {
+  [data-una-pantalla] .rica-cuerpo { grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; }
+  [data-una-pantalla] .rica-cuerpo > :first-child { display: contents; }
+  [data-una-pantalla] .rica-cuerpo small { display: block; line-height: 16px; }
+  [data-una-pantalla] .rica-veredicto { grid-column: 1 / -1; grid-row: 2; max-width: none; }
+  [data-una-pantalla] .rica-hechos { grid-template-columns: repeat(4, auto); justify-content: space-between; column-gap: 6px; }
+}
+@media (max-width: 1599px) {
+  [data-una-pantalla] .gates-una { grid-template-columns: minmax(0, 1fr) 480px; }
+}
+@media (max-width: 1439px) {
+  [data-una-pantalla] .gates-una { grid-template-columns: minmax(0, 1fr) 430px; }
+  [data-una-pantalla] .gates-lado { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  [data-una-pantalla] .gates-una .v2-tarjeta { padding-left: 12px; padding-right: 12px; }
+}
+@media (max-width: 1199px) {
+  [data-una-pantalla] .rica-hechos { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-content: stretch; }
+  [data-una-pantalla] .rica-cuerpo { grid-template-columns: minmax(0, 1fr); }
+  [data-una-pantalla] .rica-cuerpo small { display: inline; }
+  [data-una-pantalla] .rica-veredicto { grid-row: auto; min-height: 36px; }
+}
