@@ -1931,6 +1931,170 @@ exports.espejoGraderIngesta = onRequest(
   }
 )
 
+// ==================== LECTOR SAP (fork del espejo; lógica pura en ./sapLector.js) ====================
+// Ingesta desde un PC de planta (lector SAP). Sin CORS; la autentica una llave. `puesto` = línea del espejo.
+const sapLectorMod = require('./sapLector')
+const SAP_TAMANO_MAX = 512 * 1024
+
+// Versión publicada por un admin (sapLectorVersion/actual) con caché corta.
+let sapVersionCache = { en: 0, doc: null }
+async function sapVersionPublicada() {
+  if (Date.now() - sapVersionCache.en < 60 * 1000) return sapVersionCache.doc
+  const snap = await db.collection('sapLectorVersion').doc('actual').get()
+  sapVersionCache = { en: Date.now(), doc: snap.exists ? snap.data() : null }
+  return sapVersionCache.doc
+}
+// Lector empaquetado: se lee en tiempo de ejecución, la primera vez que hace falta.
+let sapLectorCache = null
+function sapLectorIncluido() {
+  if (!sapLectorCache) sapLectorCache = sapLectorMod.lectorIncluido()
+  return sapLectorCache
+}
+
+// Canje del código de alta de un solo uso: crea la llave en sapLectorLlaves y la devuelve UNA vez.
+async function sapCanjeAlta(req, res) {
+  const val = sapLectorMod.validarAlta(req.body)
+  if (!val.ok) return res.status(400).json({ ok: false, error: val.error })
+  const altaHash = sapLectorMod.hashLlave(val.codigo)
+  const altaRef = db.collection('sapLectorAltas').doc(altaHash)
+  const llave = sapLectorMod.generarLlave()
+  const llaveHash = sapLectorMod.hashLlave(llave)
+  const motivo = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(altaRef)
+    const d = snap.exists ? snap.data() : null
+    const m = sapLectorMod.motivoAltaNoVigente(
+      d && { usada: d.usada, creadaEnMs: d.creadaEn && typeof d.creadaEn.toMillis === 'function' ? d.creadaEn.toMillis() : null },
+      Date.now(),
+    )
+    if (m) return m
+    tx.create(db.collection('sapLectorLlaves').doc(llaveHash), {
+      nombre: typeof d.nombre === 'string' ? d.nombre.slice(0, 60) : 'PC SAP',
+      puesto: sapLectorMod.puestoDeLlave(d),
+      creadaEn: FieldValue.serverTimestamp(),
+      creadaPor: typeof d.creadaPor === 'string' ? d.creadaPor : '',
+      revocada: false,
+      alta: altaHash.slice(0, 8),
+      equipo: val.equipo,
+    })
+    tx.update(altaRef, { usada: true, usadaEn: FieldValue.serverTimestamp(), equipo: val.equipo, llave: llaveHash.slice(0, 8) })
+    return ''
+  })
+  if (motivo) {
+    logger.warn('sapLectorIngesta: alta rechazada', altaHash.slice(0, 8), motivo)
+    return res.status(motivo === 'código desconocido' ? 401 : 403).json({ ok: false, error: motivo })
+  }
+  logger.info('sapLectorIngesta: alta canjeada', altaHash.slice(0, 8), '->', llaveHash.slice(0, 8))
+  return res.status(200).json({ ok: true, llave })
+}
+
+exports.sapLectorIngesta = onRequest(
+  { region: 'us-central1', maxInstances: 2 },
+  async (req, res) => {
+    if (req.method !== 'POST' && req.method !== 'GET') return res.status(405).json({ ok: false, error: 'método no permitido' })
+    const bytes = req.rawBody ? req.rawBody.length : Number(req.get('content-length') || 0)
+    if (bytes > SAP_TAMANO_MAX) return res.status(413).json({ ok: false, error: 'cuerpo mayor a 512 KB' })
+    if (req.method === 'POST' && req.body && typeof req.body === 'object' && 'alta' in req.body) {
+      try { return await sapCanjeAlta(req, res) } catch (e) {
+        logger.error('sapLectorIngesta alta error', e?.code || e?.name || 'desconocido')
+        return res.status(500).json({ ok: false, error: 'interno' })
+      }
+    }
+    const llave = sapLectorMod.extraerLlave(req.get('Authorization'))
+    if (!llave) return res.status(401).json({ ok: false, error: 'llave ausente o mal formada' })
+    const hash = sapLectorMod.hashLlave(llave)
+    const prefijo = hash.slice(0, 8) // nunca la llave en logs
+    try {
+      const llaveRef = db.collection('sapLectorLlaves').doc(hash)
+      const llaveSnap = await llaveRef.get()
+      if (!llaveSnap.exists) {
+        logger.warn('sapLectorIngesta: llave desconocida', prefijo)
+        return res.status(401).json({ ok: false, error: 'llave desconocida' })
+      }
+      const llaveDoc = llaveSnap.data()
+      if (llaveDoc.revocada === true) {
+        logger.warn('sapLectorIngesta: llave revocada', prefijo)
+        return res.status(403).json({ ok: false, detener: true })
+      }
+      const puesto = sapLectorMod.puestoDeLlave(llaveDoc)
+      // GET ?lector=<versión>: entrega el lector publicado (bytes exactos; el lector verifica el sha256).
+      if (req.method === 'GET') {
+        const pedida = String(req.query.lector || '')
+        const act = sapLectorMod.actualizacionVigente(await sapVersionPublicada(), sapLectorIncluido())
+        if (!act || act.version !== pedida) return res.status(404).json({ ok: false, error: 'versión no publicada' })
+        logger.info('sapLectorIngesta: lector entregado', prefijo, act.version)
+        res.set('Content-Type', 'application/octet-stream')
+        return res.status(200).send(sapLectorIncluido().bytes)
+      }
+      // Resultado de un pedido (sapLectorPedido/{puesto}) → sapLectorResultado/{docId}. No es latido.
+      if (req.body && typeof req.body === 'object' && 'sap' in req.body) {
+        const vs = sapLectorMod.validarSap(req.body)
+        if (!vs.ok) return res.status(400).json({ ok: false, error: vs.error })
+        const s = vs.datos
+        const docId = sapLectorMod.docSap(puesto, s.accion, s.tcode)
+        if (!docId) return res.status(400).json({ ok: false, error: 'resultado sin identificador' })
+        const batch = db.batch()
+        batch.set(db.collection('sapLectorResultado').doc(docId), {
+          equipo: s.equipo,
+          puesto,
+          pedido: s.pedido,
+          accion: s.accion,
+          tcode: s.tcode,
+          json: s.json,
+          error: s.error,
+          consola: s.consola,
+          host: s.host,
+          recibido: FieldValue.serverTimestamp(),
+          llave: prefijo,
+        })
+        batch.update(llaveRef, { ultimoUso: FieldValue.serverTimestamp() })
+        await batch.commit()
+        logger.info('sapLectorIngesta: resultado recibido', prefijo, s.accion, s.error || 'ok')
+        return res.status(200).json({ ok: true })
+      }
+      // Latido: sapLectorEstado/{puesto} + respuesta con la versión a instalar y el pedido vigente.
+      const vl = sapLectorMod.validarLatido(req.body)
+      if (!vl.ok) return res.status(400).json({ ok: false, error: vl.error })
+      const d = vl.datos
+      const batch = db.batch()
+      batch.set(db.collection('sapLectorEstado').doc(puesto), {
+        equipo: d.equipo,
+        version: d.version,
+        sapAbierto: d.sapAbierto,
+        corrida: d.corrida,
+        ultimo: d.ultimo,
+        log: d.log,
+        recibido: FieldValue.serverTimestamp(),
+        llave: prefijo,
+      })
+      batch.update(llaveRef, { ultimoUso: FieldValue.serverTimestamp() })
+      await batch.commit()
+      let actualizar = null
+      try { actualizar = sapLectorMod.actualizacionVigente(await sapVersionPublicada(), sapLectorIncluido(), d.version) } catch (e) {
+        logger.warn('sapLectorIngesta: sin versión publicada legible', e?.code || e?.name || 'desconocido')
+      }
+      // Pedido vigente (sapLectorPedido/{puesto}). Sin caché, try/catch: un fallo no tumba el latido.
+      let pedido = null
+      try {
+        const pp = await db.collection('sapLectorPedido').doc(puesto).get()
+        const p = pp.exists ? pp.data() : null
+        const t = p ? p.pedidoEn : null
+        pedido = sapLectorMod.sapPedidoVigente(
+          t && typeof t.toMillis === 'function' ? t.toMillis() : null,
+          p ? p.accion : null,
+          p ? p.tcode : '',
+          Date.now(),
+        )
+      } catch (e) {
+        logger.warn('sapLectorIngesta: pedido ilegible', e?.code || e?.name || 'desconocido')
+      }
+      return res.status(200).json({ ok: true, detener: false, ...(actualizar ? { actualizar } : {}), ...(pedido || {}) })
+    } catch (e) {
+      logger.error('sapLectorIngesta error', prefijo, e?.code || e?.name || 'desconocido')
+      return res.status(500).json({ ok: false, error: 'interno' })
+    }
+  }
+)
+
 /**
  * Grader en vivo del monitor público (07-12): cada lectura del PC de planta publica el resumen del turno en
  * `publicShiftMonitors/{token}/vivo/grader`, sin esperar el sync de Shoplogix (5 min). Es un documento chico aparte porque

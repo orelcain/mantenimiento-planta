@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "versionSap": "s1.0",
+ "accion": "adjuntar",
+ "inicio": "2026-12-08T12:04:57",
+ "pasivo": {
+  "host": "AMD64",
+  "instalado": "",
+  "sesionWinLector": 1,
+  "procesos": [],
+  "registro": {
+   "UserScripting": "",
+   "WarnOnAttach": "",
+   "WarnOnConnection": "",
+   "UserScriptingMaquina": "",
+   "UserScriptingMaquina64": ""
+  }
+ },
+ "adjunto": {
+  "estado": "sin-objeto",
+  "detalle": "429 No se puede crear el objeto"
+ },
+ "segundos": 0
+}

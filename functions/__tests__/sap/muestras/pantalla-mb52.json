@@ -1,0 +1,89 @@
+{
+ "v": 1,
+ "versionSap": "s1.0",
+ "accion": "pantalla",
+ "tcode": "MB52",
+ "inicio": "2026-12-08T12:04:57",
+ "pasivo": {
+  "host": "AMD64",
+  "instalado": "",
+  "sesionWinLector": 1,
+  "procesos": [],
+  "registro": {
+   "UserScripting": "",
+   "WarnOnAttach": "",
+   "WarnOnConnection": "",
+   "UserScriptingMaquina": "",
+   "UserScriptingMaquina64": ""
+  }
+ },
+ "adjunto": {
+  "estado": "ok",
+  "detalle": "",
+  "conexiones": [
+   {
+    "desc": "PRD - Productivo",
+    "apagadoServidor": false,
+    "sesiones": [
+     {
+      "id": "/app/con[0]/ses[0]",
+      "ocupada": false,
+      "sistema": "PRD",
+      "mandante": "300",
+      "usuario": "OPEREZ",
+      "idioma": "ES",
+      "transaccion": "MIGO",
+      "modo": "1"
+     }
+    ]
+   }
+  ],
+  "propia": {
+   "id": "/app/con[0]/ses[1]",
+   "inicio": "SESSION_MANAGER",
+   "cerrada": true
+  },
+  "menu": null,
+  "su56": null,
+  "tanteo": [
+   {
+    "tcode": "MB52",
+    "clase": "abierta",
+    "transaccion": "MB52",
+    "programa": "RM07MLBS",
+    "dynpro": "1000",
+    "titulo": "Pantalla de MB52",
+    "msg": {
+     "tipo": "",
+     "id": "",
+     "num": "",
+     "texto": ""
+    },
+    "objetos": [
+     {
+      "i": "wnd[0]/usr",
+      "t": "UserArea"
+     },
+     {
+      "i": "wnd[0]/usr/lblWERKS",
+      "t": "Label",
+      "x": "Centro"
+     },
+     {
+      "i": "wnd[0]/usr/ctxtWERKS-LOW",
+      "t": "CTextField",
+      "m": 1
+     },
+     {
+      "i": "wnd[0]/usr/pwdCLAVE",
+      "t": "PasswordField",
+      "m": 1
+     }
+    ],
+    "arbol": null
+   }
+  ],
+  "detenidoPor": ""
+ },
+ "segundos": 1
+}
