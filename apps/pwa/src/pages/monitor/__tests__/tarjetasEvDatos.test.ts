@@ -189,16 +189,18 @@ describe('Niveles del detalle: apilar', () => {
     let p = ['donde']
     for (const x of ['paro:3', 'maq:0', 'hdet:1', 'paro:3', 'maq:0', 'hdet:1', 'paro:3']) { p = apilar(p, x); expect(new Set(p).size).toBe(p.length) }
     expect(p).toEqual(['donde', 'paro:3'])
-    /* Abierta como relacionada (`>`) o como detalle, es la misma vista. */
-    expect(apilar(['donde', 'paro:3', '>maq:0', 'hdet:1'], 'maq:0')).toEqual(['donde', 'paro:3', '>maq:0'])
   })
-  it('el nivel no pasa de 5: una vista relacionada arranca su rama en el nivel 3', () => {
-    expect(nivelDe(['ritmo'])).toBe(2)
-    expect(nivelDe(['ritmo', 'hora:1', 'min:2', 'paro:7'])).toBe(5)
-    /* Detención › (relacionado) la Baader › esa causa en la Baader › otra detención: 3, 4 y 5, no 6, 7 y 8; y «‹» sigue volviendo por el camino entero. */
-    const camino = ['donde', 'hdet:1', 'paro:2', '>maq:0', 'tipo:micro:0', 'paro:9']
-    expect(camino.map((_, i) => nivelDe(camino.slice(0, i + 1)))).toEqual([2, 3, 4, 3, 4, 5])
-    expect(nivelDe(['piezas', 'lotes', '>hora:1', 'min:2'])).toBe(4)
+  it('el nivel es de la vista y no pasa de 5, aunque el camino para volver sea más largo', () => {
+    /* Contando pasos, este camino (todo con el ícono de capas) rotulaba la detención «Nivel 6». */
+    expect(['piezas', 'p0', 'hora:1', 'min:2', 'paro:7'].map(nivelDe)).toEqual([2, 3, 3, 4, 5])
+    /* Detención › la Baader › esa causa en la Baader › otra detención: 5, 3, 4 y 5; «‹» desanda el camino entero. */
+    expect(['donde', 'hdet:1', 'paro:2', 'maq:0', 'tipo:micro:0', 'paro:9'].map(nivelDe)).toEqual([2, 4, 5, 3, 4, 5])
+    expect(nivelDe('tipo:micro')).toBe(3)
+    expect(nivelDe('hdet:1:2')).toBe(4)
+    for (const id of ['piezas', 'ritmo', 'meta', 'donde', 'p0', 'gates', 'peso', 'lotes', 'ev:0', 'manual', 'turnos', 'mant', 'tipo:x', 'tipo:x:1', 'linea', 'maq:0', 'hora:1', 'micro', 'hdet:1', 'tramo:1:2', 'min:1', 'paro:1', 'imputar:1']) {
+      expect(nivelDe(id)).toBeGreaterThanOrEqual(2)
+      expect(nivelDe(id)).toBeLessThanOrEqual(5)
+    }
   })
 })
 
