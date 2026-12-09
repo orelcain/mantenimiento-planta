@@ -11,7 +11,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Button, PestanasSubrayadas, clasePestanaSubrayada } from '@/components/piel'
+import {
+  Button,
+  CampoBusqueda,
+  PestanasSubrayadas,
+  ThOrdenable,
+  clasePestanaSubrayada,
+  useOrden,
+  type ColumnaOrden,
+  type SentidoOrden,
+} from '@/components/piel'
 import { useToast } from '@/hooks/useToast'
 import { cn } from '@/lib/utils'
 import { nombreArea, type AnalisisIw39 } from '@/services/sap/analisisIw39'
@@ -79,6 +88,18 @@ const esPC = () => typeof window !== 'undefined' && typeof window.matchMedia ===
 function maquinasTexto(c: CandidatoCritico, areas: Areas): string {
   const nombres = c.maquinasA.slice(0, 2).map((m) => `${m.nombre} ${nombreArea(areas, m.ubicacion)}`.trim())
   return `${nombres.join(', ')}${c.maquinasA.length > 2 ? ' y otras' : ''}`
+}
+
+/** «Máquinas A donde se usó» de una fila (o «De seguro, sin consumo»). */
+function dondeTexto(f: FilaLista, areas: Areas): string {
+  const c = f.candidato
+  return c && c.maquinasA.length > 0 ? maquinasTexto(c, areas) : f.guardado?.origen === 'seguro' ? 'De seguro, sin consumo' : ''
+}
+
+/** Orden de la tabla: vive en `CriticosVista` para que ‹ › de la ficha siga lo que se vio. */
+interface OrdenLista {
+  sentidoDe: (id: string) => SentidoOrden | null
+  alternar: (id: string) => void
 }
 
 /** Cómo queda un repuesto con lo guardado: punto de pedido, mínimo y estado. */
@@ -199,7 +220,9 @@ function Lista({
   marcado,
   onAbrir,
   porFallaDe,
+  orden,
 }: {
+  orden: OrdenLista
   filas: FilaLista[]
   bandeja: Bandeja
   areas: Areas
@@ -238,7 +261,13 @@ function Lista({
     )
   }
   const pendientes = bandeja === 'pendientes'
-  const th = 'sticky top-0 z-[1] whitespace-nowrap border-b border-border bg-card px-3 py-2.5 text-left text-footnote font-medium text-muted-foreground first:pl-4 last:pr-4 lg:first:pl-6 lg:last:pr-6'
+  const th = 'sticky top-0 z-[1] whitespace-nowrap border-b border-border bg-card px-3 text-footnote font-medium text-muted-foreground first:pl-4 last:pr-4 lg:first:pl-6 lg:last:pr-6'
+  // Se llama como función, no como componente: un componente definido aquí se remontaría en cada render y el foco del teclado se perdería.
+  const celdaTh = (id: string, children: ReactNode, { derecha = false, className }: { derecha?: boolean; className?: string } = {}) => (
+    <ThOrdenable key={id} sentido={orden.sentidoDe(id)} onOrdenar={() => orden.alternar(id)} alinear={derecha ? 'right' : 'left'} className={cn(th, className)}>
+      {children}
+    </ThOrdenable>
+  )
   const td = 'border-b border-border px-3 py-2.5 align-top first:pl-4 last:pr-4 lg:first:pl-6 lg:last:pr-6'
   const soloAncho = 'hidden md:table-cell'
   return (
@@ -264,20 +293,20 @@ function Lista({
         </colgroup>
         <thead>
           <tr>
-            <th className={th}>Repuesto</th>
-            <th className={cn(th, soloAncho)}>Máquinas A donde se usó</th>
-            <th className={cn(th, 'text-right')}>Stock</th>
+            {celdaTh('repuesto', 'Repuesto')}
+            {celdaTh('maquinas', 'Máquinas A donde se usó', { className: soloAncho })}
+            {celdaTh('stock', 'Stock', { derecha: true })}
             {pendientes ? (
               <>
-                <th className={cn(th, soloAncho, 'text-right')}>Paradas</th>
-                <th className={cn(th, soloAncho, 'text-right')}>Días con salida</th>
-                <th className={cn(th, soloAncho, 'text-right')}>Máq. A</th>
-                <th className={cn(th, 'text-right')}>Usados</th>
+                {celdaTh('paradas', 'Paradas', { derecha: true, className: soloAncho })}
+                {celdaTh('dias', 'Días con salida', { derecha: true, className: soloAncho })}
+                {celdaTh('maquinasA', 'Máq. A', { derecha: true, className: soloAncho })}
+                {celdaTh('usados', 'Usados', { derecha: true })}
               </>
             ) : (
               <>
-                <th className={cn(th, 'text-right')}>Mínimo</th>
-                <th className={cn(th, 'text-right')}>Estado</th>
+                {celdaTh('minimo', 'Mínimo', { derecha: true })}
+                {celdaTh('estado', 'Estado', { derecha: true })}
               </>
             )}
           </tr>
@@ -286,7 +315,7 @@ function Lista({
           {filas.slice(0, cuantas).map((f) => {
             const c = f.candidato
             const marcada = f.material === marcado
-            const donde = c && c.maquinasA.length > 0 ? maquinasTexto(c, areas) : f.guardado?.origen === 'seguro' ? 'De seguro, sin consumo' : ''
+            const donde = dondeTexto(f, areas)
             const calc = pendientes ? null : calculo(porFallaDe(f.material), f.stock, f.guardado)
             return (
               <tr
@@ -417,6 +446,19 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
   const desplaza = useRef<HTMLDivElement>(null)
   const cabecera = useRef<HTMLElement>(null)
   const usoPorOrden = useMemo(() => new Map(f.usos.map((u) => [u.orden, u])), [f.usos])
+  const ordenUsos = useOrden(f.usos, [
+    { id: 'fecha', numero: true, valor: (u: UsoEnOrden) => u.fecha },
+    { id: 'trabajo', valor: (u: UsoEnOrden) => (u.orden ? u.texto || `Orden ${u.orden}` : 'Consumo sin orden') },
+    { id: 'maquina', valor: (u: UsoEnOrden) => u.maquina },
+    { id: 'clase', valor: (u: UsoEnOrden) => claseUso(u)?.texto },
+    { id: 'cantidad', numero: true, valor: (u: UsoEnOrden) => u.cantidad },
+  ])
+  // Función, no componente: así el botón no se remonta y conserva el foco.
+  const thUso = (id: string, children: ReactNode, className: string, derecha = false) => (
+    <ThOrdenable key={id} sentido={ordenUsos.sentidoDe(id)} onOrdenar={() => ordenUsos.alternar(id)} alinear={derecha ? 'right' : 'left'} className={className}>
+      {children}
+    </ThOrdenable>
+  )
   const detallePunto = (p: PuntoVida) => {
     const u = p.orden ? usoPorOrden.get(p.orden) : undefined
     return u ? { texto: u.texto, maquina: u.maquina, conParada: u.conParada } : undefined
@@ -690,15 +732,15 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
             <table className="mt-1 w-full border-collapse">
               <thead>
                 <tr className="text-left text-footnote font-medium text-muted-foreground">
-                  <th className="hidden whitespace-nowrap border-b border-border py-2.5 pr-3 font-medium md:table-cell">Fecha</th>
-                  <th className="border-b border-border py-2.5 pr-3 font-medium">Trabajo</th>
-                  <th className="hidden border-b border-border px-3 py-2.5 font-medium md:table-cell">Máquina</th>
-                  <th className="hidden border-b border-border px-3 py-2.5 font-medium md:table-cell">Clase</th>
-                  <th className="border-b border-border py-2.5 pl-3 text-right font-medium">Cant.</th>
+                  {thUso('fecha', 'Fecha', 'hidden whitespace-nowrap border-b border-border pr-3 font-medium md:table-cell')}
+                  {thUso('trabajo', 'Trabajo', 'border-b border-border pr-3 font-medium')}
+                  {thUso('maquina', 'Máquina', 'hidden border-b border-border px-3 font-medium md:table-cell')}
+                  {thUso('clase', 'Clase', 'hidden border-b border-border px-3 font-medium md:table-cell')}
+                  {thUso('cantidad', 'Cant.', 'border-b border-border pl-3 font-medium', true)}
                 </tr>
               </thead>
               <tbody>
-                {f.usos.map((u) => {
+                {ordenUsos.ordenadas.map((u) => {
                   const clase = claseUso(u)
                   const vista = u.orden !== '' && u.orden === ordenVista
                   return (
@@ -849,6 +891,27 @@ export function CriticosVista({ resumen, guardados, bodega, areas, hasta, fichaD
     filas = lista.map((g) => fila(g.material)).sort((x, y) => Number(x.stock > 0) - Number(y.stock > 0) || x.descripcion.localeCompare(y.descripcion))
   }
   filas = filas.filter(coincide)
+  const columnasOrden: ColumnaOrden<FilaLista>[] = [
+    { id: 'repuesto', valor: (f) => f.descripcion || f.material },
+    { id: 'maquinas', valor: (f) => dondeTexto(f, areas) },
+    { id: 'stock', numero: true, valor: (f) => f.stock },
+    { id: 'paradas', numero: true, valor: (f) => f.candidato?.paradas },
+    { id: 'dias', numero: true, valor: (f) => f.candidato?.dias },
+    { id: 'maquinasA', numero: true, valor: (f) => f.candidato?.maquinasA.length },
+    { id: 'usados', numero: true, valor: (f) => f.candidato?.usados },
+    { id: 'minimo', numero: true, valor: (f) => calculo(porFallaDe(f.material), f.stock, f.guardado).minimo },
+    {
+      id: 'estado',
+      numero: true,
+      valor: (f) => {
+        if (bandeja === 'descartados') return null
+        const e = calculo(porFallaDe(f.material), f.stock, f.guardado).estado
+        return e === null ? null : e.estado === 'pedir' ? e.cantidad : 0
+      },
+    },
+  ]
+  const orden = useOrden(filas, columnasOrden)
+  filas = orden.ordenadas
 
   const sel = seleccionado
   const fichaSel = sel ? fila(sel) : null
@@ -958,15 +1021,7 @@ export function CriticosVista({ resumen, guardados, bodega, areas, hasta, fichaD
             ]}
           />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-3 pt-1">
-            <label className="flex min-h-[44px] min-w-[220px] flex-1 items-center gap-2 rounded-ctl bg-muted-foreground/10 px-3">
-              <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Código o nombre" aria-label="Buscar en la bandeja" className="min-w-0 flex-1 bg-transparent text-subhead outline-none" />
-              {q && (
-                <button type="button" aria-label="Borrar búsqueda" onClick={() => setQ('')} className="-mr-3 grid h-[44px] w-[44px] place-items-center text-muted-foreground">
-                  <X aria-hidden="true" className="h-4 w-4" />
-                </button>
-              )}
-            </label>
+            <CampoBusqueda value={q} onChange={setQ} etiqueta="Buscar en la bandeja" placeholder="Código o nombre" className="min-w-[220px] flex-1" />
             {/* Acción de barra (como «Archivos ›»): texto del acento a 15, no un botón de formulario. */}
             <button
               type="button"
@@ -997,7 +1052,7 @@ export function CriticosVista({ resumen, guardados, bodega, areas, hasta, fichaD
               />
             </div>
           )}
-          <Lista key={`${bandeja}-${filtro}-${t}`} filas={filas} bandeja={bandeja} areas={areas} marcado={ultimo} onAbrir={abrir} porFallaDe={porFallaDe} />
+          <Lista key={`${bandeja}-${filtro}-${t}`} filas={filas} bandeja={bandeja} areas={areas} marcado={ultimo} onAbrir={abrir} porFallaDe={porFallaDe} orden={orden} />
         </div>
       </div>
     </section>

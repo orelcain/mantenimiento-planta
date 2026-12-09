@@ -11,7 +11,7 @@ import { Pill } from '@/components/piel'
 import { CLASE_CORRECTIVA, CLASE_PREVENTIVA, nombreArea, type AnalisisIw39 } from '@/services/sap/analisisIw39'
 import type { GastoMaquina, GastoPorMaquina } from '@/services/sap/gastoPorMaquina'
 import type { LineaDeVida } from '@/services/sap/lineaDeVida'
-import { cifra, conUnidad, fechaCorta, valorConMoneda } from './formatoSap'
+import { cifra, conUnidad, fechaCorta, usoConPrecio, valorConMoneda } from './formatoSap'
 import { GastoPorMesMaquina } from './GastoPorMesVista'
 import { GraficoVida, OrdenesMaquina, RepuestosMaquina } from './PanelMaquina'
 
@@ -183,8 +183,8 @@ export function PantallaMaquina({ maquina: m, areas, moneda, hasta, onVolver, on
         <Atras onClick={() => setSub('resumen')}>{nombre}</Atras>
         <h2 className="text-title2">{etiqueta}</h2>
         <div className="min-w-0 rounded-card bg-card p-4">
-          {sub === 'ordenes' && <OrdenesMaquina maquina={m} />}
-          {sub === 'repuestos' && <RepuestosMaquina maquina={m} inicial={filtro} hasta={hasta} onAbrir={onRepuesto} />}
+          {sub === 'ordenes' && <OrdenesMaquina maquina={m} moneda={moneda} />}
+          {sub === 'repuestos' && <RepuestosMaquina maquina={m} inicial={filtro} hasta={hasta} onAbrir={onRepuesto} moneda={moneda} />}
           {sub === 'mes' && hasta && <GastoPorMesMaquina maquina={m} moneda={moneda} hasta={hasta} inicial={mesInicial ?? undefined} />}
         </div>
       </section>
@@ -257,7 +257,7 @@ export function PantallaMaquina({ maquina: m, areas, moneda, hasta, onVolver, on
                     key={x.material}
                     soloPc={i >= 3}
                     titulo={x.descripcion || x.material}
-                    detalle={<span className="tabular-nums">{`${x.material} · usó ${conUnidad(x.cantidad, x.unidad)}`}</span>}
+                    detalle={<span className="tabular-nums">{`${x.material} · ${usoConPrecio(x, moneda)}`}</span>}
                     valor={cifra(x.valor)}
                     onClick={() => onRepuesto(x.material)}
                   />

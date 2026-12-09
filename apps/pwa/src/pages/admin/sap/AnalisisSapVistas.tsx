@@ -6,13 +6,23 @@
  * - `ReporteSinAnalisisVista`: IW29, IH08 (o MB51 e IW39 sin cargar) hasta que haya análisis para ellos. Sin cifras inventadas.
  * - `GlobalAnalisisVista`: qué cruces entre reportes son posibles y qué reporte falta para cada uno.
  */
-import { useState } from 'react'
-import { Button, Pill, SegmentedControl } from '@/components/piel'
+import { useState, type ReactNode } from 'react'
+import {
+  Button,
+  CampoBusqueda,
+  Pill,
+  SegmentedControl,
+  ThOrdenable,
+  UMBRAL_BUSQUEDA,
+  useOrden,
+  type ColumnaOrden,
+} from '@/components/piel'
 import type { AnalisisMb51, ConsumoMaterial } from '@/services/sap/analisisMb51'
 import type { AnalisisMb52, MaterialStock } from '@/services/sap/analisisMb52'
 import { DIAS_SALIDA_PRIORITARIO, type CruceStockConsumo, type RepuestoEnCero } from '@/services/sap/cruceStockConsumo'
+import { precioUnitario } from '@/services/sap/precioUnitario'
 import { normaliza, REPORTE_INFO, type CargaSap, type ReporteSap } from '@/services/sap/sapCarga'
-import { cifra, conUnidad, fechaCorta, MESES, valorConMoneda } from './formatoSap'
+import { cifra, conUnidad, fechaCorta, MESES, tituloUnitario, unitario, valorConMoneda } from './formatoSap'
 
 const MOSTRAR_POR_VEZ = 50
 
@@ -48,7 +58,6 @@ export function AnalisisMb52Vista({ analisis: a, datosAl, porActualizar, hayMb51
   const [texto, setTexto] = useState('')
   const [filtro, setFiltro] = useState<FiltroMb52>('todos')
   const [tipo, setTipo] = useState<string>(tipos.includes('ZREP') ? 'ZREP' : 'todos')
-  const [mostrar, setMostrar] = useState(MOSTRAR_POR_VEZ)
 
   const busqueda = normaliza(texto.trim())
   const filtrados = a.materiales.filter((m) => {
@@ -59,7 +68,23 @@ export function AnalisisMb52Vista({ analisis: a, datosAl, porActualizar, hayMb51
     if (busqueda === '') return true
     return normaliza(m.material).includes(busqueda) || normaliza(m.descripcion).includes(busqueda)
   })
-  const visibles = filtrados.slice(0, mostrar)
+  const columnasStock: ColumnaTabla<MaterialStock>[] = [
+    COLUMNA_MATERIAL,
+    {
+      id: 'descripcion',
+      titulo: 'Descripción',
+      valor: (m) => m.descripcion,
+      celda: (m) => (
+        <>
+          <span className="break-words">{m.descripcion}</span>
+          {m.noUsar && <Pill tone="warning" className="ml-2">NO USAR</Pill>}
+        </>
+      ),
+    },
+    { id: 'stock', titulo: 'Stock', numero: true, valor: (m) => m.cantidad, celda: (m) => conUnidad(m.cantidad, m.unidad) },
+    columnaUnitario(a.moneda),
+    { id: 'valor', titulo: a.moneda ?? 'Valor', numero: true, valor: (m) => m.valor, celda: (m) => valorOTexto(m.valor) },
+  ]
 
   const maxValor = Math.max(0, ...a.porTipo.map((t) => t.valor ?? 0))
   const maxN = Math.max(1, ...a.porTipo.map((t) => t.n))
@@ -128,17 +153,10 @@ export function AnalisisMb52Vista({ analisis: a, datosAl, porActualizar, hayMb51
         <section aria-label="Materiales del stock" className="min-w-0 space-y-4 rounded-card bg-card p-4">
           <p className="text-headline">Materiales</p>
           <div className="grid min-w-0 gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
-            <input
-              type="search"
-              value={texto}
-              onChange={(e) => { setTexto(e.target.value); setMostrar(MOSTRAR_POR_VEZ) }}
-              placeholder="Buscar por código o descripción"
-              aria-label="Buscar material por código o descripción"
-              className="min-h-[44px] min-w-0 rounded-ctl border border-border bg-card px-3 text-footnote text-foreground"
-            />
+            <CampoBusqueda value={texto} onChange={setTexto} etiqueta="Buscar material por código o descripción" />
             <select
               value={tipo}
-              onChange={(e) => { setTipo(e.target.value); setMostrar(MOSTRAR_POR_VEZ) }}
+              onChange={(e) => setTipo(e.target.value)}
               aria-label="Tipo de material"
               className="min-h-[44px] min-w-0 rounded-ctl border border-border bg-card px-3 text-footnote text-foreground"
             >
@@ -149,52 +167,16 @@ export function AnalisisMb52Vista({ analisis: a, datosAl, porActualizar, hayMb51
           <SegmentedControl<FiltroMb52>
             ariaLabel="Filtro de materiales"
             value={filtro}
-            onChange={(f) => { setFiltro(f); setMostrar(MOSTRAR_POR_VEZ) }}
+            onChange={setFiltro}
             segments={SEGMENTOS_FILTRO}
           />
 
-          {visibles.length === 0 ? (
-            <p className="text-footnote text-muted-foreground">Ningún material coincide con el filtro.</p>
-          ) : (
-            <div className="max-h-[28rem] min-w-0 overflow-auto rounded-ctl pr-3">
-              <table className="w-full min-w-[30rem] text-footnote">
-                <thead className="sticky top-0 bg-card text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="py-2 pr-3 text-left font-normal">Material</th>
-                    <th scope="col" className="py-2 pr-3 text-left font-normal">Descripción</th>
-                    <th scope="col" className="py-2 pr-3 text-right font-normal">Stock</th>
-                    <th scope="col" className="py-2 text-right font-normal">Valor</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibles.map((m) => (
-                    <tr key={m.material} className="border-t border-border">
-                      <td className="py-2 pr-3 tabular-nums">{m.material}</td>
-                      <td className="min-w-0 py-2 pr-3">
-                        <span className="break-words">{m.descripcion}</span>
-                        {m.noUsar && <Pill tone="warning" className="ml-2">NO USAR</Pill>}
-                      </td>
-                      <td className="whitespace-nowrap py-2 pr-3 text-right tabular-nums">
-                        {cifra(m.cantidad)} {m.unidad}
-                      </td>
-                      <td className="whitespace-nowrap py-2 text-right tabular-nums">
-                        {m.valor === null ? 'Sin valor' : cifra(m.valor)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-footnote tabular-nums text-muted-foreground">
-              Mostrando {cifra(visibles.length)} de {cifra(filtrados.length)}
-            </p>
-            {filtrados.length > mostrar && (
-              <Button variant="plain" onClick={() => setMostrar((n) => n + MOSTRAR_POR_VEZ)}>Mostrar más</Button>
-            )}
-          </div>
+          <TablaMateriales
+            filas={filtrados}
+            columnas={columnasStock}
+            reinicio={`${tipo}|${filtro}|${busqueda}`}
+            vacio="Ningún material coincide con el filtro."
+          />
         </section>
       </div>
     </div>
@@ -227,51 +209,118 @@ function valorOTexto(valor: number | null): string {
   return valor === null ? 'Sin valor' : cifra(valor)
 }
 
-interface ColumnaTabla<T> {
+interface ColumnaTabla<T> extends ColumnaOrden<T> {
   titulo: string
-  celda: (fila: T) => string
-  numero?: boolean
+  celda: (fila: T) => ReactNode
 }
 
-/** Tabla de materiales con encabezado fijo y 50 filas por vez. Con otro filtro, montarla con otra `key`. */
-function TablaMateriales<T extends { material: string }>({ filas, columnas }: { filas: T[]; columnas: ColumnaTabla<T>[] }) {
+const COLUMNA_MATERIAL: ColumnaTabla<{ material: string }> = {
+  id: 'material',
+  titulo: 'Material',
+  valor: (m) => m.material,
+  celda: (m) => m.material,
+}
+
+const COLUMNA_DESCRIPCION: ColumnaTabla<{ descripcion: string }> = {
+  id: 'descripcion',
+  titulo: 'Descripción',
+  valor: (m) => m.descripcion,
+  celda: (m) => m.descripcion,
+}
+
+/** «USD/UN»: valor ÷ cantidad de la misma fila (`precioUnitario`). Igual en todas las tablas de materiales. */
+function columnaUnitario<T extends { valor: number | null; cantidad: number }>(moneda: string | null): ColumnaTabla<T> {
+  return {
+    id: 'unitario',
+    titulo: tituloUnitario(moneda),
+    numero: true,
+    valor: (m) => precioUnitario(m.valor, m.cantidad),
+    celda: (m) => unitario(precioUnitario(m.valor, m.cantidad)),
+  }
+}
+
+interface TablaMaterialesProps<T> {
+  filas: T[]
+  columnas: ColumnaTabla<T>[]
+  /** Cambia con los filtros de fuera: vuelve a 50 filas sin perder el orden elegido. */
+  reinicio?: string
+  /** Buscador propio, si la lista pasa de 15 filas (la búsqueda de fuera ya filtró `filas`). */
+  buscable?: boolean
+  vacio?: string
+}
+
+/**
+ * Tabla de materiales: encabezado fijo que ordena (clic, Enter o Espacio), 50 filas por vez y, si `buscable`,
+ * buscador por código o descripción. Se ordena todo y después se corta: «Mostrar más» sigue el orden elegido.
+ */
+function TablaMateriales<T extends { material: string; descripcion: string }>({
+  filas,
+  columnas,
+  reinicio = '',
+  buscable = false,
+  vacio = 'Ningún material coincide.',
+}: TablaMaterialesProps<T>) {
   const [mostrar, setMostrar] = useState(MOSTRAR_POR_VEZ)
-  const visibles = filas.slice(0, mostrar)
-  if (filas.length === 0) return <p className="text-footnote text-muted-foreground">Ningún material coincide.</p>
+  const [texto, setTexto] = useState('')
+  const [claveVista, setClaveVista] = useState(reinicio)
+  if (claveVista !== reinicio) {
+    setClaveVista(reinicio)
+    setMostrar(MOSTRAR_POR_VEZ)
+  }
+  const conBuscador = buscable && filas.length > UMBRAL_BUSQUEDA
+  const q = conBuscador ? normaliza(texto.trim()) : ''
+  const buscadas = q === '' ? filas : filas.filter((m) => normaliza(m.material).includes(q) || normaliza(m.descripcion).includes(q))
+  const { ordenadas, alternar, sentidoDe } = useOrden(buscadas, columnas)
+  const visibles = ordenadas.slice(0, mostrar)
+  const busca = (t: string) => {
+    setTexto(t)
+    setMostrar(MOSTRAR_POR_VEZ)
+  }
   return (
     <>
-      <div className="max-h-[28rem] min-w-0 overflow-auto rounded-ctl pr-3">
-        <table className="w-full min-w-[30rem] text-footnote">
-          <thead className="sticky top-0 bg-card align-bottom text-muted-foreground">
-            <tr>
-              {columnas.map((c) => (
-                <th key={c.titulo} scope="col" className={`py-2 pr-3 font-normal last:pr-0 ${c.numero ? 'text-right' : 'text-left'}`}>
-                  {c.titulo}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {visibles.map((f) => (
-              <tr key={f.material} className="border-t border-border">
+      {conBuscador && <CampoBusqueda value={texto} onChange={busca} etiqueta="Buscar material por código o descripción" />}
+      {visibles.length === 0 ? (
+        <p className="text-footnote text-muted-foreground">{vacio}</p>
+      ) : (
+        <div className="max-h-[28rem] min-w-0 overflow-auto rounded-ctl pr-3">
+          <table className="w-full min-w-[34rem] text-footnote">
+            <thead className="sticky top-0 z-[1] bg-card align-bottom text-muted-foreground">
+              <tr>
                 {columnas.map((c) => (
-                  <td
-                    key={c.titulo}
-                    className={`py-2 pr-3 tabular-nums last:pr-0 ${c.numero ? 'whitespace-nowrap text-right' : 'break-words'}`}
+                  <ThOrdenable
+                    key={c.id}
+                    sentido={sentidoDe(c.id)}
+                    onOrdenar={() => alternar(c.id)}
+                    alinear={c.numero ? 'right' : 'left'}
+                    className="pr-3 font-normal last:pr-0"
                   >
-                    {c.celda(f)}
-                  </td>
+                    {c.titulo}
+                  </ThOrdenable>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {visibles.map((f) => (
+                <tr key={f.material} className="border-t border-border">
+                  {columnas.map((c) => (
+                    <td
+                      key={c.id}
+                      className={`py-2 pr-3 tabular-nums last:pr-0 ${c.numero ? 'whitespace-nowrap text-right' : 'break-words'}`}
+                    >
+                      {c.celda(f)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-footnote tabular-nums text-muted-foreground">
-          Mostrando {cifra(visibles.length)} de {cifra(filas.length)}
+          Mostrando {cifra(visibles.length)} de {cifra(ordenadas.length)}
         </p>
-        {filas.length > mostrar && (
+        {ordenadas.length > mostrar && (
           <Button variant="plain" onClick={() => setMostrar((n) => n + MOSTRAR_POR_VEZ)}>Mostrar más</Button>
         )}
       </div>
@@ -382,14 +431,21 @@ export function AnalisisMb51Vista({ analisis: a, datosAl, porActualizar }: Anali
     filtro === 'todos' ? buscados : buscados.filter((m) => parte(m) >= 0.01).sort((x, y) => parte(y) - parte(x))
 
   const columnas: ColumnaTabla<ConsumoMaterial>[] = [
-    { titulo: 'Material', celda: (m) => m.material },
-    { titulo: 'Descripción', celda: (m) => m.descripcion },
-    { titulo: 'Cantidad', numero: true, celda: (m) => conUnidad(m.cantidad, m.unidad) },
-    { titulo: 'Días con salida', numero: true, celda: (m) => cifra(m.diasConSalida) },
+    COLUMNA_MATERIAL,
+    COLUMNA_DESCRIPCION,
+    { id: 'cantidad', titulo: 'Cantidad', numero: true, valor: (m) => m.cantidad, celda: (m) => conUnidad(m.cantidad, m.unidad) },
+    { id: 'dias', titulo: 'Días con salida', numero: true, valor: (m) => m.diasConSalida, celda: (m) => cifra(m.diasConSalida) },
     ...(hayOrdenes
-      ? [{ titulo: 'A órdenes', numero: true, celda: (m: ConsumoMaterial) => valorOTexto(m.valorOrdenes) }]
+      ? [{
+          id: 'ordenes',
+          titulo: 'A órdenes',
+          numero: true,
+          valor: (m: ConsumoMaterial) => m.valorOrdenes,
+          celda: (m: ConsumoMaterial) => valorOTexto(m.valorOrdenes),
+        }]
       : []),
-    { titulo: a.moneda ?? 'Valor', numero: true, celda: (m) => valorOTexto(m.valor) },
+    columnaUnitario(a.moneda),
+    { id: 'valor', titulo: a.moneda ?? 'Valor', numero: true, valor: (m) => m.valor, celda: (m) => valorOTexto(m.valor) },
   ]
 
   return (
@@ -423,14 +479,7 @@ export function AnalisisMb51Vista({ analisis: a, datosAl, porActualizar }: Anali
         <section aria-label="Materiales consumidos" className="min-w-0 space-y-4 rounded-card bg-card p-4">
           <p className="text-headline">Materiales con más consumo</p>
           <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_auto]">
-            <input
-              type="search"
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              placeholder="Buscar por código o descripción"
-              aria-label="Buscar material por código o descripción"
-              className="min-h-[44px] min-w-0 rounded-ctl border border-border bg-card px-3 text-footnote text-foreground"
-            />
+            <CampoBusqueda value={texto} onChange={setTexto} etiqueta="Buscar material por código o descripción" />
             {hayOrdenes && (
               <SegmentedControl<FiltroMb51>
                 ariaLabel="Filtro de consumo"
@@ -441,7 +490,7 @@ export function AnalisisMb51Vista({ analisis: a, datosAl, porActualizar }: Anali
               />
             )}
           </div>
-          <TablaMateriales key={`${filtro}|${busqueda}`} filas={filas} columnas={columnas} />
+          <TablaMateriales filas={filas} columnas={columnas} reinicio={`${filtro}|${busqueda}`} />
         </section>
       </div>
     </div>
@@ -479,18 +528,26 @@ export function CruceStockConsumoVista({
   const enCero = filtro === 'todos' ? c.enCeroConConsumo : c.enCeroConConsumo.filter((m) => m.prioritario)
 
   const columnasCero: ColumnaTabla<RepuestoEnCero>[] = [
-    { titulo: 'Material', celda: (m) => m.material },
-    { titulo: 'Descripción', celda: (m) => m.descripcion },
-    { titulo: 'Días con salida', numero: true, celda: (m) => cifra(m.diasConSalida) },
-    { titulo: 'Consumo', numero: true, celda: (m) => conUnidad(m.cantidad, m.unidad) },
-    { titulo: 'Última salida', numero: true, celda: (m) => (m.ultimaSalida ? fechaCorta(m.ultimaSalida) : '—') },
-    { titulo: monedaConsumo ?? 'Valor', numero: true, celda: (m) => valorOTexto(m.valor) },
+    COLUMNA_MATERIAL,
+    COLUMNA_DESCRIPCION,
+    { id: 'dias', titulo: 'Días con salida', numero: true, valor: (m) => m.diasConSalida, celda: (m) => cifra(m.diasConSalida) },
+    { id: 'cantidad', titulo: 'Consumo', numero: true, valor: (m) => m.cantidad, celda: (m) => conUnidad(m.cantidad, m.unidad) },
+    {
+      id: 'ultima',
+      titulo: 'Última salida',
+      numero: true,
+      valor: (m) => m.ultimaSalida,
+      celda: (m) => (m.ultimaSalida ? fechaCorta(m.ultimaSalida) : '—'),
+    },
+    columnaUnitario(monedaConsumo),
+    { id: 'valor', titulo: monedaConsumo ?? 'Valor', numero: true, valor: (m) => m.valor, celda: (m) => valorOTexto(m.valor) },
   ]
   const columnasQuietos: ColumnaTabla<MaterialStock>[] = [
-    { titulo: 'Material', celda: (m) => m.material },
-    { titulo: 'Descripción', celda: (m) => m.descripcion },
-    { titulo: 'Stock', numero: true, celda: (m) => conUnidad(m.cantidad, m.unidad) },
-    { titulo: monedaStock ?? 'Valor', numero: true, celda: (m) => valorOTexto(m.valor) },
+    COLUMNA_MATERIAL,
+    COLUMNA_DESCRIPCION,
+    { id: 'cantidad', titulo: 'Stock', numero: true, valor: (m) => m.cantidad, celda: (m) => conUnidad(m.cantidad, m.unidad) },
+    columnaUnitario(monedaStock),
+    { id: 'valor', titulo: monedaStock ?? 'Valor', numero: true, valor: (m) => m.valor, celda: (m) => valorOTexto(m.valor) },
   ]
 
   return (
@@ -528,7 +585,7 @@ export function CruceStockConsumoVista({
             <Pill tone="warning">Criterio propuesto</Pill>
             <p>{`Prioritario: salidas en ${DIAS_SALIDA_PRIORITARIO} o más días distintos. No muestra si ya hay un pedido en curso.`}</p>
           </div>
-          <TablaMateriales key={filtro} filas={enCero} columnas={columnasCero} />
+          <TablaMateriales filas={enCero} columnas={columnasCero} reinicio={filtro} buscable />
         </section>
 
         <section aria-label="Repuestos con stock sin movimiento" className="min-w-0 space-y-4 rounded-card bg-card p-4">
@@ -536,7 +593,7 @@ export function CruceStockConsumoVista({
           <p className="text-footnote tabular-nums text-muted-foreground">
             {`${c.desde ? `Desde el ${fechaCorta(c.desde)}. ` : ''}No significa que sobren: algunos pueden ser críticos.`}
           </p>
-          <TablaMateriales filas={c.sinMovimiento} columnas={columnasQuietos} />
+          <TablaMateriales filas={c.sinMovimiento} columnas={columnasQuietos} buscable />
         </section>
       </div>
     </div>
@@ -600,6 +657,12 @@ const CRUCES: { nombre: string; responde: string; requiere: (keyof CargadosAnali
 /** Cruces por construir, más los construidos a los que les falta un reporte. */
 export function GlobalAnalisisVista({ cargados }: { cargados: CargadosAnalisis }) {
   const pendientes = CRUCES.filter((c) => !CRUCES_LISTOS.has(c.nombre) || !c.requiere.every((r) => cargados[r]))
+  const faltanDe = (c: (typeof CRUCES)[number]) => c.requiere.filter((r) => !cargados[r])
+  const { ordenadas, alternar, sentidoDe } = useOrden(pendientes, [
+    { id: 'cruce', valor: (c) => c.nombre },
+    { id: 'responde', valor: (c) => c.responde },
+    { id: 'estado', numero: true, valor: (c) => faltanDe(c).length },
+  ])
   return (
     <section className="min-w-0 space-y-4 rounded-card bg-card p-4">
       <div className="space-y-1">
@@ -610,14 +673,14 @@ export function GlobalAnalisisVista({ cargados }: { cargados: CargadosAnalisis }
         <table className="w-full min-w-[28rem] text-footnote">
           <thead className="text-muted-foreground">
             <tr>
-              <th scope="col" className="py-2 pr-3 text-left font-normal">Cruce</th>
-              <th scope="col" className="py-2 pr-3 text-left font-normal">Responde</th>
-              <th scope="col" className="py-2 text-left font-normal">Estado</th>
+              <ThOrdenable sentido={sentidoDe('cruce')} onOrdenar={() => alternar('cruce')} className="pr-3 font-normal">Cruce</ThOrdenable>
+              <ThOrdenable sentido={sentidoDe('responde')} onOrdenar={() => alternar('responde')} className="pr-3 font-normal">Responde</ThOrdenable>
+              <ThOrdenable sentido={sentidoDe('estado')} onOrdenar={() => alternar('estado')} className="font-normal">Estado</ThOrdenable>
             </tr>
           </thead>
           <tbody>
-            {pendientes.map((c) => {
-              const faltan = c.requiere.filter((r) => !cargados[r])
+            {ordenadas.map((c) => {
+              const faltan = faltanDe(c)
               return (
                 <tr key={c.nombre} className="border-t border-border align-top">
                   <td className="py-3 pr-3">

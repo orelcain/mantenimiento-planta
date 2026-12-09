@@ -6,7 +6,8 @@
  * - `EquiposVista`: máquinas del IH08, su criticidad, sus componentes y lo que hay que revisar en el maestro.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Pill, SegmentedControl } from '@/components/piel'
+import { Button, CampoBusqueda, Pill, SegmentedControl, UMBRAL_BUSQUEDA } from '@/components/piel'
+import { normaliza } from '@/services/sap/sapCarga'
 import {
   claveArea,
   CLASE_CORRECTIVA,
@@ -39,13 +40,38 @@ type Areas = AnalisisIw39['areas']
 
 const ordenesTexto = (n: number) => `${cifra(n)} ${n === 1 ? 'orden' : 'órdenes'}`
 
-/** Lista de a 10. Con otro filtro, montarla con otra `key`. */
-function ListaPorPartes<T>({ filas, vacio, children }: { filas: T[]; vacio: string; children: (fila: T) => ReactNode }) {
+interface ListaPorPartesProps<T> {
+  filas: T[]
+  vacio: string
+  /** Texto en que se busca (código y nombre). Con él, la lista de más de 15 filas lleva buscador. */
+  buscarEn?: (fila: T) => string
+  etiquetaBusqueda?: string
+  children: (fila: T) => ReactNode
+}
+
+/** Lista de a 10, con buscador si pasa de 15 filas. Con otro filtro, montarla con otra `key`. */
+function ListaPorPartes<T>({ filas: todas, vacio, buscarEn, etiquetaBusqueda = 'Buscar en la lista', children }: ListaPorPartesProps<T>) {
   const [mostrar, setMostrar] = useState(POR_VEZ)
-  if (filas.length === 0) return <p className="text-footnote text-muted-foreground">{vacio}</p>
+  const [texto, setTexto] = useState('')
+  if (todas.length === 0) return <p className="text-footnote text-muted-foreground">{vacio}</p>
+  // El umbral mira la lista entera: el buscador no desaparece mientras se escribe.
+  const conBuscador = buscarEn !== undefined && todas.length > UMBRAL_BUSQUEDA
+  const q = conBuscador ? normaliza(texto.trim()) : ''
+  const filas = q === '' || !buscarEn ? todas : todas.filter((f) => normaliza(buscarEn(f)).includes(q))
+  const busca = (t: string) => {
+    setTexto(t)
+    setMostrar(POR_VEZ)
+  }
   return (
     <>
-      <ul className="min-w-0 divide-y divide-border">{filas.slice(0, mostrar).map(children)}</ul>
+      {conBuscador && (
+        <CampoBusqueda value={texto} onChange={busca} etiqueta={etiquetaBusqueda} placeholder="Buscar por código o nombre" className="my-2" />
+      )}
+      {filas.length === 0 ? (
+        <p className="py-3 text-footnote text-muted-foreground">Nada coincide con la búsqueda.</p>
+      ) : (
+        <ul className="min-w-0 divide-y divide-border">{filas.slice(0, mostrar).map(children)}</ul>
+      )}
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
         <p className="text-footnote tabular-nums text-muted-foreground">
           Mostrando {cifra(Math.min(mostrar, filas.length))} de {cifra(filas.length)}
@@ -151,9 +177,9 @@ function DetalleMaquina({ maquina: m, areas, moneda, hasta, vidaDe }: DetalleMaq
           )}
         </>
       )}
-      {vista === 'ordenes' && <OrdenesMaquina maquina={m} />}
+      {vista === 'ordenes' && <OrdenesMaquina maquina={m} moneda={moneda} />}
       {vista === 'repuestos' && (
-        <RepuestosMaquina key={filtroInicial.vez} maquina={m} inicial={filtroInicial.filtro} vidaDe={vidaDe} hasta={hasta} />
+        <RepuestosMaquina key={filtroInicial.vez} maquina={m} inicial={filtroInicial.filtro} vidaDe={vidaDe} hasta={hasta} moneda={moneda} />
       )}
     </>
   )
@@ -296,7 +322,13 @@ export function GastoPorMaquinaVista({
               ajustado
             />
           </div>
-          <ListaPorPartes key={`${area}-${orden}`} filas={visibles} vacio="Ninguna máquina con gasto en esta área.">
+          <ListaPorPartes
+            key={`${area}-${orden}`}
+            filas={visibles}
+            vacio="Ninguna máquina con gasto en esta área."
+            buscarEn={(m) => `${m.nombre} ${m.equipo} ${nombreArea(areas, m.ubicacion)}`}
+            etiquetaBusqueda="Buscar máquina por código o nombre"
+          >
             {(m) => (
               <li key={m.equipo}>
                 <button
@@ -350,7 +382,7 @@ export function GastoPorMaquinaVista({
           <p className="text-footnote tabular-nums text-muted-foreground">
             {`${cifra(criticosEnCero.length)} repuestos que usaron máquinas A en el período y hoy están en cero. Primero los que usan más máquinas.`}
           </p>
-          <ListaPorPartes filas={criticosEnCero} vacio="">
+          <ListaPorPartes filas={criticosEnCero} vacio="" buscarEn={(x) => `${x.material} ${x.descripcion}`} etiquetaBusqueda="Buscar repuesto por código o nombre">
             {(x) => (
               <li key={x.material} className="flex items-center gap-3 py-3">
                 <div className="min-w-0 flex-1">
@@ -368,7 +400,7 @@ export function GastoPorMaquinaVista({
         <section ref={seccionSinMaquina} aria-label="Consumo sin máquina" className="min-w-0 scroll-mt-24 space-y-2 rounded-card bg-card p-4">
           <p className="text-headline">{`Consumo sin máquina${moneda ? ` (${moneda})` : ''}`}</p>
           <p className="text-footnote text-muted-foreground">La orden no trae equipo: se muestra la ubicación.</p>
-          <ListaPorPartes filas={g.ubicaciones} vacio="">
+          <ListaPorPartes filas={g.ubicaciones} vacio="" buscarEn={(u) => `${u.nombre} ${u.ubicacion}`} etiquetaBusqueda="Buscar ubicación">
             {(u) => (
               <li key={u.ubicacion} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
@@ -432,7 +464,7 @@ export function OrdenesVista({ resumen: r, areas, avisos, datosAl, porActualizar
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
         <section aria-label="Órdenes por máquina" className="min-w-0 space-y-2 rounded-card bg-card p-4">
           <p className="flex min-h-11 items-center text-headline">Órdenes por máquina</p>
-          <ListaPorPartes filas={r.porEquipo} vacio="Ninguna orden trae equipo.">
+          <ListaPorPartes filas={r.porEquipo} vacio="Ninguna orden trae equipo." buscarEn={(e) => `${e.nombre} ${e.equipo}`} etiquetaBusqueda="Buscar máquina por código o nombre">
             {(e) => (
               <li key={e.equipo} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
                 <div className="min-w-0 flex-1 basis-52">
@@ -463,7 +495,13 @@ export function OrdenesVista({ resumen: r, areas, avisos, datosAl, porActualizar
           <p className="text-footnote text-muted-foreground">
             Siguen abiertas y su fecha de término ya pasó. «Trabajo notificado»: hecho en SAP, falta cerrarla.
           </p>
-          <ListaPorPartes key={filtro} filas={atrasadas} vacio="Ninguna orden atrasada.">
+          <ListaPorPartes
+            key={filtro}
+            filas={atrasadas}
+            vacio="Ninguna orden atrasada."
+            buscarEn={(o) => `${o.orden} ${o.texto} ${o.nombreEquipo} ${o.nombreUbicacion}`}
+            etiquetaBusqueda="Buscar orden por número, texto o máquina"
+          >
             {(o) => (
               <li key={o.orden} className="flex items-center gap-3 py-3">
                 <div className="min-w-0 flex-1">
@@ -530,7 +568,7 @@ export function AvisosVista({ resumen: r, areas, advertencias, datosAl, porActua
           <p className="text-footnote tabular-nums text-muted-foreground">
             {`${cifra(r.porMaquina.length)} máquinas. Primero las con más paradas.`}
           </p>
-          <ListaPorPartes filas={r.porMaquina} vacio="Ningún aviso trae equipo.">
+          <ListaPorPartes filas={r.porMaquina} vacio="Ningún aviso trae equipo." buscarEn={(m) => `${m.nombre} ${m.equipo}`} etiquetaBusqueda="Buscar máquina por código o nombre">
             {(m) => (
               <li key={m.equipo} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
                 <div className="min-w-0 flex-1 basis-52">
@@ -566,7 +604,13 @@ export function AvisosVista({ resumen: r, areas, advertencias, datosAl, porActua
               <p className="text-footnote text-muted-foreground">
                 Marcados «Parada» en SAP; los más recientes primero. El tiempo detenido se mira en Shoplogix.
               </p>
-              <ListaPorPartes key="con" filas={r.paradasConMaquina} vacio="Ningún aviso con parada trae equipo.">
+              <ListaPorPartes
+                key="con"
+                filas={r.paradasConMaquina}
+                vacio="Ningún aviso con parada trae equipo."
+                buscarEn={(v) => `${v.aviso} ${v.texto} ${v.nombreEquipo} ${v.equipo}`}
+                etiquetaBusqueda="Buscar aviso por número, texto o máquina"
+              >
                 {(v) => (
                   <li key={v.aviso} className="flex items-center gap-3 py-3">
                     <div className="min-w-0 flex-1">
@@ -583,7 +627,13 @@ export function AvisosVista({ resumen: r, areas, advertencias, datosAl, porActua
           ) : (
             <>
               <p className="text-footnote text-muted-foreground">El aviso no trae equipo: se agrupa por ubicación.</p>
-              <ListaPorPartes key="sin" filas={r.paradasSinMaquina} vacio="Todos los avisos con parada traen equipo.">
+              <ListaPorPartes
+                key="sin"
+                filas={r.paradasSinMaquina}
+                vacio="Todos los avisos con parada traen equipo."
+                buscarEn={(u) => `${u.nombre} ${u.ubicacion}`}
+                etiquetaBusqueda="Buscar ubicación"
+              >
                 {(u) => (
                   <li key={u.ubicacion} className="flex items-center justify-between gap-3 py-3">
                     <div className="min-w-0">
@@ -623,6 +673,8 @@ export function AvisosVista({ resumen: r, areas, advertencias, datosAl, porActua
             key={pendiente}
             filas={pendiente === 'sinOrden' ? paradasSinResolver.sinOrden : paradasSinResolver.ordenAbierta}
             vacio="Ningún aviso con parada en esta situación."
+            buscarEn={(v) => `${v.aviso} ${v.orden ?? ''} ${v.texto} ${v.nombreEquipo} ${v.nombreUbicacion} ${v.ubicacion}`}
+            etiquetaBusqueda="Buscar aviso por número, texto o máquina"
           >
             {(v) => (
               <li key={v.aviso} className="flex items-center gap-3 py-3">
@@ -646,7 +698,12 @@ export function AvisosVista({ resumen: r, areas, advertencias, datosAl, porActua
           {r.ordenFueraIw39 !== null && r.ordenFueraIw39 > 0 &&
             ` Además, ${avisosTexto(r.ordenFueraIw39)} con una orden que no está en el IW39.`}
         </p>
-        <ListaPorPartes filas={r.sinOrden} vacio="Todos los avisos tienen orden.">
+        <ListaPorPartes
+          filas={r.sinOrden}
+          vacio="Todos los avisos tienen orden."
+          buscarEn={(v) => `${v.aviso} ${v.texto} ${v.nombreEquipo} ${v.nombreUbicacion} ${v.ubicacion}`}
+          etiquetaBusqueda="Buscar aviso por número, texto o máquina"
+        >
           {(v) => (
             <li key={v.aviso} className="flex items-center gap-3 py-3">
               <div className="min-w-0 flex-1">
@@ -709,7 +766,7 @@ function DetalleEquipos({ maquina: m, resumen, areas }: { maquina: MaquinaSap; r
         </p>
         <p className="text-footnote text-muted-foreground">Las cifras de la máquina suman sus componentes.</p>
       </div>
-      <ListaPorPartes filas={arbol} vacio="">
+      <ListaPorPartes filas={arbol} vacio="" buscarEn={(e) => `${e.nombre} ${e.equipo}`} etiquetaBusqueda="Buscar equipo por código o nombre">
         {(e) => (
           <li key={e.equipo} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
             <div className="min-w-0 flex-1 basis-52" style={{ paddingLeft: `${Math.min(e.nivel, 3)}rem` }}>
@@ -773,7 +830,13 @@ export function EquiposVista({ resumen: r, areas, datosAl, periodo, porActualiza
             />
           </div>
           <p className="text-footnote text-muted-foreground">Primero las críticas (A); dentro, las con más avisos.</p>
-          <ListaPorPartes key={filtro} filas={visibles} vacio="Ninguna máquina con esta criticidad.">
+          <ListaPorPartes
+            key={filtro}
+            filas={visibles}
+            vacio="Ninguna máquina con esta criticidad."
+            buscarEn={(m) => `${m.nombre} ${m.equipo} ${area(m.ubicacion)}`}
+            etiquetaBusqueda="Buscar máquina por código o nombre"
+          >
             {(m) => (
               <li key={m.equipo}>
                 <button
@@ -813,7 +876,12 @@ export function EquiposVista({ resumen: r, areas, datosAl, periodo, porActualiza
           <p className="text-footnote text-muted-foreground">
             {`Máquinas A sin ninguna orden preventiva (${CLASE_PREVENTIVA}) en el período, ni en sus componentes.`}
           </p>
-          <ListaPorPartes filas={r.criticasSinPreventiva} vacio="Todas las máquinas A tienen preventiva.">
+          <ListaPorPartes
+            filas={r.criticasSinPreventiva}
+            vacio="Todas las máquinas A tienen preventiva."
+            buscarEn={(m) => `${m.nombre} ${m.equipo}`}
+            etiquetaBusqueda="Buscar máquina por código o nombre"
+          >
             {(m) => (
               <li key={m.equipo} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
@@ -830,7 +898,7 @@ export function EquiposVista({ resumen: r, areas, datosAl, periodo, porActualiza
       <section aria-label="Para revisar en el maestro" className="min-w-0 space-y-2 rounded-card bg-card p-4">
         <p className="text-headline">Para revisar en el maestro</p>
         <p className="text-footnote text-muted-foreground">Datos del IH08 que dejan un equipo mal colgado o sin área.</p>
-        <ListaPorPartes filas={r.revisar} vacio="Nada que revisar.">
+        <ListaPorPartes filas={r.revisar} vacio="Nada que revisar." buscarEn={(e) => `${e.nombre} ${e.equipo}`} etiquetaBusqueda="Buscar equipo por código o nombre">
           {(e) => (
             <li key={e.equipo} className="py-3">
               <p className="break-words text-subhead">{e.nombre || e.equipo}</p>

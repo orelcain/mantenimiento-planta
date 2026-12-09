@@ -2,7 +2,7 @@
  * Pruebas de RENDER de las vistas puras del Análisis SAP. Datos INVENTADOS (el repo es público).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { analizaMb51 } from '@/services/sap/analisisMb51'
 import { cruzaStockConsumo, DIAS_SALIDA_PRIORITARIO } from '@/services/sap/cruceStockConsumo'
 import { analizaMb52 } from '@/services/sap/analisisMb52'
@@ -304,5 +304,64 @@ describe('CruceStockConsumoVista', () => {
     expect(screen.queryByText('TUERCA DE PRUEBA')).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Todos' }))
     expect(screen.getByText('TUERCA DE PRUEBA')).toBeTruthy()
+  })
+})
+
+describe('Tablas de materiales: precio unitario, orden y búsqueda', () => {
+  const cruce = (stock = filasDemo, movs = MOVS) =>
+    render(
+      <CruceStockConsumoVista
+        cruce={cruzaStockConsumo(analisisDemo(stock), analisis51(movs))}
+        monedaStock="USD"
+        monedaConsumo="USD"
+        stockAl="2030-02-11"
+        consumoHasta="2030-02-10"
+        porActualizar={[]}
+      />,
+    )
+  const tablaCero = () => within(screen.getByRole('region', { name: 'Repuestos en cero con consumo' })).getByRole('table')
+  const materiales = () => within(tablaCero()).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0]!.textContent)
+
+  it('«USD/UN» es valor ÷ cantidad, junto al total', () => {
+    cruce()
+    fireEvent.click(screen.getByRole('tab', { name: 'Todos' }))
+    const encabezados = within(tablaCero()).getAllByRole('columnheader').map((h) => h.textContent)
+    expect(encabezados.slice(-2)).toEqual(['USD/UN', 'USD'])
+    const fila1002 = within(tablaCero()).getByText('1002').closest('tr')!
+    const celdas = within(fila1002).getAllByRole('cell').map((c) => c.textContent)
+    expect(celdas.slice(-2)).toEqual(['3.000', '9.000'])
+  })
+
+  it('ordena por «USD/UN» con clic: de mayor a menor, luego al revés, luego el orden inicial', () => {
+    cruce()
+    fireEvent.click(screen.getByRole('tab', { name: 'Todos' }))
+    const inicial = materiales()
+    const boton = within(tablaCero()).getByRole('button', { name: 'USD/UN' })
+    fireEvent.click(boton)
+    expect(boton.closest('th')!.getAttribute('aria-sort')).toBe('descending')
+    expect(materiales()).toEqual(['1002', '1005'])
+    fireEvent.click(boton)
+    expect(materiales()).toEqual(['1005', '1002'])
+    fireEvent.click(boton)
+    expect(boton.closest('th')!.getAttribute('aria-sort')).toBe('none')
+    expect(materiales()).toEqual(inicial)
+  })
+
+  it('con más de 15 filas lleva buscador por código o descripción, y el orden sigue al buscar', () => {
+    const codigos = Array.from({ length: 16 }, (_, i) => String(2000 + i))
+    const stock = codigos.map((c) => fila(c, c === '2003' ? 'CORREA ESPECIAL' : `PIEZA ${c}`, '0', '0'))
+    const movs = codigos.flatMap((c, i) => [
+      mov(c, '261', '2030-01-03', '-1', String(-(i + 1) * 10), '9001'),
+      mov(c, '261', '2030-01-04', '-1', String(-(i + 1) * 10), '9001'),
+    ])
+    cruce(stock, movs)
+    fireEvent.click(screen.getByRole('tab', { name: 'Todos' }))
+    fireEvent.click(within(tablaCero()).getByRole('button', { name: 'USD/UN' }))
+    expect(materiales()[0]).toBe('2015')
+    const buscador = within(screen.getByRole('region', { name: 'Repuestos en cero con consumo' })).getByLabelText('Buscar material por código o descripción')
+    fireEvent.change(buscador, { target: { value: 'correa' } })
+    expect(materiales()).toEqual(['2003'])
+    fireEvent.change(buscador, { target: { value: '201' } })
+    expect(materiales()).toEqual(['2015', '2014', '2013', '2012', '2011', '2010'])
   })
 })
