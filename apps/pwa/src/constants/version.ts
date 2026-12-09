@@ -2,18 +2,18 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.64.0' as const
+export const APP_VERSION = '4.65.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
  * Fecha de la versión actual
  */
-export const VERSION_DATE = '2026-12-08' as const
+export const VERSION_DATE = '2026-12-09' as const
 
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'el monitor se adapta a cada pantalla de PC' as const
+export const VERSION_NAME = 'SAP: gasto mes a mes y navegación por máquina y repuesto' as const
 
 /**
  * Nota:
