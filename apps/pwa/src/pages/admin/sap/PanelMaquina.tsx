@@ -284,6 +284,8 @@ interface GraficoVidaProps {
   detallePunto?: (p: PuntoVida) => DetallePuntoVida | undefined
   /** Al fijar un movimiento con clic o toque. */
   onElegirPunto?: (p: PuntoVida | null) => void
+  /** Sin el rótulo «Línea de vida · …» (la ficha de críticos ya lo trae en su sección). */
+  sinTitulo?: boolean
 }
 
 /** Distancia máxima (en unidades del dibujo) para tomar un movimiento como apuntado. */
@@ -295,7 +297,7 @@ function claseTexto(clase: string): string {
   return clase
 }
 
-export function GraficoVida({ vida: v, hasta, descripcion, puntoPedido, detallePunto, onElegirPunto }: GraficoVidaProps) {
+export function GraficoVida({ vida: v, hasta, descripcion, puntoPedido, detallePunto, onElegirPunto, sinTitulo = false }: GraficoVidaProps) {
   const [cursor, setCursor] = useState<number | null>(null)
   const [fijo, setFijo] = useState<number | null>(null)
   const anio = hasta.slice(0, 4)
@@ -352,7 +354,7 @@ export function GraficoVida({ vida: v, hasta, descripcion, puntoPedido, detalleP
 
   return (
     <div className="min-w-0 space-y-2">
-      <p className="break-words text-subhead font-semibold">{`Línea de vida · ${descripcion}`}</p>
+      {!sinTitulo && <p className="break-words text-subhead font-semibold">{`Línea de vida · ${descripcion}`}</p>}
       <p className="text-footnote text-muted-foreground">{`Stock de bodega en ${anio}. ${lecturaVida(v)}`}</p>
       <div className="relative">
       <svg

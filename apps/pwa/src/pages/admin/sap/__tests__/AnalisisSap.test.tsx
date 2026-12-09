@@ -30,6 +30,14 @@ vi.mock('@/services/sap/sapCarga.service', () => ({
   },
 }))
 
+vi.mock('@/services/sap/criticosSap.service', () => ({
+  PLAZO_MAXIMO: 730,
+  MINIMO_MAXIMO: 9999,
+  useCriticosGuardados: () => ({ guardados: new Map(), error: null }),
+  guardarDecision: vi.fn(),
+  deshacerDecision: vi.fn(),
+}))
+
 import { AnalisisSap } from '../AnalisisSap'
 
 function carga(reporte: 'MB52' | 'MB51' | 'IW39' | 'IH08', columnas: string[]): CargaSap {
@@ -46,7 +54,7 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('AnalisisSap', () => {
-  it('no lee el MB51 hasta abrir MB51 o Global', () => {
+  it('no lee el MB51 hasta abrir MB51 o un análisis', () => {
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
     expect([...datos.pedidas]).toEqual(['MB52'])
     fireEvent.click(screen.getByRole('tab', { name: 'MB51 Consumo' }))
@@ -54,18 +62,35 @@ describe('AnalisisSap', () => {
     expect(screen.getByText('consumo neto de toda la bodega').previousSibling?.textContent).toBe('USD 15')
   })
 
-  it('Global cruza los dos reportes', () => {
+  it('una sola fila de pestañas: análisis y reportes, con MB52 elegida al entrar', () => {
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
-    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
+    const fila = screen.getByRole('tablist', { name: 'SAP en planta' })
+    expect(within(fila).getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Resumen', 'Máquinas', 'Gasto mes a mes', 'Repuestos críticos', 'Preguntas', 'Bodega',
+      'MB52 Stock', 'MB51 Consumo', 'IW29 Avisos', 'IW39 Órdenes', 'IH08 Equipos',
+    ])
+    expect(screen.getByRole('tab', { name: 'MB52 Stock' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.queryByRole('tablist', { name: 'Vista de stock' })).toBeNull() // sin la fila de segmentos de antes
+  })
+
+  it('Repuestos críticos pide los cinco reportes y dice qué falta', () => {
+    render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('tab', { name: 'Repuestos críticos' }))
+    expect(datos.pedidas.has('MB51')).toBe(true)
+    expect(screen.getByText('Para proponer repuestos críticos, sube en Archivos: IW39, IH08.')).toBeTruthy()
+  })
+
+  it('Bodega cruza los dos reportes', () => {
+    render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
     fireEvent.click(screen.getByRole('tab', { name: 'Bodega' }))
     expect(screen.getByText('PIEZA AGOTADA')).toBeTruthy()
     expect(screen.getByText('PIEZA QUIETA')).toBeTruthy()
   })
 
-  it('Global lee todos los reportes para sus preguntas; Máquinas suma el gasto en la máquina principal', () => {
+  it('Resumen lee todos los reportes para sus preguntas; Máquinas suma el gasto en la máquina principal', () => {
     datos.cargas = [carga('MB52', COL52), carga('MB51', COL51), carga('IW39', COL39), carga('IH08', COL08)]
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
-    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Resumen' }))
     expect([...datos.pedidas].sort()).toEqual(['IH08', 'IW39', 'MB51', 'MB52'])
     expect(screen.getByRole('region', { name: 'Resumen' })).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Preguntas' }))
@@ -81,11 +106,10 @@ describe('AnalisisSap', () => {
     expect(detalle.getByText(/1 material$/)).toBeTruthy()
   })
 
-  it('Global responde el gasto mes a mes de una máquina y lleva a su detalle', () => {
+  it('Gasto mes a mes responde por una máquina y lleva a su detalle', () => {
     datos.cargas = [carga('MB52', COL52), carga('MB51', COL51), carga('IW39', COL39), carga('IH08', COL08)]
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
-    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Mes a mes' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Gasto mes a mes' }))
     const consulta = within(screen.getByRole('region', { name: 'Gasto mes a mes' }))
     expect(consulta.getByText('USD 15 en 1 orden.')).toBeTruthy()
     expect((consulta.getByRole('combobox', { name: 'Máquina' }) as HTMLInputElement).value).toBe('MÁQUINA INVENTADA · Norte')
@@ -103,20 +127,17 @@ describe('AnalisisSap', () => {
 
   it('Máquinas dice qué reportes faltan', () => {
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
-    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Máquinas' }))
     expect(screen.getByText('Para ver el gasto por máquina, sube en Archivos: IW39, IH08.')).toBeTruthy()
   })
 
-  it('una pregunta lleva a su pestaña o a la sección de Global', () => {
+  it('una pregunta lleva a la pestaña de su reporte o a Máquinas', () => {
     datos.cargas = [carga('MB52', COL52), carga('MB51', COL51), carga('IW39', COL39), carga('IH08', COL08)]
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
-    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Preguntas' }))
     expect(screen.getAllByText('Falta cargar IW29').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByText('¿Cuántas órdenes están atrasadas?'))
     expect(screen.getByRole('tab', { name: 'IW39 Órdenes' }).getAttribute('aria-selected')).toBe('true')
-    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Preguntas' }))
     fireEvent.click(screen.getByText('¿Qué máquina gasta más?'))
     expect(screen.getByRole('tab', { name: 'Máquinas' }).getAttribute('aria-selected')).toBe('true')
@@ -132,10 +153,9 @@ describe('AnalisisSap', () => {
     expect(screen.getByText('Trabajo notificado')).toBeTruthy()
   })
 
-  it('Global sin MB51 no muestra el cruce y dice qué falta', () => {
+  it('Bodega sin MB51 no muestra el cruce y dice qué falta', () => {
     datos.cargas = [carga('MB52', COL52)]
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
-    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Bodega' }))
     expect(screen.queryByText('En cero y se usan')).toBeNull()
     expect(screen.getByText('Falta MB51')).toBeTruthy()
