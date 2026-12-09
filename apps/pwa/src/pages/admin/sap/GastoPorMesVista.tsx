@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/piel'
 import { CLASE_CORRECTIVA, CLASE_MEJORA, CLASE_PREVENTIVA, nombreArea, type AnalisisIw39 } from '@/services/sap/analisisIw39'
 import { gastoEnRango, type GastoMaquina, type GastoMes, type GastoPorMaquina } from '@/services/sap/gastoPorMaquina'
+import { BuscadorMaquina } from './BuscadorMaquina'
 import { cifra, conUnidad, MESES, mayuscula, nombreMes, valorConMoneda } from './formatoSap'
 
 const POR_VEZ = 10
@@ -245,8 +246,7 @@ export function ConsultaGastoMes({ gasto: g, areas, moneda, desde, hasta, onVer 
   const maquina = g.maquinas.find((m) => m.equipo === equipo) ?? g.maquinas[0]
   if (!maquina) return null
 
-  const nombre = (m: GastoMaquina) => `${m.nombre || m.equipo} · ${nombreArea(areas, m.ubicacion)}`
-  const porNombre = [...g.maquinas].sort((x, y) => nombre(x).localeCompare(nombre(y), 'es'))
+  const opciones = g.maquinas.map((m) => ({ equipo: m.equipo, nombre: m.nombre || m.equipo, area: nombreArea(areas, m.ubicacion), valor: m.valor }))
   const r = gastoEnRango(maquina, mesDesde, mesHasta)
   const cambiaDesde = (v: string) => {
     setMesDesde(v)
@@ -267,9 +267,7 @@ export function ConsultaGastoMes({ gasto: g, areas, moneda, desde, hasta, onVer 
       <div className="grid min-w-0 gap-6 lg:grid-cols-2 lg:items-start">
         <div className="min-w-0 space-y-4 rounded-card bg-card p-4">
           <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
-            <Selector etiqueta="Máquina" value={maquina.equipo} onChange={setEquipo}>
-              {porNombre.map((m) => <option key={m.equipo} value={m.equipo}>{nombre(m)}</option>)}
-            </Selector>
+            <BuscadorMaquina opciones={opciones} value={maquina.equipo} onChange={setEquipo} />
             <Selector etiqueta="Desde" value={mesDesde} onChange={cambiaDesde}>{opcionesMes}</Selector>
             <Selector etiqueta="Hasta" value={mesHasta} onChange={cambiaHasta}>{opcionesMes}</Selector>
           </div>
@@ -319,7 +317,7 @@ export function ConsultaGastoMes({ gasto: g, areas, moneda, desde, hasta, onVer 
 
         <div className="min-w-0 space-y-4 rounded-card bg-card p-4">
           <div className="space-y-1">
-            <p className="break-words text-headline">{nombre(maquina)}</p>
+            <p className="break-words text-headline">{`${maquina.nombre || maquina.equipo} · ${nombreArea(areas, maquina.ubicacion)}`}</p>
             <p className="text-footnote tabular-nums text-muted-foreground">
               {`${maquina.equipo} · ${valorConMoneda(maquina.valor, moneda)} en el período · ${ordenesTexto(maquina.ordenes)}`}
             </p>

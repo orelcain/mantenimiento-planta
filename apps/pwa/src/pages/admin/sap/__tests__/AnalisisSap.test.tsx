@@ -83,7 +83,7 @@ describe('AnalisisSap', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
     const consulta = within(screen.getByRole('region', { name: 'Gasto mes a mes' }))
     expect(consulta.getByText('USD 15 en 1 orden.')).toBeTruthy()
-    expect((consulta.getByLabelText('Máquina') as HTMLSelectElement).value).toBe('51')
+    expect((consulta.getByRole('combobox', { name: 'Máquina' }) as HTMLInputElement).value).toBe('MÁQUINA INVENTADA · Norte')
     fireEvent.click(consulta.getByRole('button', { name: 'Ver en Gasto por máquina › MÁQUINA INVENTADA' }))
     expect(screen.getByRole('tab', { name: 'Máquinas' }).getAttribute('aria-selected')).toBe('true')
     expect(within(screen.getByRole('region', { name: 'Detalle de la máquina' })).getByText('MÁQUINA INVENTADA · Norte')).toBeTruthy()
