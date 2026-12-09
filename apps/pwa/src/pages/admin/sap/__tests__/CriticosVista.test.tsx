@@ -101,6 +101,41 @@ describe('CriticosVista', () => {
     expect(filas()).toHaveLength(3)
   })
 
+  it('ordena por encabezado y la ficha recorre la lista en ese orden', () => {
+    const onSeleccion = vi.fn()
+    render(<Montado onSeleccion={onSeleccion} />)
+    const stock = screen.getByRole('button', { name: 'Stock' })
+    fireEvent.click(stock)
+    expect(stock.closest('th')!.getAttribute('aria-sort')).toBe('descending')
+    expect(filas().map((f) => within(f).getAllByRole('cell')[0]!.textContent)).toEqual([
+      expect.stringContaining('PIEZA TRES'),
+      expect.stringContaining('PIEZA UNO'),
+      expect.stringContaining('PIEZA DOS'),
+    ])
+    fireEvent.click(screen.getByRole('button', { name: /PIEZA TRES/ }))
+    expect(screen.getByText('Por confirmar · 1 de 3')).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(onSeleccion).toHaveBeenLastCalledWith('9001', true)
+    fireEvent.click(screen.getByRole('button', { name: 'Repuestos críticos' }))
+    // Al volver, la lista sigue ordenada por stock.
+    expect(screen.getByRole('button', { name: 'Stock' }).closest('th')!.getAttribute('aria-sort')).toBe('descending')
+  })
+
+  it('un orden por una columna que la bandeja no dibuja no queda activo oculto', () => {
+    const critico = (material: string, descripcion: string): CriticoGuardado => ({
+      material, decision: 'critico', origen: 'candidato', descripcion, plazoDias: 30, stockMinimo: null, decididoEnMs: 1,
+    })
+    render(<Montado guardados={new Map([['9001', critico('9001', 'PIEZA UNO')], ['9002', critico('9002', 'PIEZA DOS')]])} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Paradas' }))
+    fireEvent.click(screen.getByRole('tab', { name: /Críticos/ }))
+    expect(screen.getAllByRole('columnheader').every((th) => th.getAttribute('aria-sort') === 'none')).toBe(true)
+    // Orden inicial de Críticos (en cero primero, luego por nombre), no por paradas (UNO tiene 2).
+    expect(filas().map((f) => within(f).getAllByRole('cell')[0]!.textContent)).toEqual([
+      expect.stringContaining('PIEZA DOS'),
+      expect.stringContaining('PIEZA UNO'),
+    ])
+  })
+
   it('la ficha calcula el punto de pedido y avisa cuándo pedir', () => {
     render(<Montado />)
     fireEvent.click(screen.getByRole('button', { name: /PIEZA UNO/ }))

@@ -5,11 +5,12 @@
  * - `GraficoVida`: stock del año en escalera, entradas «+N», usos por clase de orden y tramo en cero.
  */
 import { useState, type MouseEvent, type PointerEvent } from 'react'
-import { Button, Pill, SegmentedControl } from '@/components/piel'
+import { Button, CampoBusqueda, Pill, SegmentedControl, UMBRAL_BUSQUEDA } from '@/components/piel'
 import { CLASE_CORRECTIVA, CLASE_PREVENTIVA } from '@/services/sap/analisisIw39'
+import { normaliza } from '@/services/sap/sapCarga'
 import type { GastoMaquina, MaterialMaquina } from '@/services/sap/gastoPorMaquina'
 import type { LineaDeVida, PuntoVida } from '@/services/sap/lineaDeVida'
-import { cifra, conUnidad, fechaCorta, MESES } from './formatoSap'
+import { cifra, conUnidad, fechaCorta, MESES, usoConPrecio } from './formatoSap'
 
 const POR_VEZ = 10
 const TIPO_REPUESTO = 'ZREP'
@@ -44,14 +45,18 @@ function Chip({ activo, onClick, children }: { activo: boolean; onClick: () => v
 
 type OrdenOrdenes = 'caras' | 'recientes'
 
-export function OrdenesMaquina({ maquina: m }: { maquina: GastoMaquina }) {
+export function OrdenesMaquina({ maquina: m, moneda }: { maquina: GastoMaquina; moneda?: string | null }) {
   const [orden, setOrden] = useState<OrdenOrdenes>('caras')
   const [clase, setClase] = useState(TODAS)
+  const [texto, setTexto] = useState('')
   const [abierta, setAbierta] = useState<string | null>(null)
   const [mostrar, setMostrar] = useState(POR_VEZ)
   const clases = [...new Set(m.ordenesDetalle.map((o) => o.clase))].sort()
+  const conBuscador = m.ordenesDetalle.length > UMBRAL_BUSQUEDA
+  const q = conBuscador ? normaliza(texto.trim()) : ''
   const filas = m.ordenesDetalle
     .filter((o) => clase === TODAS || o.clase === clase)
+    .filter((o) => q === '' || normaliza(`${o.orden} ${o.texto}`).includes(q))
     .sort((x, y) => (orden === 'recientes' ? (y.inicio ?? '').localeCompare(x.inicio ?? '') : 0) || y.valor - x.valor)
   return (
     <div className="min-w-0 space-y-3">
@@ -71,6 +76,18 @@ export function OrdenesMaquina({ maquina: m }: { maquina: GastoMaquina }) {
           </Chip>
         ))}
       </div>
+      {conBuscador && (
+        <CampoBusqueda
+          value={texto}
+          onChange={(t) => {
+            setTexto(t)
+            setMostrar(POR_VEZ)
+          }}
+          etiqueta="Buscar orden por número o texto"
+          placeholder="Buscar por número o texto"
+        />
+      )}
+      {filas.length === 0 && <p className="text-footnote text-muted-foreground">Ninguna orden coincide.</p>}
       <ul className="min-w-0 divide-y divide-border">
         {filas.slice(0, mostrar).map((o) => (
           <li key={o.orden}>
@@ -91,7 +108,7 @@ export function OrdenesMaquina({ maquina: m }: { maquina: GastoMaquina }) {
               </span>
               <span className="shrink-0 text-subhead tabular-nums">{cifra(o.valor)}</span>
             </button>
-            {abierta === o.orden && <MaterialesOrden materiales={o.materiales} />}
+            {abierta === o.orden && <MaterialesOrden materiales={o.materiales} moneda={moneda} />}
           </li>
         ))}
       </ul>
@@ -100,17 +117,31 @@ export function OrdenesMaquina({ maquina: m }: { maquina: GastoMaquina }) {
   )
 }
 
-function MaterialesOrden({ materiales }: { materiales: GastoMaquina['ordenesDetalle'][number]['materiales'] }) {
+function MaterialesOrden({ materiales: todos, moneda }: { materiales: GastoMaquina['ordenesDetalle'][number]['materiales']; moneda?: string | null }) {
   const [mostrar, setMostrar] = useState(POR_VEZ)
+  const [texto, setTexto] = useState('')
+  const conBuscador = todos.length > UMBRAL_BUSQUEDA
+  const q = conBuscador ? normaliza(texto.trim()) : ''
+  const materiales = q === '' ? todos : todos.filter((x) => normaliza(`${x.material} ${x.descripcion}`).includes(q))
   return (
     <div className="mb-3 space-y-2 rounded-ctl bg-muted p-3">
+      {conBuscador && (
+        <CampoBusqueda
+          value={texto}
+          onChange={(t) => {
+            setTexto(t)
+            setMostrar(POR_VEZ)
+          }}
+          etiqueta="Buscar material de la orden"
+        />
+      )}
       <ul className="space-y-2">
                 {materiales.slice(0, mostrar).map((x) => (
                   <li key={x.material} className="flex items-start gap-3 text-footnote">
                     <span className="min-w-0 flex-1">
                       <span className="block break-words">{x.descripcion || x.material}</span>
                       <span className="block tabular-nums text-muted-foreground">
-                        {`${x.material} · ${x.cantidad < 0 ? `devolvió ${conUnidad(-x.cantidad, x.unidad)}` : `usó ${conUnidad(x.cantidad, x.unidad)}`}`}
+                        {`${x.material} · ${usoConPrecio(x, moneda)}`}
                       </span>
                     </span>
                     <span className="shrink-0 tabular-nums">{cifra(x.valor)}</span>
@@ -142,9 +173,10 @@ export interface RepuestosMaquinaProps {
   hasta: string | null
   /** Si está, tocar un repuesto abre su pantalla en vez de desplegarlo. */
   onAbrir?: (material: string) => void
+  moneda?: string | null
 }
 
-export function RepuestosMaquina({ maquina: m, inicial = 'todos', vidaDe, hasta, onAbrir }: RepuestosMaquinaProps) {
+export function RepuestosMaquina({ maquina: m, inicial = 'todos', vidaDe, hasta, onAbrir, moneda }: RepuestosMaquinaProps) {
   const [orden, setOrden] = useState<OrdenRepuestos>('caro')
   const [texto, setTexto] = useState('')
   const [stock, setStock] = useState<FiltroStock>(inicial)
@@ -153,9 +185,9 @@ export function RepuestosMaquina({ maquina: m, inicial = 'todos', vidaDe, hasta,
   const [abierto, setAbierto] = useState<string | null>(null)
   const [mostrar, setMostrar] = useState(POR_VEZ)
   const clases = [...new Set(m.materiales.flatMap((x) => x.clases))].sort()
-  const q = texto.trim().toLowerCase()
+  const q = normaliza(texto.trim())
   const filas = m.materiales
-    .filter((x) => !q || x.material.includes(q) || x.descripcion.toLowerCase().includes(q))
+    .filter((x) => !q || normaliza(x.material).includes(q) || normaliza(x.descripcion).includes(q))
     .filter((x) => stock === 'todos' || (stock === 'cero' ? x.enCero : (x.stock ?? 0) > 0))
     .filter((x) => !soloZrep || x.tipo === TIPO_REPUESTO)
     .filter((x) => clase === TODAS || x.clases.includes(clase))
@@ -174,14 +206,7 @@ export function RepuestosMaquina({ maquina: m, inicial = 'todos', vidaDe, hasta,
         segments={[{ value: 'caro', label: 'Más caro' }, { value: 'usado', label: 'Más usado' }, { value: 'reciente', label: 'Más reciente' }]}
         ajustado
       />
-      <input
-        type="search"
-        value={texto}
-        onChange={(e) => cambia(setTexto)(e.target.value)}
-        placeholder="Buscar por código o descripción"
-        aria-label="Buscar repuesto por código o descripción"
-        className="min-h-[44px] w-full min-w-0 rounded-ctl bg-muted px-3 text-subhead text-foreground placeholder:text-muted-foreground"
-      />
+      <CampoBusqueda value={texto} onChange={cambia(setTexto)} etiqueta="Buscar repuesto por código o descripción" />
       <div className="flex flex-wrap items-center gap-2">
         <Chip activo={stock === 'cero'} onClick={() => cambia(setStock)(stock === 'cero' ? 'todos' : 'cero')}>
           {`En cero · ${cifra(m.enCero)}`}
@@ -215,7 +240,7 @@ export function RepuestosMaquina({ maquina: m, inicial = 'todos', vidaDe, hasta,
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-subhead">{x.descripcion || x.material}</span>
                     <span className="block text-footnote text-muted-foreground">
-                      <span className="tabular-nums">{`${x.material} · usó ${conUnidad(x.cantidad, x.unidad)}`}</span>
+                      <span className="tabular-nums">{`${x.material} · ${usoConPrecio(x, moneda)}`}</span>
                       {x.ultima && <span className="tabular-nums">{` · ${fechaCorta(x.ultima)}`}</span>}
                       {x.enCero ? (
                         <span className="text-warning"> · En cero</span>

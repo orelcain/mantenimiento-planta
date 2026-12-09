@@ -5,11 +5,12 @@
  * Las cifras salen de `cruzaGastoPorMaquina` y `gastoEnRango`; aquí no se calcula nada que no sea formato.
  */
 import { useState, type ReactNode } from 'react'
-import { Button } from '@/components/piel'
+import { Button, CampoBusqueda, ThOrdenable, UMBRAL_BUSQUEDA, useOrden } from '@/components/piel'
+import { normaliza } from '@/services/sap/sapCarga'
 import { CLASE_CORRECTIVA, CLASE_MEJORA, CLASE_PREVENTIVA, nombreArea, type AnalisisIw39 } from '@/services/sap/analisisIw39'
 import { gastoEnRango, type GastoMaquina, type GastoMes, type GastoPorMaquina } from '@/services/sap/gastoPorMaquina'
 import { BuscadorMaquina } from './BuscadorMaquina'
-import { cifra, conUnidad, MESES, mayuscula, nombreMes, valorConMoneda } from './formatoSap'
+import { cifra, MESES, mayuscula, nombreMes, usoConPrecio, valorConMoneda } from './formatoSap'
 
 const POR_VEZ = 10
 
@@ -119,6 +120,10 @@ function BarrasMes({ meses, anio, hastaMes, elegido, onElegir, moneda, rango }: 
 /** Qué se usó en un mes: cifra, órdenes por clase, parte del año y materiales de a 10. */
 function DetalleMes({ mes: m, total, moneda }: { mes: GastoMes; total: number; moneda: string | null }) {
   const [mostrar, setMostrar] = useState(POR_VEZ)
+  const [texto, setTexto] = useState('')
+  const conBuscador = m.materiales.length > UMBRAL_BUSQUEDA
+  const q = conBuscador ? normaliza(texto.trim()) : ''
+  const materiales = q === '' ? m.materiales : m.materiales.filter((x) => normaliza(`${x.material} ${x.descripcion}`).includes(q))
   const titulo = m.mes === null ? 'Sin fecha contable' : mayuscula(nombreMes(m.mes))
   return (
     <div className="min-w-0 space-y-2">
@@ -132,13 +137,24 @@ function DetalleMes({ mes: m, total, moneda }: { mes: GastoMes; total: number; m
           ].join(' · ')}
         </p>
       </div>
+      {conBuscador && (
+        <CampoBusqueda
+          value={texto}
+          onChange={(t) => {
+            setTexto(t)
+            setMostrar(POR_VEZ)
+          }}
+          etiqueta="Buscar material del mes por código o descripción"
+        />
+      )}
+      {materiales.length === 0 && <p className="text-footnote text-muted-foreground">Ningún material coincide.</p>}
       <ul className="min-w-0 divide-y divide-border">
-        {m.materiales.slice(0, mostrar).map((x) => (
+        {materiales.slice(0, mostrar).map((x) => (
           <li key={x.material} className="flex items-center gap-3 py-3">
             <div className="min-w-0 flex-1">
               <p className="break-words text-subhead">{x.descripcion || x.material}</p>
               <p className="text-footnote tabular-nums text-muted-foreground">
-                {`${x.material} · ${x.cantidad < 0 ? `devolvió ${conUnidad(-x.cantidad, x.unidad)}` : `usó ${conUnidad(x.cantidad, x.unidad)}`}`}
+                {`${x.material} · ${usoConPrecio(x, moneda)}`}
               </p>
             </div>
             <span className="shrink-0 text-right text-subhead tabular-nums">{cifra(x.valor)}</span>
@@ -147,9 +163,9 @@ function DetalleMes({ mes: m, total, moneda }: { mes: GastoMes; total: number; m
       </ul>
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
         <p className="text-footnote tabular-nums text-muted-foreground">
-          {`Mostrando ${cifra(Math.min(mostrar, m.materiales.length))} de ${cifra(m.materiales.length)}`}
+          {`Mostrando ${cifra(Math.min(mostrar, materiales.length))} de ${cifra(materiales.length)}`}
         </p>
-        {m.materiales.length > mostrar && (
+        {materiales.length > mostrar && (
           <Button variant="plain" onClick={() => setMostrar((n) => n + POR_VEZ)}>Mostrar más</Button>
         )}
       </div>
@@ -246,10 +262,15 @@ export function ConsultaGastoMes({ gasto: g, areas, moneda, desde, hasta, onVer 
   const [mesDesde, setMesDesde] = useState(primero)
   const [mesHasta, setMesHasta] = useState(ultimo)
   const maquina = g.maquinas.find((m) => m.equipo === equipo) ?? g.maquinas[0]
-  if (!maquina) return null
+  const r = maquina ? gastoEnRango(maquina, mesDesde, mesHasta) : null
+  const { ordenadas: mesesTabla, alternar, sentidoDe } = useOrden(r?.meses ?? [], [
+    { id: 'mes', valor: (m) => m.mes },
+    { id: 'ordenes', numero: true, valor: (m) => m.ordenes },
+    { id: 'valor', numero: true, valor: (m) => m.valor },
+  ])
+  if (!maquina || !r) return null
 
   const opciones = g.maquinas.map((m) => ({ equipo: m.equipo, nombre: m.nombre || m.equipo, area: nombreArea(areas, m.ubicacion), valor: m.valor }))
-  const r = gastoEnRango(maquina, mesDesde, mesHasta)
   const cambiaDesde = (v: string) => {
     setMesDesde(v)
     if (v > mesHasta) setMesHasta(v)
@@ -286,13 +307,13 @@ export function ConsultaGastoMes({ gasto: g, areas, moneda, desde, hasta, onVer 
             <table className="w-full text-subhead">
               <thead>
                 <tr className="border-b border-border text-left text-footnote text-muted-foreground">
-                  <th scope="col" className="py-2 font-normal">Mes</th>
-                  <th scope="col" className="py-2 text-right font-normal">Órdenes</th>
-                  <th scope="col" className="py-2 text-right font-normal">{moneda ?? 'Valor'}</th>
+                  <ThOrdenable sentido={sentidoDe('mes')} onOrdenar={() => alternar('mes')} className="font-normal">Mes</ThOrdenable>
+                  <ThOrdenable sentido={sentidoDe('ordenes')} onOrdenar={() => alternar('ordenes')} alinear="right" className="font-normal">Órdenes</ThOrdenable>
+                  <ThOrdenable sentido={sentidoDe('valor')} onOrdenar={() => alternar('valor')} alinear="right" className="font-normal">{moneda ?? 'Valor'}</ThOrdenable>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {r.meses.map((m) => (
+                {mesesTabla.map((m) => (
                   <tr key={m.mes}>
                     <td className="py-3">{mayuscula(nombreMes(m.mes, false))}</td>
                     <td className="py-3 text-right tabular-nums">{cifra(m.ordenes)}</td>
