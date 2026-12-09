@@ -213,8 +213,23 @@ async function publicarGraderVivo(db, before, after, { ahoraWallMs, sello, cache
   let n = 0
   for (const d of snap.docs) {
     const m = d.data()
-    if (String(m.expiresAt || '') <= ahoraIso || !m.shiftDocId || !m.live || m.live.shiftClosed) continue
+    if (String(m.expiresAt || '') <= ahoraIso || !m.shiftDocId || !m.live) continue
     const ref = db.doc(`publicShiftMonitors/${d.id}/vivo/grader`)
+    /* Turno cerrado (09-12): el monitor lo sigue mostrando hasta que empieza el siguiente, con las gates de `vivo/grader`. Lo
+       que llega después del cierre (la cola del Grader, o lo recuperado tras una caída de Matrix: el 09-12 faltaron 4.294 pz)
+       se publica igual, pero solo si cambia el total: entre turnos el lector sigue leyendo cada ~50 s. */
+    if (m.live.shiftClosed) {
+      if (!(Number(after.estado?.leidas) > 0)) continue
+      if (!porTurno.has(m.shiftDocId)) porTurno.set(m.shiftDocId, await resumenGraderDeLive(db, m, m.live, { cache, ahoraWallMs, conGates: true }))
+      const grader = porTurno.get(m.shiftDocId)
+      if (!grader) continue
+      const previo = await ref.get()
+      const p = previo.exists ? previo.data() : null
+      if (p?.graderTurno === m.shiftDocId && p?.grader?.piezas === grader.piezas) continue
+      await ref.set({ shiftDocId: m.shiftDocId, leidoEn: after.leidoEn ?? null, at: sello, graderTurno: m.shiftDocId, grader })
+      n++
+      continue
+    }
     const base = { shiftDocId: m.shiftDocId, leidoEn: after.leidoEn ?? null, at: sello }
     if (!porTurno.has(m.shiftDocId)) {
       porTurno.set(m.shiftDocId, Number(after.estado?.leidas) > 0 ? await resumenGraderDeLive(db, m, m.live, { cache, ahoraWallMs, conGates: true }) : null)
