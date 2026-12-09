@@ -45,6 +45,28 @@ function quitarPp(turno) {
   return { ...turno, live: { ...turno.live, grader: { ...turno.live.grader, p0Grader: p0Sin } } }
 }
 
+/** Mapa de Firestore: objeto plano. Arreglos, fechas, `Timestamp`, centinelas y el resto de instancias son valores, no mapas. */
+function esMapa(v) {
+  if (v === null || typeof v !== 'object') return false
+  if (Array.isArray(v) || v instanceof Date || v instanceof Timestamp || v instanceof FieldValue) return false
+  const proto = Object.getPrototypeOf(v)
+  return proto === Object.prototype || proto === null
+}
+
+/**
+ * Emula `set(patch, { merge: true })` de Firestore sobre el documento guardado: los mapas se fusionan campo a campo (en
+ * profundidad); arreglos, escalares, fechas, `Timestamp` y centinelas del patch REEMPLAZAN el valor guardado; un campo que el
+ * patch no trae (o trae `undefined`, que no se escribe) se conserva. Puro: no muta `guardado` ni `patch`.
+ */
+function fusionar(guardado, patch) {
+  const out = { ...guardado }
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined) continue
+    out[k] = esMapa(v) && esMapa(out[k]) ? fusionar(out[k], v) : v
+  }
+  return out
+}
+
 /**
  * Si el documento estima más que `limite`, quita los `pp*` de `history` del turno MÁS ANTIGUO al más reciente (`history[0]`
  * es el más reciente) y se detiene apenas queda bajo el límite. Si ni quitando todos baja, devuelve el documento con todos
@@ -72,4 +94,4 @@ function aliviarPiezasP0(doc, limite = 900000) {
   return { doc: { ...doc, history }, quitados, bytesAntes, bytesDespues: bytes }
 }
 
-module.exports = { tamanoFirestore, aliviarPiezasP0 }
+module.exports = { tamanoFirestore, aliviarPiezasP0, fusionar }

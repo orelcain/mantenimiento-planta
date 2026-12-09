@@ -75,14 +75,23 @@ describe('pp: el detalle por pieza del P0, de ida y vuelta', () => {
     // El calibre de la PIEZA sale de su peso, no de la columna de Gate 0 («6-8 lb» en este turno de prueba).
     expect(todas.map((x) => x.calibre)).toEqual(['8-10 lb / 10-12 lb', '8-10 lb / 10-12 lb', '', '2-4 lb', '', '6-8 lb'])
     expect(todas.map((x) => x.producto)).toEqual(Array(6).fill('DESTINO FILETE · CONGELADO'))
-    // `clasificarP0` sin Puerta 0: todo motivo es estimado.
-    expect(todas.map((x) => x.exacto)).toEqual(Array(6).fill(false))
+    // Cada pieza del fixture trae motivo (no nulo): su origen es Matrix, aunque el dueño siga estimado (`clasificarP0` sin Puerta 0).
+    expect(todas.map((x) => x.exacto)).toEqual(Array(6).fill(true))
     // Sin peso no se sabe adónde iba (null); 4,8 kg y 1,2 kg no tenían gate (ninguna); 3,3 kg Premium, las tres «6-8 lb Premium».
     expect(todas.map((x) => x.destino?.map((g) => g.gate) ?? null)).toEqual([[], [], null, [], null, [5, 8, 12]])
     const g: GateRecibe = { gate: 5, calibre: '6-8 lb', calidad: 'Premium', producto: 'HG · CONGELADO' }
     expect(todas[5]!.destino![0]).toEqual(g)
     expect(todas.every((x) => x.otras.length === 0)).toBe(true)
     expect(todas.map((x) => x.ord)).toEqual(Array(6).fill(0))
+  })
+
+  it('el origen del motivo: con motivo de Matrix aunque el dueño sea estimado, y sin motivo, estimado', () => {
+    const { piezas, p0 } = turno()
+    // Pieza 0: motivo de Matrix («Too close or too long») sin dueño reconocido (exacto false). Pieza 1: sin motivo de Matrix.
+    const conMotivo = p0.map((q, i): PiezaP0 => (i === 0 ? { ...q, motivo: 'Too close or too long', exacto: false } : i === 1 ? { ...q, motivo: null, exacto: false } : q))
+    const todas = piezasPublicadasDe(p0ComoGrader(piezas, conMotivo))!
+    expect(todas[0]!.exacto).toBe(true)
+    expect(todas[1]!.exacto).toBe(false)
   })
 
   it('ida y vuelta campo por campo, también con separadores dentro de los textos', () => {

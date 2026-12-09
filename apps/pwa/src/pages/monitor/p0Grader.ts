@@ -239,7 +239,9 @@ export function p0ComoGrader(piezas: readonly PiezaEspejo[], p0: readonly PiezaP
       destino: reciben && reciben.filter((x) => x.calidad === q.calidad),
       otras: reciben ? reciben.filter((x) => x.calidad !== q.calidad) : [],
       producto: p ? [p.producto, p.conservacion].filter(Boolean).join(' · ') : '',
-      exacto: q.exacto,
+      // Origen del motivo, publicado en `exacto` (nombre que no cambia): true = el motivo vino de Matrix (Puerta 0), aunque no
+      // se haya reconocido al dueño. NO es `q.exacto`, que solo dice si el dueño salió de Matrix.
+      exacto: q.motivo != null,
     })
   })
   const suma = (x: LineaP0) => x.n.reduce((t, n) => t + n, 0)
