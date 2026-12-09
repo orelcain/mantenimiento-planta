@@ -11,7 +11,7 @@ import { Link } from 'react-router-dom'
 import { Button, Pill, SegmentedControl, buttonVariants } from '@/components/piel'
 import { useToast } from '@/hooks/useToast'
 import { nombreArea, type AnalisisIw39 } from '@/services/sap/analisisIw39'
-import type { LineaDeVida } from '@/services/sap/lineaDeVida'
+import type { LineaDeVida, PuntoVida } from '@/services/sap/lineaDeVida'
 import {
   estadoStock,
   lecturaCritico,
@@ -239,6 +239,17 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
   const [plazoTxt, setPlazoTxt] = useState(String(g?.plazoDias ?? PLAZO_INICIAL))
   const [minimoTxt, setMinimoTxt] = useState(g?.stockMinimo != null ? String(g.stockMinimo) : '')
   const [guardando, setGuardando] = useState(false)
+  const [ordenVista, setOrdenVista] = useState<string | null>(null)
+  const usoPorOrden = useMemo(() => new Map(f.usos.map((u) => [u.orden, u])), [f.usos])
+  const detallePunto = (p: PuntoVida) => {
+    const u = p.orden ? usoPorOrden.get(p.orden) : undefined
+    return u ? { texto: u.texto, maquina: u.maquina, conParada: u.conParada } : undefined
+  }
+  const eligePunto = (p: PuntoVida | null) => {
+    const orden = p?.orden && usoPorOrden.has(p.orden) ? p.orden : null
+    setOrdenVista(orden)
+    if (orden) document.getElementById(`uso-${material}-${orden}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
   const plazo = leeEntero(plazoTxt, PLAZO_MAXIMO)
   const pp = plazo === null ? null : puntoDePedido(f.porFalla, plazo)
   const minimoEscrito = leeEntero(minimoTxt, MINIMO_MAXIMO)
@@ -292,7 +303,7 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
 
       <div className="min-w-0">
         {vida && hasta ? (
-          <GraficoVida vida={vida} hasta={hasta} descripcion={descripcion || material} puntoPedido={minimo ?? undefined} />
+          <GraficoVida vida={vida} hasta={hasta} descripcion={descripcion || material} puntoPedido={minimo ?? undefined} detallePunto={detallePunto} onElegirPunto={eligePunto} />
         ) : (
           <p className="text-footnote text-muted-foreground">Sin movimientos de bodega en el período para dibujar su línea de vida.</p>
         )}
@@ -345,7 +356,11 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
             ) : (
               <ul className="divide-y divide-border">
                 {f.usos.map((u) => (
-                  <li key={u.orden || 'sin-orden'} className="flex gap-3 py-2">
+                  <li
+                    key={u.orden || 'sin-orden'}
+                    id={u.orden ? `uso-${material}-${u.orden}` : undefined}
+                    className={`flex gap-3 py-2 ${u.orden && u.orden === ordenVista ? '-mx-2 rounded-[10px] bg-primary/10 px-2' : ''}`}
+                  >
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-subhead">{u.orden ? u.texto || `Orden ${u.orden}` : 'Consumo sin orden'}</span>
                       <span className="block text-footnote text-muted-foreground">
