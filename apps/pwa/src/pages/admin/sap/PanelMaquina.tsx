@@ -268,12 +268,12 @@ function lecturaVida(v: LineaDeVida): string {
   return `${partes.join('; ')}.${fin}`
 }
 
-export function GraficoVida({ vida: v, hasta, descripcion }: { vida: LineaDeVida; hasta: string; descripcion: string }) {
+export function GraficoVida({ vida: v, hasta, descripcion, puntoPedido }: { vida: LineaDeVida; hasta: string; descripcion: string; puntoPedido?: number }) {
   const anio = hasta.slice(0, 4)
   const t0 = Date.parse(`${anio}-01-01`)
   const t1 = Math.max(Date.parse(hasta), t0 + 86_400_000)
   const x = (f: string) => IZQ + ((Date.parse(f) - t0) / (t1 - t0)) * (ANCHO - IZQ - DER)
-  const maximo = Math.max(1, v.inicial, ...v.puntos.map((p) => p.stock))
+  const maximo = Math.max(1, v.inicial, puntoPedido ?? 0, ...v.puntos.map((p) => p.stock))
   const y = (n: number) => ARRIBA + (1 - Math.max(0, n) / maximo) * (ALTO - ARRIBA - ABAJO)
   const puntos: string[] = [`${IZQ},${y(v.inicial)}`]
   let previo = v.inicial
@@ -305,6 +305,12 @@ export function GraficoVida({ vida: v, hasta, descripcion }: { vida: LineaDeVida
             <text x={IZQ - 6} y={y(n) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">{cifra(n)}</text>
           </g>
         ))}
+        {puntoPedido !== undefined && (
+          <g>
+            <line x1={IZQ} x2={ANCHO - DER} y1={y(puntoPedido)} y2={y(puntoPedido)} strokeDasharray="4 4" strokeWidth={1.5} className="stroke-warning" />
+            <text x={ANCHO - DER} y={y(puntoPedido) - 5} textAnchor="end" className="fill-warning text-[10px]">{`punto de pedido ${cifra(puntoPedido)}`}</text>
+          </g>
+        )}
         <polyline points={puntos.join(' ')} fill="none" strokeWidth={2.2} className="stroke-primary" />
         {v.puntos.map((p, i) => (
           <g key={`${p.fecha}-${i}`}>
