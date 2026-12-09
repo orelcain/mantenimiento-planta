@@ -5,7 +5,7 @@
  * - `AvisosVista`: avisos del IW29 por máquina, con «Parada» y sin orden.
  * - `EquiposVista`: máquinas del IH08, su criticidad, sus componentes y lo que hay que revisar en el maestro.
  */
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Pill, SegmentedControl } from '@/components/piel'
 import {
   claveArea,
@@ -28,6 +28,7 @@ import type { CifrasEquipo, MaquinaSap, ResumenEquipos } from '@/services/sap/an
 import type { CorrectivosMaquina, ParadasSinResolver, RepuestoCriticoEnCero } from '@/services/sap/preguntasSap'
 import { Cifra } from './AnalisisSapVistas'
 import { cifra, conUnidad, fechaCorta, valorConMoneda } from './formatoSap'
+import type { FocoGlobal } from './preguntasQueResponde'
 
 const POR_VEZ = 10
 
@@ -138,18 +139,36 @@ export interface GastoPorMaquinaVistaProps {
   /** Si el IW29 está: sin él, los correctivos son solo órdenes ZA30. */
   conAvisos?: boolean
   criticosEnCero?: RepuestoCriticoEnCero[]
+  /** Sección a mostrar al llegar desde «Preguntas que responde»; `vez` cambia en cada toque. */
+  foco?: { seccion: FocoGlobal; vez: number } | null
 }
 
 const SIN_CORRECTIVOS: CorrectivosMaquina = { avisosMc: 0, ordenesCorrectivas: 0, paradas: 0 }
 const totalCorrectivos = (c: CorrectivosMaquina) => c.avisosMc + c.ordenesCorrectivas
 
 export function GastoPorMaquinaVista({
-  gasto: g, areas, moneda, desde, hasta, porActualizar, correctivos = null, conAvisos = false, criticosEnCero = [],
+  gasto: g, areas, moneda, desde, hasta, porActualizar, correctivos = null, conAvisos = false, criticosEnCero = [], foco = null,
 }: GastoPorMaquinaVistaProps) {
   const [orden, setOrden] = useState<'gasto' | 'correctivos'>('gasto')
   const [area, setArea] = useState(TODAS)
   const [elegida, setElegida] = useState<string | null>(null)
   const detalle = useRef<HTMLElement>(null)
+  const seccionGasto = useRef<HTMLElement>(null)
+  const seccionCero = useRef<HTMLElement>(null)
+  const seccionSinMaquina = useRef<HTMLElement>(null)
+
+  // Llegar desde una pregunta: ordenar si hace falta y llevar la sección a la vista.
+  // Se repite una vez si los correctivos llegan después (el IW29 se lee aparte); no al cambiar el orden a mano.
+  const vezFoco = foco?.vez
+  const seccionFoco = foco?.seccion
+  const hayCorrectivos = correctivos !== null
+  useEffect(() => {
+    if (!seccionFoco) return
+    if (seccionFoco === 'correctivos' && hayCorrectivos) setOrden('correctivos')
+    if (seccionFoco === 'gasto') setOrden('gasto')
+    const destino = { gasto: seccionGasto, correctivos: seccionGasto, 'en-cero': seccionCero, 'sin-maquina': seccionSinMaquina }[seccionFoco]
+    destino.current?.scrollIntoView?.({ block: 'start' })
+  }, [vezFoco, seccionFoco, hayCorrectivos])
 
   const principales = areasPrincipales(g.maquinas)
   const corr = (equipo: string) => correctivos?.get(equipo) ?? SIN_CORRECTIVOS
@@ -194,7 +213,7 @@ export function GastoPorMaquinaVista({
       </div>
 
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
-        <section aria-label="Gasto por máquina" className="min-w-0 space-y-4 rounded-card bg-card p-4">
+        <section ref={seccionGasto} aria-label="Gasto por máquina" className="min-w-0 scroll-mt-24 space-y-4 rounded-card bg-card p-4">
           <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
             <p className="text-headline">{`Gasto por máquina${moneda ? ` (${moneda})` : ''}`}</p>
             {correctivos && (
@@ -277,7 +296,7 @@ export function GastoPorMaquinaVista({
       </div>
 
       {criticosEnCero.length > 0 && (
-        <section aria-label="Repuestos de máquinas críticas en cero" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+        <section ref={seccionCero} aria-label="Repuestos de máquinas críticas en cero" className="min-w-0 scroll-mt-24 space-y-2 rounded-card bg-card p-4">
           <p className="text-headline">Repuestos de máquinas críticas en cero</p>
           <p className="text-footnote tabular-nums text-muted-foreground">
             {`${cifra(criticosEnCero.length)} repuestos que usaron máquinas A en el período y hoy están en cero. Primero los que usan más máquinas.`}
@@ -297,7 +316,7 @@ export function GastoPorMaquinaVista({
       )}
 
       {g.ubicaciones.length > 0 && (
-        <section aria-label="Consumo sin máquina" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+        <section ref={seccionSinMaquina} aria-label="Consumo sin máquina" className="min-w-0 scroll-mt-24 space-y-2 rounded-card bg-card p-4">
           <p className="text-headline">{`Consumo sin máquina${moneda ? ` (${moneda})` : ''}`}</p>
           <p className="text-footnote text-muted-foreground">La orden no trae equipo: se muestra la ubicación.</p>
           <ListaPorPartes filas={g.ubicaciones} vacio="">

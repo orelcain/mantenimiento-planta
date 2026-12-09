@@ -45,6 +45,20 @@ describe('analizaIw29', () => {
   })
 })
 
+describe('duración de la parada', () => {
+  it('se lee si la columna está; vacía o no numérica queda en null', () => {
+    const r = analizaIw29([...COL, 'Duración parada'], [[...aviso('1', { parada: 'X' }), '2.5'], [...aviso('2'), ''], [...aviso('3'), 'abc']])
+    if (!r.ok) throw new Error()
+    expect(r.analisis.traeDuracionParada).toBe(true)
+    expect(r.analisis.avisos.map((v) => v.duracionParada)).toEqual([2.5, null, null])
+  })
+
+  it('sin la columna no falla y lo dice', () => {
+    const a = iw29(aviso('1'))
+    expect([a.traeDuracionParada, a.avisos[0]?.duracionParada]).toEqual([false, null])
+  })
+})
+
 describe('resumeAvisos', () => {
   const a = iw29(
     aviso('1', { texto: 'MC FALLA', equipo: '11', parada: 'X', fecha: '2030-03-05' }),

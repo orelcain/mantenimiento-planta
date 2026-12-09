@@ -5,13 +5,14 @@
  * - Un aviso, una fila: los repetidos y las filas sin número se excluyen y se cuentan.
  * - El tipo sale de las 2 primeras letras del texto (MC, MP, MJ, MR, CC); otro comienzo = sin prefijo.
  * - «Parada» es la marca de SAP, no una avería: también la llevan preventivos. No se calcula duración
- *   (el fin de avería casi nunca viene): el tiempo detenido se mira en Shoplogix.
+ *   (el fin de avería casi nunca viene): el tiempo detenido se mira en Shoplogix. «Duración parada» se lee
+ *   solo para medir cuántos avisos la registran; es opcional.
  * - En este reporte «Descripción» es el texto del aviso, «(2)» el equipo y «(3)» la ubicación.
  */
 import type { AnalisisIh08 } from './analisisIh08'
 import { maquinaPrincipal } from './analisisIh08'
 import { claveArea, nombreArea } from './analisisIw39'
-import { celda, indice } from './analisisMb52'
+import { celda, indice, leeNumero } from './analisisMb52'
 
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/
 const NIVELES_AREA = 4
@@ -40,6 +41,7 @@ const VARIANTES = {
   status: ['status sistema', 'status del sistema'],
   nombreEquipo: ['descripcion (2)'],
   nombreUbicacion: ['descripcion (3)'],
+  duracionParada: ['duracion parada'],
 } as const
 
 const REQUERIDAS: { clave: keyof typeof VARIANTES; nombre: string }[] = [
@@ -67,6 +69,8 @@ export interface AvisoSap {
   /** '' si no tiene orden. */
   orden: string
   estado: EstadoAviso
+  /** «Duración parada»; null si viene vacía, no es número o el archivo no trae la columna. */
+  duracionParada: number | null
 }
 
 export interface AnalisisIw29 {
@@ -75,6 +79,8 @@ export interface AnalisisIw29 {
   areas: ReadonlyMap<string, string>
   /** Advertencias de lectura (filas repetidas). */
   advertencias: string[]
+  /** Si el archivo trae la columna «Duración parada». */
+  traeDuracionParada: boolean
 }
 
 export type ResultadoIw29 = { ok: true; analisis: AnalisisIw29 } | { ok: false; faltan: string[] }
@@ -85,6 +91,12 @@ export function tipoAviso(texto: string): TipoAviso {
   const m = /^\s*([a-z]{2})(?![a-z])/i.exec(texto)
   const k = (m?.[1] ?? '').toUpperCase()
   return (TIPOS_AVISO as readonly string[]).includes(k) ? (k as TipoAviso) : ''
+}
+
+function duracionDe(texto: string): number | null {
+  if (texto === '') return null
+  const n = leeNumero(texto)
+  return n.ok ? n.n : null
 }
 
 function estadoAviso(status: string): EstadoAviso {
@@ -140,11 +152,12 @@ export function analizaIw29(columnas: readonly string[], filas: readonly string[
       parada: celda(fila, i.parada).toUpperCase() === 'X',
       orden: celda(fila, i.orden),
       estado: estadoAviso(celda(fila, i.status)),
+      duracionParada: duracionDe(celda(fila, i.duracionParada)),
     })
   }
 
   const advertencias = repetidos > 0 ? [`Avisos repetidos que no se contaron: ${miles(repetidos)}.`] : []
-  return { ok: true, analisis: { avisos, areas, advertencias } }
+  return { ok: true, analisis: { avisos, areas, advertencias, traeDuracionParada: i.duracionParada !== -1 } }
 }
 
 export interface AvisosMaquina {
