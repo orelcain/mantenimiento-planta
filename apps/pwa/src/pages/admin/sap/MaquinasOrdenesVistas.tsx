@@ -84,7 +84,7 @@ function DetalleMaquina({ maquina: m, areas, moneda, hasta }: { maquina: GastoMa
       </div>
       {hasta && (
         <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
-          <p className="text-headline">{vista === 'mes' ? `Gasto por mes${moneda ? ` (miles de ${moneda})` : ' (miles)'}` : `Materiales${moneda ? ` (${moneda})` : ''}`}</p>
+          <p className="text-headline">{`${vista === 'mes' ? 'Gasto por mes' : 'Materiales'}${moneda ? ` (${moneda})` : ''}`}</p>
           <SegmentedControl<'mes' | 'material'>
             ariaLabel="Vista del detalle de la máquina"
             value={vista}

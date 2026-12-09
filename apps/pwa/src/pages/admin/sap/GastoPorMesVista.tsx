@@ -31,9 +31,6 @@ function textoClases(m: GastoMes): string {
   return `${ordenesTexto(n)} (${m.clases.map((c) => `${cifra(c.ordenes)} ${c.clase || 'sin clase'}`).join(', ')})`
 }
 
-/** Miles con un decimal sobre las barras: «89,5»; la cifra exacta va en el detalle del mes. */
-const miles = (n: number) => (n / 1000).toLocaleString('es-CL', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-
 /** Los 12 meses AAAA-MM del año. */
 const mesesDelAnio = (anio: string) => MESES.map((_, i) => `${anio}-${String(i + 1).padStart(2, '0')}`)
 
@@ -71,7 +68,7 @@ function BarrasMes({ meses, anio, hastaMes, elegido, onElegir, moneda, rango }: 
         const futuro = mes > hastaMes
         const activo = mes === elegido
         const fuera = rango !== undefined && (mes < rango.desde || mes > rango.hasta)
-        const etiqueta = futuro ? '—' : miles(v ?? 0)
+        const etiqueta = futuro ? '—' : cifra(v ?? 0)
         return (
           <li key={mes} className="min-w-0 flex-1">
             <button
@@ -82,9 +79,10 @@ function BarrasMes({ meses, anio, hastaMes, elegido, onElegir, moneda, rango }: 
               onClick={() => onElegir(mes)}
               className={`flex w-full min-w-0 flex-col items-stretch rounded-ctl pb-1 text-center text-caption tabular-nums disabled:cursor-default ${fuera ? 'opacity-40' : ''}`}
             >
+              {/* La cifra de cada mes cabe desde 1280 px; antes, solo la del mes tocado. */}
               <span
                 aria-hidden="true"
-                className={`h-4 whitespace-nowrap ${activo ? 'font-semibold' : 'invisible text-muted-foreground sm:visible'}`}
+                className={`h-4 whitespace-nowrap ${activo ? 'font-semibold' : 'invisible text-muted-foreground xl:visible'}`}
               >
                 {etiqueta}
               </span>
@@ -326,7 +324,7 @@ export function ConsultaGastoMes({ gasto: g, areas, moneda, desde, hasta, onVer 
               {`${maquina.equipo} · ${valorConMoneda(maquina.valor, moneda)} en el período · ${ordenesTexto(maquina.ordenes)}`}
             </p>
           </div>
-          <p className="text-headline">{`Gasto por mes${moneda ? ` (miles de ${moneda})` : ' (miles)'}`}</p>
+          <p className="text-headline">{`Gasto por mes${moneda ? ` (${moneda})` : ''}`}</p>
           <GastoPorMesMaquina
             key={`${maquina.equipo}|${mesDesde}|${mesHasta}`}
             maquina={maquina}
