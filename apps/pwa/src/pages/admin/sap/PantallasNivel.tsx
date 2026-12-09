@@ -42,9 +42,9 @@ function Encabezado({ titulo, accion, onAccion }: { titulo: string; accion?: str
 }
 
 /** Fila tocable de una lista agrupada. */
-function Fila({ titulo, detalle, valor, onClick }: { titulo: string; detalle: ReactNode; valor: string; onClick: () => void }) {
+function Fila({ titulo, detalle, valor, onClick, soloPc }: { titulo: string; detalle: ReactNode; valor: string; onClick: () => void; soloPc?: boolean }) {
   return (
-    <li>
+    <li className={soloPc ? 'hidden lg:list-item' : undefined}>
       <button type="button" onClick={onClick} className="flex min-h-11 w-full items-center gap-3 py-3 text-left">
         <span className="min-w-0 flex-1">
           <span className="block break-words text-subhead">{titulo}</span>
@@ -80,10 +80,23 @@ export interface ResumenGlobalProps {
   moneda: string | null
   onMaquina: (equipo: string) => void
   onVerMaquinas: () => void
+  /** Abre un repuesto desde la máquina que más lo usó. */
+  onRepuesto?: (equipo: string, material: string) => void
 }
 
-export function ResumenGlobal({ gasto: g, areas, moneda, onMaquina, onVerMaquinas }: ResumenGlobalProps) {
-  const top = [...g.maquinas].sort((x, y) => y.valor - x.valor).slice(0, 5)
+export function ResumenGlobal({ gasto: g, areas, moneda, onMaquina, onVerMaquinas, onRepuesto }: ResumenGlobalProps) {
+  const top = [...g.maquinas].sort((x, y) => y.valor - x.valor).slice(0, 10)
+  const ceros = new Map<string, { material: string; descripcion: string; valor: number; maquinas: GastoMaquina[] }>()
+  for (const m of g.maquinas) {
+    for (const x of m.materiales) {
+      if (!x.enCero) continue
+      const c = ceros.get(x.material) ?? { material: x.material, descripcion: x.descripcion, valor: 0, maquinas: [] }
+      c.valor += x.valor
+      c.maquinas.push(m)
+      ceros.set(x.material, c)
+    }
+  }
+  const topCero = [...ceros.values()].sort((x, y) => y.valor - x.valor).slice(0, 10)
   const enCero = g.repuestosEnCero
   return (
     <section aria-label="Resumen" className="min-w-0 space-y-3">
@@ -91,23 +104,44 @@ export function ResumenGlobal({ gasto: g, areas, moneda, onMaquina, onVerMaquina
         <Tarjeta valor={cifra(g.conMaquina)} texto={`${moneda ?? 'valor'} en ${cifra(g.maquinas.length)} máquinas`} />
         <Tarjeta valor={cifra(enCero)} texto="repuestos usados, hoy en cero" aviso={enCero > 0} onClick={onVerMaquinas} />
       </div>
-      <Encabezado titulo="Máquinas" accion={`Ver las ${cifra(g.maquinas.length)}`} onAccion={onVerMaquinas} />
-      <Lista>
-        {top.map((m) => (
-          <Fila
-            key={m.equipo}
-            titulo={m.nombre || m.equipo}
-            detalle={
-              <>
-                {`${nombreArea(areas, m.ubicacion)} · ${ordenesTexto(m.ordenes)}`}
-                {m.enCero > 0 && <span className="text-warning">{` · ${cifra(m.enCero)} en cero`}</span>}
-              </>
-            }
-            valor={cifra(m.valor)}
-            onClick={() => onMaquina(m.equipo)}
-          />
-        ))}
-      </Lista>
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
+        <div className="min-w-0 space-y-2">
+          <Encabezado titulo="Máquinas que más gastan" accion={`Ver las ${cifra(g.maquinas.length)}`} onAccion={onVerMaquinas} />
+          <Lista>
+            {top.map((m, i) => (
+              <Fila
+                key={m.equipo}
+                soloPc={i >= 5}
+                titulo={m.nombre || m.equipo}
+                detalle={
+                  <>
+                    {`${nombreArea(areas, m.ubicacion)} · ${ordenesTexto(m.ordenes)}`}
+                    {m.enCero > 0 && <span className="text-warning">{` · ${cifra(m.enCero)} en cero`}</span>}
+                  </>
+                }
+                valor={cifra(m.valor)}
+                onClick={() => onMaquina(m.equipo)}
+              />
+            ))}
+          </Lista>
+        </div>
+        {onRepuesto && topCero.length > 0 && (
+          <div className="hidden min-w-0 space-y-2 lg:block">
+            <Encabezado titulo="Repuestos en cero que más se usaron" />
+            <Lista>
+              {topCero.map((c) => (
+                <Fila
+                  key={c.material}
+                  titulo={c.descripcion || c.material}
+                  detalle={<span className="tabular-nums">{`${c.material} · ${c.maquinas.length === 1 ? '1 máquina' : `${cifra(c.maquinas.length)} máquinas`}`}</span>}
+                  valor={cifra(c.valor)}
+                  onClick={() => onRepuesto([...c.maquinas].sort((x, y) => y.valor - x.valor)[0]!.equipo, c.material)}
+                />
+              ))}
+            </Lista>
+          </div>
+        )}
+      </div>
     </section>
   )
 }
@@ -168,7 +202,7 @@ export function PantallaMaquina({ maquina: m, areas, moneda, hasta, onVolver, on
         <Tarjeta valor={cifra(m.usados)} texto="materiales usados" onClick={() => verRepuestos('todos')} />
         <Tarjeta valor={cifra(m.enCero)} texto="repuestos usados, hoy en cero" aviso={m.enCero > 0} onClick={m.enCero > 0 ? () => verRepuestos('cero') : undefined} />
       </div>
-      <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start xl:grid-cols-3">
         {hasta && (
           <div className="min-w-0 space-y-2">
             <Encabezado
@@ -192,13 +226,14 @@ export function PantallaMaquina({ maquina: m, areas, moneda, hasta, onVolver, on
             </div>
           </div>
         )}
-        <div className="min-w-0 space-y-4">
-          <div className="space-y-2">
+        <div className="contents">
+          <div className="min-w-0 space-y-2">
             <Encabezado titulo="Órdenes" accion={`Ver las ${cifra(m.ordenesDetalle.length)}`} onAccion={() => setSub('ordenes')} />
             <Lista>
-              {m.ordenesDetalle.slice(0, 3).map((o) => (
+              {m.ordenesDetalle.slice(0, 8).map((o, i) => (
                 <Fila
                   key={o.orden}
+                  soloPc={i >= 3}
                   titulo={o.texto || o.orden}
                   detalle={
                     <span className="inline-flex flex-wrap items-center gap-x-2">
@@ -214,12 +249,13 @@ export function PantallaMaquina({ maquina: m, areas, moneda, hasta, onVolver, on
             </Lista>
           </div>
           {enCero.length > 0 && (
-            <div className="space-y-2">
+            <div className="min-w-0 space-y-2">
               <Encabezado titulo="Repuestos en cero" accion={`Ver los ${cifra(enCero.length)}`} onAccion={() => verRepuestos('cero')} />
               <Lista>
-                {enCero.slice(0, 3).map((x) => (
+                {enCero.slice(0, 8).map((x, i) => (
                   <Fila
                     key={x.material}
+                    soloPc={i >= 3}
                     titulo={x.descripcion || x.material}
                     detalle={<span className="tabular-nums">{`${x.material} · usó ${conUnidad(x.cantidad, x.unidad)}`}</span>}
                     valor={cifra(x.valor)}
@@ -277,7 +313,7 @@ export function PantallaRepuesto({ material, gasto: g, areas, vida, hasta, desde
           <Tarjeta valor={cifra(vida.salidas)} texto={`salieron, ${usos.length === 1 ? 'en 1 máquina' : `en ${cifra(usos.length)} máquinas`}`} />
         </div>
       )}
-      <div className="grid min-w-0 gap-4 lg:grid-cols-2 lg:items-start">
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start">
         <div className="min-w-0 rounded-card bg-card p-4">
           {vida && hasta ? (
             <GraficoVida vida={vida} hasta={hasta} descripcion={descripcion} />

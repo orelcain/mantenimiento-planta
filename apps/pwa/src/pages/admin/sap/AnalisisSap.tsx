@@ -308,10 +308,10 @@ interface NavegacionNivel {
 }
 
 /** Resumen de Global: necesita los cuatro reportes; mientras, nada. */
-function ContenidoResumen({ lecturas, onMaquina, onVerMaquinas }: { lecturas: LecturasMaquinas; onMaquina: (e: string) => void; onVerMaquinas: () => void }) {
+function ContenidoResumen({ lecturas, onMaquina, onVerMaquinas, onRepuesto }: { lecturas: LecturasMaquinas; onMaquina: (e: string) => void; onVerMaquinas: () => void; onRepuesto: (e: string, m: string) => void }) {
   const { gasto, consumo, ordenes } = useGastoMaquinas(lecturas)
   if (!gasto || !consumo || !ordenes || gasto.maquinas.length === 0) return null
-  return <ResumenGlobal gasto={gasto} areas={ordenes.areas} moneda={consumo.moneda} onMaquina={onMaquina} onVerMaquinas={onVerMaquinas} />
+  return <ResumenGlobal gasto={gasto} areas={ordenes.areas} moneda={consumo.moneda} onMaquina={onMaquina} onVerMaquinas={onVerMaquinas} onRepuesto={onRepuesto} />
 }
 
 /** Pantalla de máquina o de repuesto según la dirección (`?maquina=…&repuesto=…`). */
@@ -532,7 +532,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
             />
           </div>
           {vistaGlobal === 'resumen' && (
-            <ContenidoResumen lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onMaquina={verMaquina} onVerMaquinas={() => cambiaVistaGlobal('maquinas')} />
+            <ContenidoResumen lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onMaquina={verMaquina} onVerMaquinas={() => cambiaVistaGlobal('maquinas')} onRepuesto={(e, m) => irNivel(e, m)} />
           )}
           {vistaGlobal === 'maquinas' && <ContenidoMaquinas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} foco={foco} />}
           {vistaGlobal === 'mes' && <ContenidoConsultaMes lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onVer={verMaquina} />}
