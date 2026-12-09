@@ -53,23 +53,38 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+/** «Reportes SAP» es un desplegable: abre el menú y elige el reporte por su código y nombre. */
+function abreReporte(nombre: string) {
+  const fila = screen.getByRole('tablist', { name: 'SAP en planta' })
+  const boton = within(fila).getAllByRole('tab').find((t) => t.getAttribute('aria-haspopup') === 'menu')
+  if (!boton) throw new Error('sin desplegable de reportes')
+  fireEvent.click(boton)
+  fireEvent.click(screen.getByRole('menuitemradio', { name: new RegExp(`^${nombre}`) }))
+}
+
 describe('AnalisisSap', () => {
   it('no lee el MB51 hasta abrir MB51 o un análisis', () => {
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
     expect([...datos.pedidas]).toEqual(['MB52'])
-    fireEvent.click(screen.getByRole('tab', { name: 'MB51 Consumo' }))
+    abreReporte('MB51 Consumo')
     expect(datos.pedidas.has('MB51')).toBe(true)
     expect(screen.getByText('consumo neto de toda la bodega').previousSibling?.textContent).toBe('USD 15')
   })
 
-  it('una sola fila de pestañas: análisis y reportes, con MB52 elegida al entrar', () => {
+  it('una sola fila: análisis en pestañas y los reportes en un desplegable, con MB52 elegida al entrar', () => {
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
     const fila = screen.getByRole('tablist', { name: 'SAP en planta' })
     expect(within(fila).getAllByRole('tab').map((t) => t.textContent)).toEqual([
-      'Resumen', 'Máquinas', 'Gasto mes a mes', 'Repuestos críticos', 'Preguntas', 'Bodega',
-      'MB52 Stock', 'MB51 Consumo', 'IW29 Avisos', 'IW39 Órdenes', 'IH08 Equipos',
+      'Resumen', 'Máquinas', 'Gasto mes a mes', 'Repuestos críticos', 'Preguntas', 'Bodega', 'MB52 Stock',
     ])
     expect(screen.getByRole('tab', { name: 'MB52 Stock' }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getByRole('tab', { name: 'MB52 Stock' }))
+    const items = screen.getAllByRole('menuitemradio')
+    expect(items.map((t) => t.textContent?.slice(0, 4))).toEqual(['MB52', 'MB51', 'IW29', 'IW39', 'IH08'])
+    expect(items[2]!.textContent).toMatch(/sin cargar$/) // IW29 no está cargado
+    expect(items[0]!.textContent).toMatch(/^MB52 Stock\d{2}-\d{2} · /) // fecha de los datos y estado
+    fireEvent.click(screen.getByRole('tab', { name: 'Resumen' }))
+    expect(within(fila).getAllByRole('tab').slice(-1)[0]?.textContent).toBe('Reportes SAP') // sin reporte elegido
     expect(screen.queryByRole('tablist', { name: 'Vista de stock' })).toBeNull() // sin la fila de segmentos de antes
   })
 
@@ -147,7 +162,7 @@ describe('AnalisisSap', () => {
   it('IW39 muestra la orden atrasada con sus días', () => {
     datos.cargas = [carga('MB52', COL52), carga('IW39', COL39)]
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
-    fireEvent.click(screen.getByRole('tab', { name: 'IW39 Órdenes' }))
+    abreReporte('IW39 Órdenes')
     expect(screen.getByText('CAMBIO DE PIEZA')).toBeTruthy()
     expect(screen.getByText('3 días')).toBeTruthy()
     expect(screen.getByText('Trabajo notificado')).toBeTruthy()
