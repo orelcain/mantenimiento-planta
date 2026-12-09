@@ -31,6 +31,17 @@ export { clasePestanaSubrayada } from './clasePestanaSubrayada'
 export { SwipeRow, type SwipeRowProps, type SwipeAction } from './SwipeRow'
 export { EncabezadoHerramienta, type EncabezadoHerramientaProps, type ItemMasHerramienta } from './EncabezadoHerramienta'
 export { SelectorSeccion, type SelectorSeccionProps, type OpcionSeccion } from './SelectorSeccion'
+export {
+  ordena,
+  siguienteOrden,
+  useOrden,
+  UMBRAL_BUSQUEDA,
+  type SentidoOrden,
+  type ValorOrden,
+  type EstadoOrden,
+  type ColumnaOrden,
+} from './ordenTabla'
+export { ThOrdenable, CampoBusqueda, type ThOrdenableProps, type CampoBusquedaProps } from './TablaOrdenable'
 export { FoldTable, type FoldTableProps, type FoldTableRow, type FoldTableColumn } from './FoldTable'
 export {
   Skeleton,
