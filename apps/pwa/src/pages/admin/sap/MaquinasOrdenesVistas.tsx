@@ -2,6 +2,7 @@
  * Vistas PURAS del «Análisis» de SAP sobre máquinas y órdenes.
  * - `GastoPorMaquinaVista`: qué máquinas gastan más, qué repuestos usan y cuáles están en cero.
  * - `OrdenesVista`: órdenes del IW39 por máquina y las atrasadas.
+ * - `AvisosVista`: avisos del IW29 por máquina, con «Parada» y sin orden.
  */
 import { useRef, useState, type ReactNode } from 'react'
 import { Button, Pill, SegmentedControl } from '@/components/piel'
@@ -14,6 +15,13 @@ import {
   type AnalisisIw39,
   type ResumenOrdenes,
 } from '@/services/sap/analisisIw39'
+import {
+  NOMBRE_TIPO,
+  nombreAreaAviso,
+  TIPOS_AVISO,
+  type EstadoAviso,
+  type ResumenAvisos,
+} from '@/services/sap/analisisIw29'
 import type { GastoMaquina, GastoPorMaquina } from '@/services/sap/gastoPorMaquina'
 import { Cifra } from './AnalisisSapVistas'
 import { cifra, conUnidad, fechaCorta, valorConMoneda } from './formatoSap'
@@ -343,6 +351,151 @@ export function OrdenesVista({ resumen: r, areas, avisos, datosAl, porActualizar
           </ListaPorPartes>
         </section>
       </div>
+    </div>
+  )
+}
+
+/* ----------------------------------------------------------------- Avisos */
+
+export interface AvisosVistaProps {
+  resumen: ResumenAvisos
+  areas: Areas
+  advertencias: string[]
+  datosAl: string
+  porActualizar: boolean
+}
+
+const ESTADO_AVISO: Record<EstadoAviso, string> = { abierto: 'Abierto', tratamiento: 'En tratamiento', cerrado: 'Cerrado', '': '' }
+
+const avisosTexto = (n: number) => `${cifra(n)} ${n === 1 ? 'aviso' : 'avisos'}`
+
+export function AvisosVista({ resumen: r, areas, advertencias, datosAl, porActualizar }: AvisosVistaProps) {
+  const [filtro, setFiltro] = useState<'con' | 'sin'>('con')
+  const area = (ubicacion: string) => nombreAreaAviso(areas, ubicacion)
+  const tipos = TIPOS_AVISO.map((t) => `${t} ${NOMBRE_TIPO[t]} ${cifra(r.porTipo[t])}`)
+  if (r.sinPrefijo > 0) tipos.push(`sin prefijo ${cifra(r.sinPrefijo)}`)
+  return (
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="text-footnote tabular-nums text-muted-foreground">
+          {r.desde && r.hasta ? `Avisos del ${fechaCorta(r.desde)} al ${fechaCorta(r.hasta)} · datos al ${fechaCorta(datosAl)}` : `Datos al ${fechaCorta(datosAl)}`}
+        </p>
+        {porActualizar && <Pill tone="warning">Por actualizar</Pill>}
+        {advertencias.map((a) => <p key={a} role="status" className="text-footnote text-muted-foreground">{a}</p>)}
+      </div>
+
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Cifra valor={cifra(r.total)} detalle={`avisos · ${cifra(r.porTipo.MC)} correctivos (MC)`} />
+        <Cifra valor={cifra(r.conParada)} detalle={`con «Parada», ${cifra(r.paradasCorrectivas)} de ellos correctivos`} />
+        <Cifra valor={cifra(r.sinOrden.length)} detalle="avisos sin orden" />
+        <Cifra valor={cifra(r.sinEquipo)} detalle="sin equipo, solo ubicación" />
+      </div>
+
+      <p className="text-footnote tabular-nums text-muted-foreground">{`Prefijos: ${tipos.join(' · ')}.`}</p>
+
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
+        <section aria-label="Avisos por máquina" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+          <p className="flex min-h-11 items-center text-headline">Avisos por máquina</p>
+          <p className="text-footnote tabular-nums text-muted-foreground">
+            {`${cifra(r.porMaquina.length)} máquinas. Primero las con más paradas.`}
+          </p>
+          <ListaPorPartes filas={r.porMaquina} vacio="Ningún aviso trae equipo.">
+            {(m) => (
+              <li key={m.equipo} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+                <div className="min-w-0 flex-1 basis-52">
+                  <p className="break-words text-subhead font-semibold">{m.nombre || m.equipo}</p>
+                  <p className="text-footnote tabular-nums text-muted-foreground">{`${area(m.ubicacion)} · ${m.equipo}`}</p>
+                </div>
+                <div className="ml-auto flex shrink-0">
+                  <Conteo rotulo="con parada" n={m.paradas} />
+                  <Conteo rotulo="correctivos" n={m.correctivos} />
+                  <Conteo rotulo="avisos" n={m.avisos} />
+                </div>
+              </li>
+            )}
+          </ListaPorPartes>
+        </section>
+
+        <section aria-label="Avisos con parada" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+            <p className="text-headline">Con «Parada»</p>
+            <SegmentedControl<'con' | 'sin'>
+              ariaLabel="Filtro de avisos con parada"
+              value={filtro}
+              onChange={setFiltro}
+              segments={[
+                { value: 'con', label: `Con máquina ${cifra(r.paradasConMaquina.length)}` },
+                { value: 'sin', label: `Sin máquina ${cifra(r.conParada - r.paradasConMaquina.length)}` },
+              ]}
+              ajustado
+            />
+          </div>
+          {filtro === 'con' ? (
+            <>
+              <p className="text-footnote text-muted-foreground">
+                Marcados «Parada» en SAP; los más recientes primero. El tiempo detenido se mira en Shoplogix.
+              </p>
+              <ListaPorPartes key="con" filas={r.paradasConMaquina} vacio="Ningún aviso con parada trae equipo.">
+                {(v) => (
+                  <li key={v.aviso} className="flex items-center gap-3 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-subhead">{v.texto || v.aviso}</p>
+                      <p className="break-words text-footnote tabular-nums text-muted-foreground">
+                        {`${v.nombreEquipo || v.equipo} · ${area(v.ubicacion)} · ${v.aviso}`}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-subhead tabular-nums">{v.fecha ? fechaCorta(v.fecha) : '—'}</span>
+                  </li>
+                )}
+              </ListaPorPartes>
+            </>
+          ) : (
+            <>
+              <p className="text-footnote text-muted-foreground">El aviso no trae equipo: se agrupa por ubicación.</p>
+              <ListaPorPartes key="sin" filas={r.paradasSinMaquina} vacio="Todos los avisos con parada traen equipo.">
+                {(u) => (
+                  <li key={u.ubicacion} className="flex items-center justify-between gap-3 py-3">
+                    <div className="min-w-0">
+                      <p className="break-words text-subhead">{u.nombre || u.ubicacion || 'Sin ubicación'}</p>
+                      <p className="break-words text-footnote tabular-nums text-muted-foreground">{`${area(u.ubicacion)} · ${u.ubicacion}`}</p>
+                    </div>
+                    <span className="shrink-0 text-subhead tabular-nums">{avisosTexto(u.avisos)}</span>
+                  </li>
+                )}
+              </ListaPorPartes>
+            </>
+          )}
+        </section>
+      </div>
+
+      <section aria-label="Avisos sin orden" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+        <p className="text-headline">Avisos sin orden</p>
+        <p className="text-footnote tabular-nums text-muted-foreground">
+          Nadie abrió una orden para ellos; los más antiguos primero.
+          {r.ordenFueraIw39 !== null && r.ordenFueraIw39 > 0 &&
+            ` Además, ${avisosTexto(r.ordenFueraIw39)} con una orden que no está en el IW39.`}
+        </p>
+        <ListaPorPartes filas={r.sinOrden} vacio="Todos los avisos tienen orden.">
+          {(v) => (
+            <li key={v.aviso} className="flex items-center gap-3 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="break-words text-subhead">{v.texto || v.aviso}</p>
+                <p className="break-words text-footnote tabular-nums text-muted-foreground">
+                  {`${v.nombreEquipo || v.nombreUbicacion || v.ubicacion || 'Sin ubicación'} · ${area(v.ubicacion)} · ${v.aviso}`}
+                </p>
+                {v.estado === 'abierto' ? (
+                  <Pill tone="warning">Abierto</Pill>
+                ) : (
+                  v.estado !== '' && <p className="text-footnote text-muted-foreground">{ESTADO_AVISO[v.estado]}</p>
+                )}
+              </div>
+              <span className="w-24 shrink-0 whitespace-nowrap text-right text-subhead tabular-nums">
+                {v.dias === null ? '—' : `${cifra(v.dias)} ${v.dias === 1 ? 'día' : 'días'}`}
+              </span>
+            </li>
+          )}
+        </ListaPorPartes>
+      </section>
     </div>
   )
 }
