@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from 'react'
 import { SegmentedControl } from '@/components/piel'
-import { analizaIh08, type ResultadoIh08 } from '@/services/sap/analisisIh08'
+import { analizaIh08, resumeEquipos, type ResultadoIh08 } from '@/services/sap/analisisIh08'
 import { analizaIw29, resumeAvisos, type ResultadoIw29 } from '@/services/sap/analisisIw29'
 import { analizaIw39, resumeOrdenes, type ResultadoIw39 } from '@/services/sap/analisisIw39'
 import { analizaMb51, type ResultadoMb51 } from '@/services/sap/analisisMb51'
@@ -24,7 +24,7 @@ import {
   SinCargaMb52Vista,
   type CargadosAnalisis,
 } from './AnalisisSapVistas'
-import { AvisosVista, GastoPorMaquinaVista, OrdenesVista } from './MaquinasOrdenesVistas'
+import { AvisosVista, EquiposVista, GastoPorMaquinaVista, OrdenesVista } from './MaquinasOrdenesVistas'
 
 type Pestana = 'global' | 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
 
@@ -34,7 +34,7 @@ const PESTANAS: { value: Pestana; label: string }[] = [
   { value: 'MB51', label: 'MB51 Consumo' },
   { value: 'IW29', label: 'IW29 Avisos' },
   { value: 'IW39', label: 'IW39 Órdenes' },
-  { value: 'IH08', label: 'IH08' },
+  { value: 'IH08', label: 'IH08 Equipos' },
 ]
 
 interface AnalisisSapProps {
@@ -180,6 +180,41 @@ function ContenidoIw29({ iw29, ih08, iw39 }: { iw29: Lectura<ResultadoIw29>; ih0
   )
 }
 
+/** Equipos: IH08, cruzado con el IW29 (avisos) y el IW39 (preventivas) si están. */
+function ContenidoIh08({ ih08, iw29, iw39 }: { ih08: Lectura<ResultadoIh08>; iw29: Lectura<ResultadoIw29>; iw39: Lectura<ResultadoIw39> }) {
+  const equipos = ih08.resultado?.ok ? ih08.resultado.analisis : null
+  const avisos = iw29.resultado?.ok ? iw29.resultado.analisis : null
+  const ordenes = iw39.resultado?.ok ? iw39.resultado.analisis : null
+  // Un reporte que no está, no se pudo leer o no trae sus columnas no frena la vista: solo faltan sus cifras.
+  const fuera = (l: Lectura<{ ok: boolean }>) => !l.carga || l.error !== null || l.resultado?.ok === false
+  const sinIw29 = fuera(iw29)
+  const sinIw39 = fuera(iw39)
+  const anio = (iw39.carga?.datosAl ?? ih08.carga?.datosAl ?? '').slice(0, 4)
+  const resumen = useMemo(
+    () =>
+      equipos && (avisos || sinIw29) && (ordenes || sinIw39)
+        ? resumeEquipos(equipos, avisos?.avisos ?? null, ordenes?.ordenes ?? null, anio)
+        : null,
+    [equipos, avisos, ordenes, sinIw29, sinIw39, anio],
+  )
+
+  if (!ih08.carga) return <ReporteSinAnalisisVista reporte="IH08" carga={null} />
+  if (ih08.error) return <MensajeError>{`No pude leer el IH08: ${ih08.error}`}</MensajeError>
+  if (ih08.resultado?.ok === false) return <ErrorColumnasVista reporte="IH08" faltan={ih08.resultado.faltan} />
+  if (!resumen) return <Cargando />
+
+  return (
+    <EquiposVista
+      resumen={resumen}
+      areas={avisos?.areas ?? ordenes?.areas ?? new Map()}
+      datosAl={ih08.carga.datosAl}
+      periodo={`de ${anio}`}
+      porActualizar={[...(ih08.porActualizar ? ['IH08'] : []), ...(iw29.porActualizar ? ['IW29'] : []), ...(iw39.porActualizar ? ['IW39'] : [])]}
+      faltan={[...(sinIw29 ? ['IW29'] : []), ...(sinIw39 ? ['IW39'] : [])]}
+    />
+  )
+}
+
 interface LecturasMaquinas {
   MB52: Lectura<ResultadoMb52>
   MB51: Lectura<ResultadoMb51>
@@ -246,10 +281,11 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
     setPestana(p)
     if (p === 'global' || p === 'MB51') setPedirMb51(true)
     if (p === 'IW39') setPedirIw39(true)
-    if (p === 'IW29') {
+    if (p === 'IW29' || p === 'IH08') {
       setPedirIw29(true)
       setPedirIh08(true)
     }
+    if (p === 'IH08') setPedirIw39(true)
   }
   const cambiaVistaGlobal = (v: VistaGlobal) => {
     setVistaGlobal(v)
@@ -309,9 +345,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
       {pestana === 'MB51' && <ContenidoMb51 lectura={mb51} />}
       {pestana === 'IW39' && <ContenidoIw39 lectura={iw39} />}
       {pestana === 'IW29' && <ContenidoIw29 iw29={iw29} ih08={ih08} iw39={iw39} />}
-      {pestana === 'IH08' && (
-        <ReporteSinAnalisisVista reporte={pestana} carga={vigente(pestana).vigente} />
-      )}
+      {pestana === 'IH08' && <ContenidoIh08 ih08={ih08} iw29={iw29} iw39={iw39} />}
     </div>
   )
 }
