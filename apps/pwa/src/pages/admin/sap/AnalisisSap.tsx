@@ -7,7 +7,7 @@
  */
 import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
+import { Activity, AlertTriangle, BarChart3, Bell, ChevronRight, ClipboardList, Cog, HelpCircle, LayoutGrid, Package, Warehouse, Wrench } from 'lucide-react'
 import { PestanasSubrayadas, type PestanaSubrayada } from '@/components/piel'
 import { analizaIh08, resumeEquipos, type ResultadoIh08 } from '@/services/sap/analisisIh08'
 import { analizaIw29, resumeAvisos, type ResultadoIw29 } from '@/services/sap/analisisIw29'
@@ -48,21 +48,23 @@ type VistaReporte = 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
 /** Una sola fila de pestañas: cada una es una pantalla (antes reporte → vista → segmento). */
 type Vista = VistaAnalisis | VistaReporte
 
+const ROTULOS = ['Análisis', 'Reportes SAP'] as const
+
 const PESTANAS: readonly (readonly PestanaSubrayada<Vista>[])[] = [
   [
-    { value: 'resumen', label: 'Resumen' },
-    { value: 'maquinas', label: 'Máquinas' },
-    { value: 'mes', label: 'Gasto mes a mes' },
-    { value: 'criticos', label: 'Repuestos críticos' },
-    { value: 'preguntas', label: 'Preguntas' },
-    { value: 'bodega', label: 'Bodega' },
+    { value: 'resumen', label: 'Resumen', icono: LayoutGrid },
+    { value: 'maquinas', label: 'Máquinas', icono: Cog },
+    { value: 'mes', label: 'Gasto mes a mes', icono: BarChart3 },
+    { value: 'criticos', label: 'Repuestos críticos', icono: AlertTriangle },
+    { value: 'preguntas', label: 'Preguntas', icono: HelpCircle },
+    { value: 'bodega', label: 'Bodega', icono: Warehouse },
   ],
   [
-    { value: 'MB52', codigo: 'MB52', label: 'Stock' },
-    { value: 'MB51', codigo: 'MB51', label: 'Consumo' },
-    { value: 'IW29', codigo: 'IW29', label: 'Avisos' },
-    { value: 'IW39', codigo: 'IW39', label: 'Órdenes' },
-    { value: 'IH08', codigo: 'IH08', label: 'Equipos' },
+    { value: 'MB52', codigo: 'MB52', label: 'Stock', icono: Package },
+    { value: 'MB51', codigo: 'MB51', label: 'Consumo', icono: Activity },
+    { value: 'IW29', codigo: 'IW29', label: 'Avisos', icono: Bell },
+    { value: 'IW39', codigo: 'IW39', label: 'Órdenes', icono: ClipboardList },
+    { value: 'IH08', codigo: 'IH08', label: 'Equipos', icono: Wrench },
   ],
 ]
 
@@ -627,6 +629,8 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
         value={vista}
         onChange={cambiaVista}
         grupos={PESTANAS}
+        variante="barra"
+        rotulos={ROTULOS}
         derecha={
           <button type="button" onClick={onIrArchivos} className="flex min-h-[44px] items-center gap-0.5 text-footnote text-muted-foreground hover:text-foreground">
             Archivos
