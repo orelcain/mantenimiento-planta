@@ -8,7 +8,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Button, Pill, SegmentedControl } from '@/components/piel'
+import { Button, Pill, SegmentedControl, buttonVariants } from '@/components/piel'
 import { useToast } from '@/hooks/useToast'
 import { nombreArea, type AnalisisIw39 } from '@/services/sap/analisisIw39'
 import type { LineaDeVida } from '@/services/sap/lineaDeVida'
@@ -312,7 +312,7 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
             <Numero valor={minimoTxt} sugerido={pp === null ? undefined : String(pp)} onCambio={setMinimoTxt} max={MINIMO_MAXIMO} etiqueta={`Stock mínimo fijo; vacío usa el punto de pedido${pp !== null ? ` (${pp})` : ''}`} />
           </Dato>
           <Dato etiqueta="Estado"><EstadoPill estado={estado} unidad={unidad} /></Dato>
-          <p className="mt-2 rounded-[10px] bg-muted-foreground/10 px-3 py-2 text-footnote tabular-nums text-muted-foreground">
+          <p className="mt-2 rounded-[10px] bg-muted-foreground/10 px-3 py-2 text-footnote text-muted-foreground">
             {pp === null
               ? 'Escribe el plazo de entrega en días para calcular el punto de pedido.'
               : `Punto de pedido = techo(${cifra(Math.max(0, f.porFalla))} por falla × ${cifra(plazo ?? 0)} / 365) + 1 = ${cifra(pp)}. Cuenta solo el uso por falla: lo de las preventivas (ZA31) se compra aparte, antes de la fecha. El plazo se escribe a mano hasta que SAP lo entregue; el mínimo vacío usa el punto de pedido.`}
@@ -326,7 +326,7 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
                 <Button variant="plain" disabled={guardando} onClick={() => void decide('descartado')}>No es crítico</Button>
               )}
               {g && <Button variant="plain" disabled={guardando} onClick={() => void deshacer()}>Volver a por confirmar</Button>}
-              <Link to={`/repuestos?q=${encodeURIComponent(material)}`} className="inline-flex min-h-11 items-center px-3 text-body text-primary">
+              <Link to={`/repuestos?q=${encodeURIComponent(material)}`} className={buttonVariants({ variant: 'plain' })}>
                 Pedir el repuesto
               </Link>
             </div>
@@ -348,7 +348,7 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
                   <li key={u.orden || 'sin-orden'} className="flex gap-3 py-2">
                     <span className="min-w-0 flex-1">
                       <span className="block break-words text-subhead">{u.orden ? u.texto || `Orden ${u.orden}` : 'Consumo sin orden'}</span>
-                      <span className="block text-footnote tabular-nums text-muted-foreground">
+                      <span className="block text-footnote text-muted-foreground">
                         {`${fechaCorta(u.fecha)}${u.orden ? ` · Orden ${u.orden}` : ''} · ${u.maquina ? `${u.maquina} ${nombreArea(areas, u.ubicacion)}`.trim() : 'Sin equipo'}`}
                         {u.devolvio > 0 && ` · sacó ${cifra(u.saco)}, devolvió ${cifra(u.devolvio)}`}
                       </span>
@@ -372,9 +372,9 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
             ) : (
               <ul className="divide-y divide-border">
                 {f.entradas.map((e) => (
-                  <li key={e.fecha} className="flex justify-between gap-3 py-2 text-body tabular-nums">
+                  <li key={e.fecha} className="flex justify-between gap-3 py-2 text-body">
                     <span>{`${fechaCorta(e.fecha)} · compra`}</span>
-                    <span>{`${e.cantidad > 0 ? '+' : ''}${conUnidad(e.cantidad, unidad)}`}</span>
+                    <span className="tabular-nums">{`${e.cantidad > 0 ? '+' : ''}${conUnidad(e.cantidad, unidad)}`}</span>
                   </li>
                 ))}
               </ul>
