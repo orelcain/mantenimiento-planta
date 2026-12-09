@@ -82,7 +82,7 @@ interface Acumulado {
 }
 
 /** Posición de la primera variante que calza con un encabezado normalizado; -1 si no hay. */
-function indice(columnas: readonly string[], variantes: readonly string[]): number {
+export function indice(columnas: readonly string[], variantes: readonly string[]): number {
   const normalizadas = columnas.map(normaliza)
   for (const v of variantes) {
     const i = normalizadas.indexOf(v)
@@ -91,18 +91,18 @@ function indice(columnas: readonly string[], variantes: readonly string[]): numb
   return -1
 }
 
-function celda(fila: readonly string[], i: number): string {
+export function celda(fila: readonly string[], i: number): string {
   return i === -1 ? '' : (fila[i] ?? '').trim()
 }
 
 /** Vacía → 0 (sin aviso). Número con punto decimal → su valor. Cualquier otra cosa → inválida. */
-function leeNumero(texto: string): { ok: true; n: number } | { ok: false } {
+export function leeNumero(texto: string): { ok: true; n: number } | { ok: false } {
   if (texto === '') return { ok: true, n: 0 }
   if (!NUMERO.test(texto)) return { ok: false }
   return { ok: true, n: Number(texto) }
 }
 
-function redondea2(n: number): number {
+export function redondea2(n: number): number {
   return Math.round(n * 100) / 100
 }
 
