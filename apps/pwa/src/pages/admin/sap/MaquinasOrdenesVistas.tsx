@@ -3,6 +3,7 @@
  * - `GastoPorMaquinaVista`: qué máquinas gastan más, qué repuestos usan y cuáles están en cero.
  * - `OrdenesVista`: órdenes del IW39 por máquina y las atrasadas.
  * - `AvisosVista`: avisos del IW29 por máquina, con «Parada» y sin orden.
+ * - `EquiposVista`: máquinas del IH08, su criticidad, sus componentes y lo que hay que revisar en el maestro.
  */
 import { useRef, useState, type ReactNode } from 'react'
 import { Button, Pill, SegmentedControl } from '@/components/piel'
@@ -23,6 +24,7 @@ import {
   type ResumenAvisos,
 } from '@/services/sap/analisisIw29'
 import type { GastoMaquina, GastoPorMaquina } from '@/services/sap/gastoPorMaquina'
+import type { CifrasEquipo, MaquinaSap, ResumenEquipos } from '@/services/sap/analisisIh08'
 import { Cifra } from './AnalisisSapVistas'
 import { cifra, conUnidad, fechaCorta, valorConMoneda } from './formatoSap'
 
@@ -492,6 +494,178 @@ export function AvisosVista({ resumen: r, areas, advertencias, datosAl, porActua
               <span className="w-24 shrink-0 whitespace-nowrap text-right text-subhead tabular-nums">
                 {v.dias === null ? '—' : `${cifra(v.dias)} ${v.dias === 1 ? 'día' : 'días'}`}
               </span>
+            </li>
+          )}
+        </ListaPorPartes>
+      </section>
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------- Equipos */
+
+export interface EquiposVistaProps {
+  resumen: ResumenEquipos
+  areas: Areas
+  datosAl: string
+  /** Rótulo del período de avisos y preventivas. */
+  periodo: string
+  porActualizar: string[]
+  /** Reportes que no están y cuyas cifras faltan. */
+  faltan: string[]
+}
+
+type FiltroAbc = 'todas' | 'A' | 'B' | 'C'
+
+const equiposTexto = (n: number) => `${cifra(n)} ${n === 1 ? 'equipo' : 'equipos'}`
+
+function CifrasFila({ c }: { c: CifrasEquipo }) {
+  return (
+    <div className="ml-auto flex shrink-0">
+      <Conteo rotulo="avisos" n={c.avisos} />
+      <Conteo rotulo="con parada" n={c.paradas} />
+      {c.preventivas !== null && <Conteo rotulo="preventivas" n={c.preventivas} />}
+    </div>
+  )
+}
+
+function DetalleEquipos({ maquina: m, resumen, areas }: { maquina: MaquinaSap; resumen: ResumenEquipos; areas: Areas }) {
+  const arbol = resumen.arbol(m.equipo)
+  return (
+    <>
+      <div className="space-y-1">
+        <p className="break-words text-headline">{`${m.nombre || m.equipo} · ${nombreArea(areas, m.ubicacion)}`}</p>
+        <p className="text-footnote tabular-nums text-muted-foreground">
+          {[m.abc ? `Crítica ${m.abc}` : 'Sin criticidad', m.equipo, equiposTexto(m.equipos)].join(' · ')}
+        </p>
+        <p className="text-footnote text-muted-foreground">Las cifras de la máquina suman sus componentes.</p>
+      </div>
+      <ListaPorPartes filas={arbol} vacio="">
+        {(e) => (
+          <li key={e.equipo} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+            <div className="min-w-0 flex-1 basis-52" style={{ paddingLeft: `${Math.min(e.nivel, 3)}rem` }}>
+              <p className="break-words text-subhead">
+                {e.nombre || e.equipo}
+                {e.abc && <span className="ml-2 text-footnote text-muted-foreground">{e.abc}</span>}
+              </p>
+              <p className="text-footnote tabular-nums text-muted-foreground">{e.nivel === 0 ? `${e.equipo} · máquina` : e.equipo}</p>
+            </div>
+            <CifrasFila c={e} />
+          </li>
+        )}
+      </ListaPorPartes>
+    </>
+  )
+}
+
+export function EquiposVista({ resumen: r, areas, datosAl, periodo, porActualizar, faltan }: EquiposVistaProps) {
+  const [filtro, setFiltro] = useState<FiltroAbc>('todas')
+  const [elegida, setElegida] = useState<string | null>(null)
+  const detalle = useRef<HTMLElement>(null)
+  const visibles = filtro === 'todas' ? r.maquinas : r.maquinas.filter((m) => m.abc === filtro)
+  const maquina = visibles.find((m) => m.equipo === elegida) ?? visibles[0]
+  const area = (ubicacion: string) => nombreArea(areas, ubicacion)
+
+  const elige = (equipo: string) => {
+    setElegida(equipo)
+    if (window.matchMedia?.('(max-width: 1023px)').matches) detalle.current?.scrollIntoView({ block: 'start' })
+  }
+
+  return (
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="text-footnote tabular-nums text-muted-foreground">{`Equipos al ${fechaCorta(datosAl)} · avisos y preventivas ${periodo}`}</p>
+        {porActualizar.map((x) => <Pill key={x} tone="warning">{`${x} por actualizar`}</Pill>)}
+        {faltan.length > 0 && (
+          <p role="status" className="text-footnote text-muted-foreground">{`Sin ${faltan.join(' ni ')}: faltan esas cifras.`}</p>
+        )}
+      </div>
+
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Cifra valor={cifra(r.maquinas.length)} detalle={`máquinas, con ${cifra(r.equipos)} equipos en total`} />
+        <Cifra valor={cifra(r.porAbc.A)} detalle={`máquinas críticas (A) · ${cifra(r.porAbc.B)} B · ${cifra(r.porAbc.C)} C`} />
+        <Cifra
+          valor={r.criticasSinPreventiva ? cifra(r.criticasSinPreventiva.length) : '—'}
+          detalle="máquinas A sin preventiva en el período"
+        />
+        <Cifra valor={cifra(r.revisar.length)} detalle="equipos para revisar en el maestro" />
+      </div>
+
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
+        <section aria-label="Máquinas" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+            <p className="text-headline">Máquinas</p>
+            <SegmentedControl<FiltroAbc>
+              ariaLabel="Criticidad de las máquinas"
+              value={filtro}
+              onChange={setFiltro}
+              segments={[{ value: 'todas', label: 'Todas' }, { value: 'A', label: 'A' }, { value: 'B', label: 'B' }, { value: 'C', label: 'C' }]}
+              ajustado
+            />
+          </div>
+          <p className="text-footnote text-muted-foreground">Primero las críticas (A); dentro, las con más avisos.</p>
+          <ListaPorPartes key={filtro} filas={visibles} vacio="Ninguna máquina con esta criticidad.">
+            {(m) => (
+              <li key={m.equipo}>
+                <button
+                  type="button"
+                  aria-pressed={m === maquina}
+                  onClick={() => elige(m.equipo)}
+                  className={`flex min-h-11 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-ctl px-2 py-3 text-left ${m === maquina ? 'bg-muted' : ''}`}
+                >
+                  <span className="min-w-0 flex-1 basis-52">
+                    <span className="block break-words text-subhead font-semibold">
+                      {m.nombre || m.equipo}
+                      {m.abc && <span className="ml-2 font-normal text-muted-foreground">{m.abc}</span>}
+                    </span>
+                    <span className="block text-footnote tabular-nums text-muted-foreground">
+                      {`${area(m.ubicacion)} · ${m.equipo} · ${equiposTexto(m.equipos)}`}
+                    </span>
+                  </span>
+                  <CifrasFila c={m} />
+                </button>
+              </li>
+            )}
+          </ListaPorPartes>
+        </section>
+
+        <section ref={detalle} aria-label="Equipos de la máquina" className="min-w-0 scroll-mt-24 space-y-4 rounded-card bg-card p-4">
+          {maquina ? (
+            <DetalleEquipos key={maquina.equipo} maquina={maquina} resumen={r} areas={areas} />
+          ) : (
+            <p className="text-footnote text-muted-foreground">Elige una máquina.</p>
+          )}
+        </section>
+      </div>
+
+      {r.criticasSinPreventiva && (
+        <section aria-label="Críticas sin preventiva" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+          <p className="text-headline">Críticas sin preventiva</p>
+          <p className="text-footnote text-muted-foreground">
+            {`Máquinas A sin ninguna orden preventiva (${CLASE_PREVENTIVA}) en el período, ni en sus componentes.`}
+          </p>
+          <ListaPorPartes filas={r.criticasSinPreventiva} vacio="Todas las máquinas A tienen preventiva.">
+            {(m) => (
+              <li key={m.equipo} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="break-words text-subhead">{m.nombre || m.equipo}</p>
+                  <p className="text-footnote tabular-nums text-muted-foreground">{`${area(m.ubicacion)} · ${m.equipo}`}</p>
+                </div>
+                <span className="shrink-0 text-subhead tabular-nums">{avisosTexto(m.avisos)}</span>
+              </li>
+            )}
+          </ListaPorPartes>
+        </section>
+      )}
+
+      <section aria-label="Para revisar en el maestro" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+        <p className="text-headline">Para revisar en el maestro</p>
+        <p className="text-footnote text-muted-foreground">Datos del IH08 que dejan un equipo mal colgado o sin área.</p>
+        <ListaPorPartes filas={r.revisar} vacio="Nada que revisar.">
+          {(e) => (
+            <li key={e.equipo} className="py-3">
+              <p className="break-words text-subhead">{e.nombre || e.equipo}</p>
+              <p className="break-words text-footnote tabular-nums text-muted-foreground">{`${e.motivos.join('; ')} · ${e.equipo}`}</p>
             </li>
           )}
         </ListaPorPartes>
