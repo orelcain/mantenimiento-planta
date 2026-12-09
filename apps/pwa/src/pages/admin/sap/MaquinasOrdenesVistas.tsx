@@ -28,6 +28,7 @@ import type { CifrasEquipo, MaquinaSap, ResumenEquipos } from '@/services/sap/an
 import type { CorrectivosMaquina, ParadasSinResolver, RepuestoCriticoEnCero } from '@/services/sap/preguntasSap'
 import { Cifra } from './AnalisisSapVistas'
 import { cifra, conUnidad, fechaCorta, valorConMoneda } from './formatoSap'
+import { GastoPorMesMaquina } from './GastoPorMesVista'
 import type { FocoGlobal } from './preguntasQueResponde'
 
 const POR_VEZ = 10
@@ -71,17 +72,45 @@ function areasPrincipales(maquinas: readonly GastoMaquina[]): string[] {
   return [...valor].sort((x, y) => y[1] - x[1]).slice(0, AREAS_CON_BOTON).map(([a]) => a)
 }
 
-function DetalleMaquina({ maquina: m, areas, moneda }: { maquina: GastoMaquina; areas: Areas; moneda: string | null }) {
-  const [filtro, setFiltro] = useState<'gasto' | 'cero'>('gasto')
-  const materiales = filtro === 'cero' ? m.materiales.filter((x) => x.enCero) : m.materiales
+function DetalleMaquina({ maquina: m, areas, moneda, hasta }: { maquina: GastoMaquina; areas: Areas; moneda: string | null; hasta: string | null }) {
+  const [vista, setVista] = useState<'mes' | 'material'>(hasta ? 'mes' : 'material')
   return (
     <>
       <div className="space-y-1">
         <p className="break-words text-headline">{`${m.nombre || m.equipo} · ${nombreArea(areas, m.ubicacion)}`}</p>
         <p className="text-footnote tabular-nums text-muted-foreground">
-          {`${cifra(m.usados)} materiales usados, ${cifra(m.enCero)} repuestos en cero`}
+          {`${m.equipo} · ${valorConMoneda(m.valor, moneda)} en el período · ${ordenesTexto(m.ordenes)}`}
         </p>
       </div>
+      {hasta && (
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+          <p className="text-headline">{vista === 'mes' ? `Gasto por mes${moneda ? ` (miles de ${moneda})` : ' (miles)'}` : `Materiales${moneda ? ` (${moneda})` : ''}`}</p>
+          <SegmentedControl<'mes' | 'material'>
+            ariaLabel="Vista del detalle de la máquina"
+            value={vista}
+            onChange={setVista}
+            segments={[{ value: 'material', label: 'Por material' }, { value: 'mes', label: 'Por mes' }]}
+            ajustado
+          />
+        </div>
+      )}
+      {hasta && vista === 'mes' ? (
+        <GastoPorMesMaquina maquina={m} moneda={moneda} hasta={hasta} />
+      ) : (
+        <MaterialesMaquina maquina={m} moneda={moneda} />
+      )}
+    </>
+  )
+}
+
+function MaterialesMaquina({ maquina: m, moneda }: { maquina: GastoMaquina; moneda: string | null }) {
+  const [filtro, setFiltro] = useState<'gasto' | 'cero'>('gasto')
+  const materiales = filtro === 'cero' ? m.materiales.filter((x) => x.enCero) : m.materiales
+  return (
+    <>
+      <p className="text-footnote tabular-nums text-muted-foreground">
+        {`${cifra(m.usados)} materiales usados, ${cifra(m.enCero)} repuestos en cero`}
+      </p>
       {m.equipos.length > 1 && (
         <div className="space-y-1 text-footnote">
           <p className="font-semibold">{`Equipos que suma${moneda ? ` (${moneda})` : ''}`}</p>
@@ -139,8 +168,15 @@ export interface GastoPorMaquinaVistaProps {
   /** Si el IW29 está: sin él, los correctivos son solo órdenes ZA30. */
   conAvisos?: boolean
   criticosEnCero?: RepuestoCriticoEnCero[]
-  /** Sección a mostrar al llegar desde «Preguntas que responde»; `vez` cambia en cada toque. */
-  foco?: { seccion: FocoGlobal; vez: number } | null
+  /** Sección a mostrar al llegar desde «Preguntas que responde» o la consulta; `vez` cambia en cada toque. */
+  foco?: FocoMaquinas | null
+}
+
+/** Con `equipo`, abre esa máquina en el detalle. */
+export interface FocoMaquinas {
+  seccion: FocoGlobal
+  vez: number
+  equipo?: string
 }
 
 const SIN_CORRECTIVOS: CorrectivosMaquina = { avisosMc: 0, ordenesCorrectivas: 0, paradas: 0 }
@@ -162,13 +198,20 @@ export function GastoPorMaquinaVista({
   const vezFoco = foco?.vez
   const seccionFoco = foco?.seccion
   const hayCorrectivos = correctivos !== null
+  const equipoFoco = foco?.equipo
   useEffect(() => {
     if (!seccionFoco) return
     if (seccionFoco === 'correctivos' && hayCorrectivos) setOrden('correctivos')
     if (seccionFoco === 'gasto') setOrden('gasto')
+    if (equipoFoco) {
+      setArea(TODAS)
+      setElegida(equipoFoco)
+      detalle.current?.scrollIntoView?.({ block: 'start' })
+      return
+    }
     const destino = { gasto: seccionGasto, correctivos: seccionGasto, 'en-cero': seccionCero, 'sin-maquina': seccionSinMaquina }[seccionFoco]
     destino.current?.scrollIntoView?.({ block: 'start' })
-  }, [vezFoco, seccionFoco, hayCorrectivos])
+  }, [vezFoco, seccionFoco, hayCorrectivos, equipoFoco])
 
   const principales = areasPrincipales(g.maquinas)
   const corr = (equipo: string) => correctivos?.get(equipo) ?? SIN_CORRECTIVOS
@@ -288,7 +331,7 @@ export function GastoPorMaquinaVista({
 
         <section ref={detalle} aria-label="Detalle de la máquina" className="min-w-0 scroll-mt-24 space-y-4 rounded-card bg-card p-4">
           {maquina ? (
-            <DetalleMaquina key={maquina.equipo} maquina={maquina} areas={areas} moneda={moneda} />
+            <DetalleMaquina key={maquina.equipo} maquina={maquina} areas={areas} moneda={moneda} hasta={hasta} />
           ) : (
             <p className="text-footnote text-muted-foreground">Elige una máquina.</p>
           )}

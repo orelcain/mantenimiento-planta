@@ -12,7 +12,7 @@ import type { AnalisisMb51, ConsumoMaterial } from '@/services/sap/analisisMb51'
 import type { AnalisisMb52, MaterialStock } from '@/services/sap/analisisMb52'
 import { DIAS_SALIDA_PRIORITARIO, type CruceStockConsumo, type RepuestoEnCero } from '@/services/sap/cruceStockConsumo'
 import { normaliza, REPORTE_INFO, type CargaSap, type ReporteSap } from '@/services/sap/sapCarga'
-import { cifra, conUnidad, fechaCorta, valorConMoneda } from './formatoSap'
+import { cifra, conUnidad, fechaCorta, MESES, valorConMoneda } from './formatoSap'
 
 const MOSTRAR_POR_VEZ = 50
 
@@ -222,7 +222,6 @@ export function ErrorColumnasVista({ reporte, faltan }: { reporte: Exclude<Repor
 
 /* ---------------------------------------------------------------- MB51 */
 
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
 function valorOTexto(valor: number | null): string {
   return valor === null ? 'Sin valor' : cifra(valor)

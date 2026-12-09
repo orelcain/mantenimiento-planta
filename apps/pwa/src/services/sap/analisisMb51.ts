@@ -55,9 +55,11 @@ export interface ConsumoMes {
   valorOrdenes: number | null
 }
 
-/** Consumo neto de un material en una orden. */
+/** Consumo neto de un material en una orden, en un mes. */
 export interface ConsumoOrden {
   orden: string
+  /** AAAA-MM de «Fecha contabiliz.»; null si la fila no trae fecha válida. */
+  mes: string | null
   material: string
   descripcion: string
   unidad: string
@@ -77,7 +79,7 @@ export interface AnalisisMb51 {
   porMes: ConsumoMes[]
   /** Materiales con salidas o devoluciones de consumo, de mayor a menor valor neto. */
   materiales: ConsumoMaterial[]
-  /** Consumo cargado a órdenes, una entrada por orden y material. Sus valores solo valen si `consumoOrdenes` no es null. */
+  /** Consumo cargado a órdenes, una entrada por orden, material y mes. Sus valores solo valen si `consumoOrdenes` no es null. */
   porOrden: ConsumoOrden[]
   /** Todo material con algún movimiento, de cualquier clase. */
   conMovimiento: ReadonlySet<string>
@@ -206,9 +208,10 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
     porMaterial.set(material, acum)
 
     if (orden !== '') {
-      const clave = `${orden}|${material}`
+      const mes = fecha === null ? null : fecha.slice(0, 7)
+      const clave = `${orden}|${material}|${mes ?? ''}`
       const c = porOrden.get(clave) ?? {
-        orden, material, descripcion: celda(fila, iDescripcion), unidad: celda(fila, iUnidad), cantidad: 0, valor: 0,
+        orden, mes, material, descripcion: celda(fila, iDescripcion), unidad: celda(fila, iUnidad), cantidad: 0, valor: 0,
       }
       c.valor += valor
       if (cantidad.ok) c.cantidad -= cantidad.n

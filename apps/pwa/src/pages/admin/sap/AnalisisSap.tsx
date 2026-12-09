@@ -28,9 +28,10 @@ import {
   SinCargaMb52Vista,
   type CargadosAnalisis,
 } from './AnalisisSapVistas'
-import { AvisosVista, EquiposVista, GastoPorMaquinaVista, OrdenesVista } from './MaquinasOrdenesVistas'
+import { ConsultaGastoMes } from './GastoPorMesVista'
+import { AvisosVista, EquiposVista, GastoPorMaquinaVista, OrdenesVista, type FocoMaquinas } from './MaquinasOrdenesVistas'
 import { PreguntasVista } from './PreguntasVista'
-import { preguntasQueResponde, type DestinoPregunta, type FocoGlobal, type Leido } from './preguntasQueResponde'
+import { preguntasQueResponde, type DestinoPregunta, type Leido } from './preguntasQueResponde'
 
 type Pestana = 'global' | 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
 
@@ -269,9 +270,8 @@ function ContenidoPreguntas({ lecturas, onIr }: { lecturas: LecturasMaquinas; on
   return <PreguntasVista filas={filas} onIr={onIr} />
 }
 
-/** Gasto por máquina: necesita los cuatro reportes. */
-function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foco: { seccion: FocoGlobal; vez: number } | null }) {
-  const { MB52, MB51, IW39, IH08 } = lecturas
+/** Cruce MB51 × IW39 × IH08 × MB52; undefined mientras falte alguno, null si el MB51 no tiene valores confiables. */
+function useGastoMaquinas({ MB52, MB51, IW39, IH08 }: LecturasMaquinas) {
   const stock = MB52.resultado?.ok ? MB52.resultado.analisis : null
   const consumo = MB51.resultado?.ok ? MB51.resultado.analisis : null
   const ordenes = IW39.resultado?.ok ? IW39.resultado.analisis : null
@@ -280,6 +280,22 @@ function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foc
     () => (stock && consumo && ordenes && equipos ? cruzaGastoPorMaquina(consumo, ordenes, equipos, stock) : undefined),
     [stock, consumo, ordenes, equipos],
   )
+  return { gasto, consumo, ordenes, equipos }
+}
+
+/** Consulta «Gasto mes a mes» arriba de Global; no se muestra hasta tener los cuatro reportes. */
+function ContenidoConsultaMes({ lecturas, onVer }: { lecturas: LecturasMaquinas; onVer: (equipo: string) => void }) {
+  const { gasto, consumo, ordenes } = useGastoMaquinas(lecturas)
+  if (!gasto || !consumo?.desde || !consumo.hasta || !ordenes || gasto.maquinas.length === 0) return null
+  return (
+    <ConsultaGastoMes gasto={gasto} areas={ordenes.areas} moneda={consumo.moneda} desde={consumo.desde} hasta={consumo.hasta} onVer={onVer} />
+  )
+}
+
+/** Gasto por máquina: necesita los cuatro reportes. */
+function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foco: FocoMaquinas | null }) {
+  const { IW39 } = lecturas
+  const { gasto, consumo, ordenes, equipos } = useGastoMaquinas(lecturas)
   const avisos = lecturas.IW29.resultado?.ok ? lecturas.IW29.resultado.analisis.avisos : null
   const datosAlOrdenes = IW39.carga?.datosAl
   const correctivos = useMemo(
@@ -329,7 +345,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const [pedirIh08, setPedirIh08] = useState(false)
   const [pedirIw29, setPedirIw29] = useState(false)
   const [vistaGlobal, setVistaGlobal] = useState<VistaGlobal>('bodega')
-  const [foco, setFoco] = useState<{ seccion: FocoGlobal; vez: number } | null>(null)
+  const [foco, setFoco] = useState<FocoMaquinas | null>(null)
   const inicio = useRef<HTMLDivElement>(null)
   const mb52 = useAnalisis(vigente('MB52'), true, analizaMb52)
   const mb51 = useAnalisis(vigente('MB51'), pedirMb51, analizaMb51, FECHA_MB51)
@@ -364,6 +380,11 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
     }
     cambiaVistaGlobal('maquinas')
     setFoco((f) => ({ seccion: d.foco, vez: (f?.vez ?? 0) + 1 }))
+  }
+  /** Desde la consulta mes a mes: abre Máquinas con esa máquina en el detalle. */
+  const verMaquina = (equipo: string) => {
+    cambiaVistaGlobal('maquinas')
+    setFoco((f) => ({ seccion: 'gasto', vez: (f?.vez ?? 0) + 1, equipo }))
   }
 
   if (cargas === null && error === null) {
@@ -400,6 +421,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
 
       {pestana === 'global' && (
         <>
+          <ContenidoConsultaMes lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onVer={verMaquina} />
           <ContenidoPreguntas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onIr={irA} />
           <SegmentedControl<VistaGlobal>
             className="w-fit"

@@ -1,5 +1,5 @@
 /** Contenedor del «Análisis» SAP, con el servicio de cargas simulado. Datos INVENTADOS (el repo es público). */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CargaSap } from '@/services/sap/sapCarga'
 
@@ -67,8 +67,23 @@ describe('AnalisisSap', () => {
     expect([...datos.pedidas].sort()).toEqual(['IH08', 'IW39', 'MB51', 'MB52'])
     expect(screen.getByText('Preguntas que responde')).toBeTruthy()
     fireEvent.click(screen.getByRole('tab', { name: 'Máquinas' }))
-    expect(screen.getByText('MÁQUINA INVENTADA · Norte')).toBeTruthy()
-    expect(screen.getAllByText('En cero').length).toBe(2) // el filtro y la pieza agotada
+    const detalle = within(screen.getByRole('region', { name: 'Detalle de la máquina' }))
+    expect(detalle.getByText('MÁQUINA INVENTADA · Norte')).toBeTruthy()
+    expect(detalle.getByText('Marzo 2030 · USD 15')).toBeTruthy() // abre por mes, en el mes de más gasto
+    fireEvent.click(detalle.getByRole('tab', { name: 'Por material' }))
+    expect(detalle.getAllByText('En cero').length).toBe(2) // el filtro y la pieza agotada
+  })
+
+  it('Global responde el gasto mes a mes de una máquina y lleva a su detalle', () => {
+    datos.cargas = [carga('MB52', COL52), carga('MB51', COL51), carga('IW39', COL39), carga('IH08', COL08)]
+    render(<AnalisisSap onIrArchivos={() => {}} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
+    const consulta = within(screen.getByRole('region', { name: 'Gasto mes a mes' }))
+    expect(consulta.getByText('USD 15 en 1 orden.')).toBeTruthy()
+    expect((consulta.getByLabelText('Máquina') as HTMLSelectElement).value).toBe('51')
+    fireEvent.click(consulta.getByRole('button', { name: 'Ver en Gasto por máquina › MÁQUINA INVENTADA' }))
+    expect(screen.getByRole('tab', { name: 'Máquinas' }).getAttribute('aria-selected')).toBe('true')
+    expect(within(screen.getByRole('region', { name: 'Detalle de la máquina' })).getByText('MÁQUINA INVENTADA · Norte')).toBeTruthy()
   })
 
   it('Máquinas dice qué reportes faltan', () => {
@@ -88,7 +103,7 @@ describe('AnalisisSap', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
     fireEvent.click(screen.getByText('¿Qué máquina gasta más?'))
     expect(screen.getByRole('tab', { name: 'Máquinas' }).getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByText('MÁQUINA INVENTADA · Norte')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'Detalle de la máquina' })).getByText('MÁQUINA INVENTADA · Norte')).toBeTruthy()
   })
 
   it('IW39 muestra la orden atrasada con sus días', () => {

@@ -1,6 +1,7 @@
 /**
  * Cruce PURO: gasto por máquina = consumo a órdenes (MB51) × orden (IW39) × máquina principal (IH08) × stock (MB52).
  * Lo que no trae equipo se agrupa por ubicación técnica: nunca se le inventa una máquina.
+ * Cada máquina trae además su gasto mes a mes, por «Fecha contabiliz.» del MB51.
  */
 import type { AnalisisIh08 } from './analisisIh08'
 import { maquinaPrincipal } from './analisisIh08'
@@ -22,6 +23,28 @@ export interface MaterialMaquina {
   enCero: boolean
 }
 
+/** Consumo neto de un material en un mes: salidas menos devoluciones. */
+export interface MaterialMes {
+  material: string
+  descripcion: string
+  unidad: string
+  cantidad: number
+  valor: number
+}
+
+export interface GastoMes {
+  /** AAAA-MM; null agrupa las filas sin fecha contable válida. */
+  mes: string | null
+  /** Negativo si ese mes se devolvió a bodega más de lo que se sacó. */
+  valor: number
+  /** Órdenes con algún movimiento en el mes, aunque su neto sea 0. */
+  ordenes: string[]
+  /** Clase de orden del IW39 y cuántas órdenes del mes la tienen, de más a menos. */
+  clases: { clase: string; ordenes: number }[]
+  /** Materiales distintos con movimiento en el mes, del mayor importe (en valor absoluto) al menor. */
+  materiales: MaterialMes[]
+}
+
 export interface GastoMaquina {
   equipo: string
   nombre: string
@@ -34,6 +57,8 @@ export interface GastoMaquina {
   materiales: MaterialMaquina[]
   usados: number
   enCero: number
+  /** De enero a diciembre; el grupo sin fecha (si lo hay) al final. Suman `valor`. */
+  meses: GastoMes[]
 }
 
 export interface GastoUbicacion {
@@ -55,7 +80,14 @@ export interface GastoPorMaquina {
   repuestosEnCero: number
 }
 
+interface AcumMes {
+  valor: number
+  ordenes: Set<string>
+  materiales: Map<string, MaterialMes>
+}
+
 interface Acum {
+  meses: Map<string | null, AcumMes>
   valor: number
   ordenes: Set<string>
   equipos: Map<string, number>
@@ -102,6 +134,7 @@ export function cruzaGastoPorMaquina(
     const clave = maquinaPrincipal(ih08, o.equipo)
     const maestra = ih08.equipos.get(clave)
     const a = maquinas.get(clave) ?? {
+      meses: new Map<string | null, AcumMes>(),
       valor: 0,
       ordenes: new Set<string>(),
       equipos: new Map<string, number>(),
@@ -125,6 +158,14 @@ export function cruzaGastoPorMaquina(
     m.cantidad += c.cantidad
     m.valor += c.valor
     a.materiales.set(c.material, m)
+    const am = a.meses.get(c.mes) ?? { valor: 0, ordenes: new Set<string>(), materiales: new Map<string, MaterialMes>() }
+    am.valor += c.valor
+    am.ordenes.add(c.orden)
+    const mm = am.materiales.get(c.material) ?? { material: c.material, descripcion: c.descripcion, unidad: c.unidad, cantidad: 0, valor: 0 }
+    mm.cantidad += c.cantidad
+    mm.valor += c.valor
+    am.materiales.set(c.material, mm)
+    a.meses.set(c.mes, am)
     maquinas.set(clave, a)
   }
 
@@ -149,6 +190,7 @@ export function cruzaGastoPorMaquina(
       materiales,
       usados: materiales.filter((m) => m.cantidad > 0).length,
       enCero: materiales.filter((m) => m.enCero).length,
+      meses: cierraMeses(a.meses, iw39),
     }
   })
 
@@ -162,5 +204,49 @@ export function cruzaGastoPorMaquina(
       .map(([ubicacion, u]) => ({ ubicacion, nombre: u.nombre, valor: redondea2(u.valor), ordenes: u.ordenes.size }))
       .sort((x, y) => y.valor - x.valor),
     repuestosEnCero: enCeroTotal.size,
+  }
+}
+
+function cierraMeses(meses: Map<string | null, AcumMes>, iw39: AnalisisIw39): GastoMes[] {
+  return [...meses]
+    .map(([mes, a]): GastoMes => {
+      const clases = new Map<string, number>()
+      for (const o of a.ordenes) {
+        const clase = iw39.ordenes.get(o)?.clase ?? ''
+        clases.set(clase, (clases.get(clase) ?? 0) + 1)
+      }
+      return {
+        mes,
+        valor: redondea2(a.valor),
+        ordenes: [...a.ordenes].sort(),
+        clases: [...clases].map(([clase, ordenes]) => ({ clase, ordenes })).sort((x, y) => y.ordenes - x.ordenes || x.clase.localeCompare(y.clase)),
+        materiales: [...a.materiales.values()]
+          .map((m) => ({ ...m, cantidad: Math.round(m.cantidad * 1e6) / 1e6, valor: redondea2(m.valor) }))
+          .sort((x, y) => Math.abs(y.valor) - Math.abs(x.valor) || x.material.localeCompare(y.material)),
+      }
+    })
+    .sort((x, y) => (x.mes === null ? 1 : y.mes === null ? -1 : x.mes.localeCompare(y.mes)))
+}
+
+export interface GastoRango {
+  /** Un renglón por mes con gasto dentro del rango, de menor a mayor mes. */
+  meses: { mes: string; valor: number; ordenes: number }[]
+  valor: number
+  /** Órdenes distintas del rango: una orden con consumo en dos meses cuenta una vez. */
+  ordenes: number
+  /** El mes de más gasto y su parte del total; null si el total no es positivo. */
+  mayor: { mes: GastoMes; parte: number } | null
+}
+
+/** Gasto de una máquina entre dos meses AAAA-MM, ambos incluidos. Las filas sin fecha no entran. */
+export function gastoEnRango(maquina: GastoMaquina, desde: string, hasta: string): GastoRango {
+  const dentro = maquina.meses.filter((m): m is GastoMes & { mes: string } => m.mes !== null && m.mes >= desde && m.mes <= hasta)
+  const valor = redondea2(dentro.reduce((s, m) => s + m.valor, 0))
+  const mayor = dentro.reduce<GastoMes | null>((x, m) => (x === null || m.valor > x.valor ? m : x), null)
+  return {
+    meses: dentro.map((m) => ({ mes: m.mes, valor: m.valor, ordenes: m.ordenes.length })),
+    valor,
+    ordenes: new Set(dentro.flatMap((m) => m.ordenes)).size,
+    mayor: mayor && valor > 0 && mayor.valor > 0 ? { mes: mayor, parte: mayor.valor / valor } : null,
   }
 }
