@@ -11,7 +11,8 @@ import { Pill } from '@/components/piel'
 import { CLASE_CORRECTIVA, CLASE_PREVENTIVA, nombreArea, type AnalisisIw39 } from '@/services/sap/analisisIw39'
 import type { GastoMaquina, GastoPorMaquina } from '@/services/sap/gastoPorMaquina'
 import type { LineaDeVida } from '@/services/sap/lineaDeVida'
-import { cifra, conUnidad, fechaCorta, usoConPrecio, valorConMoneda } from './formatoSap'
+import { precioUnitario } from '@/services/sap/precioUnitario'
+import { cifra, conUnidad, fechaCorta, unitarioEnLinea, usoConPrecio, valorConMoneda } from './formatoSap'
 import { GastoPorMesMaquina } from './GastoPorMesVista'
 import { GraficoVida, OrdenesMaquina, RepuestosMaquina } from './PanelMaquina'
 
@@ -86,12 +87,13 @@ export interface ResumenGlobalProps {
 
 export function ResumenGlobal({ gasto: g, areas, moneda, onMaquina, onVerMaquinas, onRepuesto }: ResumenGlobalProps) {
   const top = [...g.maquinas].sort((x, y) => y.valor - x.valor).slice(0, 10)
-  const ceros = new Map<string, { material: string; descripcion: string; valor: number; maquinas: GastoMaquina[] }>()
+  const ceros = new Map<string, { material: string; descripcion: string; valor: number; cantidad: number; maquinas: GastoMaquina[] }>()
   for (const m of g.maquinas) {
     for (const x of m.materiales) {
       if (!x.enCero) continue
-      const c = ceros.get(x.material) ?? { material: x.material, descripcion: x.descripcion, valor: 0, maquinas: [] }
+      const c = ceros.get(x.material) ?? { material: x.material, descripcion: x.descripcion, valor: 0, cantidad: 0, maquinas: [] }
       c.valor += x.valor
+      c.cantidad += x.cantidad
       c.maquinas.push(m)
       ceros.set(x.material, c)
     }
@@ -133,7 +135,13 @@ export function ResumenGlobal({ gasto: g, areas, moneda, onMaquina, onVerMaquina
                 <Fila
                   key={c.material}
                   titulo={c.descripcion || c.material}
-                  detalle={<span className="tabular-nums">{`${c.material} · ${c.maquinas.length === 1 ? '1 máquina' : `${cifra(c.maquinas.length)} máquinas`}`}</span>}
+                  detalle={
+                    <span className="tabular-nums">
+                      {[c.material, c.maquinas.length === 1 ? '1 máquina' : `${cifra(c.maquinas.length)} máquinas`, unitarioEnLinea(precioUnitario(c.valor, c.cantidad), moneda)]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  }
                   valor={cifra(c.valor)}
                   onClick={() => onRepuesto([...c.maquinas].sort((x, y) => y.valor - x.valor)[0]!.equipo, c.material)}
                 />

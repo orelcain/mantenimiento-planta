@@ -910,7 +910,9 @@ export function CriticosVista({ resumen, guardados, bodega, areas, hasta, fichaD
       },
     },
   ]
-  const orden = useOrden(filas, columnasOrden)
+  // Solo las columnas que dibuja esta bandeja: un orden por «Paradas» no sigue activo, invisible, en «Críticos».
+  const idsBandeja = bandeja === 'pendientes' ? ['paradas', 'dias', 'maquinasA', 'usados'] : ['minimo', 'estado']
+  const orden = useOrden(filas, columnasOrden.filter((c) => ['repuesto', 'maquinas', 'stock', ...idsBandeja].includes(c.id)))
   filas = orden.ordenadas
 
   const sel = seleccionado
