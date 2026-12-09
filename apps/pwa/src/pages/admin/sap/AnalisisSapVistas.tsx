@@ -1,12 +1,16 @@
 /**
  * Vistas PURAS del «Análisis» de SAP: se prueban con render y datos de mentira, sin Firestore.
  * - `AnalisisMb52Vista`: lo que sale del MB52 (cifras, barras por tipo, tabla de materiales con filtros).
- * - `ReporteSinAnalisisVista`: MB51, IW29, IW39, IH08 hasta que haya análisis para ellos. Sin cifras inventadas.
+ * - `AnalisisMb51Vista`: consumo del MB51 (cifras, barras por mes, tabla de materiales).
+ * - `CruceStockConsumoVista`: MB52 × MB51, repuestos en cero que se usan y stock sin movimiento.
+ * - `ReporteSinAnalisisVista`: IW29, IW39, IH08 (o MB51 sin cargar) hasta que haya análisis para ellos. Sin cifras inventadas.
  * - `GlobalAnalisisVista`: qué cruces entre reportes son posibles y qué reporte falta para cada uno.
  */
 import { useState } from 'react'
 import { Button, Pill, SegmentedControl } from '@/components/piel'
-import type { AnalisisMb52 } from '@/services/sap/analisisMb52'
+import type { AnalisisMb51, ConsumoMaterial } from '@/services/sap/analisisMb51'
+import type { AnalisisMb52, MaterialStock } from '@/services/sap/analisisMb52'
+import { DIAS_SALIDA_PRIORITARIO, type CruceStockConsumo, type RepuestoEnCero } from '@/services/sap/cruceStockConsumo'
 import { normaliza, REPORTE_INFO, type CargaSap, type ReporteSap } from '@/services/sap/sapCarga'
 
 const MOSTRAR_POR_VEZ = 50
@@ -220,16 +224,344 @@ export function SinCargaMb52Vista({ onIrArchivos }: { onIrArchivos: () => void }
   )
 }
 
-/** Error del MB52: el archivo no trae las columnas que hacen falta para el análisis. */
-export function ErrorMb52Vista({ faltan }: { faltan: string[] }) {
+/** El archivo no trae las columnas que hacen falta para el análisis. */
+export function ErrorColumnasVista({ reporte, faltan }: { reporte: 'MB52' | 'MB51'; faltan: string[] }) {
   return (
     <p role="alert" className="text-footnote text-ink-crit">
-      {`Al archivo MB52 le faltan columnas: ${faltan.join(', ')}. Vuelve a exportarlo desde SAP con esas columnas.`}
+      {`Al archivo ${reporte} le faltan columnas: ${faltan.join(', ')}. Vuelve a exportarlo desde SAP con esas columnas.`}
     </p>
   )
 }
 
-/* ------------------------------------------- MB51 / IW29 / IW39 / IH08 */
+/* ---------------------------------------------------------------- MB51 */
+
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
+
+function conUnidad(n: number, unidad: string): string {
+  return `${n.toLocaleString('es-CL', { maximumFractionDigits: 2 })} ${unidad}`.trim()
+}
+
+function valorOTexto(valor: number | null): string {
+  return valor === null ? 'Sin valor' : cifra(valor)
+}
+
+interface ColumnaTabla<T> {
+  titulo: string
+  celda: (fila: T) => string
+  numero?: boolean
+}
+
+/** Tabla de materiales con encabezado fijo y 50 filas por vez. Con otro filtro, montarla con otra `key`. */
+function TablaMateriales<T extends { material: string }>({ filas, columnas }: { filas: T[]; columnas: ColumnaTabla<T>[] }) {
+  const [mostrar, setMostrar] = useState(MOSTRAR_POR_VEZ)
+  const visibles = filas.slice(0, mostrar)
+  if (filas.length === 0) return <p className="text-footnote text-muted-foreground">Ningún material coincide.</p>
+  return (
+    <>
+      <div className="max-h-[28rem] min-w-0 overflow-auto rounded-ctl pr-3">
+        <table className="w-full min-w-[30rem] text-footnote">
+          <thead className="sticky top-0 bg-card align-bottom text-muted-foreground">
+            <tr>
+              {columnas.map((c) => (
+                <th key={c.titulo} scope="col" className={`py-2 pr-3 font-normal last:pr-0 ${c.numero ? 'text-right' : 'text-left'}`}>
+                  {c.titulo}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {visibles.map((f) => (
+              <tr key={f.material} className="border-t border-border">
+                {columnas.map((c) => (
+                  <td
+                    key={c.titulo}
+                    className={`py-2 pr-3 tabular-nums last:pr-0 ${c.numero ? 'whitespace-nowrap text-right' : 'break-words'}`}
+                  >
+                    {c.celda(f)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-footnote tabular-nums text-muted-foreground">
+          Mostrando {cifra(visibles.length)} de {cifra(filas.length)}
+        </p>
+        {filas.length > mostrar && (
+          <Button variant="plain" onClick={() => setMostrar((n) => n + MOSTRAR_POR_VEZ)}>Mostrar más</Button>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** Meses que el archivo no cubre enteros (primero y último): sin esta marca parecen una caída del consumo. */
+function mesesIncompletos(desde: string | null, hasta: string | null): Set<string> {
+  const incompletos = new Set<string>()
+  if (desde !== null && Number(desde.slice(8)) > 7) incompletos.add(desde.slice(0, 7))
+  if (hasta !== null) {
+    const finDeMes = new Date(Number(hasta.slice(0, 4)), Number(hasta.slice(5, 7)), 0).getDate()
+    if (Number(hasta.slice(8)) < finDeMes) incompletos.add(hasta.slice(0, 7))
+  }
+  return incompletos
+}
+
+function ConsumoPorMes({ analisis: a }: { analisis: AnalisisMb51 }) {
+  const hayOrdenes = a.consumoOrdenes !== null
+  const maximo = Math.max(1, ...a.porMes.map((m) => m.valor ?? 0))
+  const incompletos = mesesIncompletos(a.desde, a.hasta)
+  // 88 %: deja sitio para la cifra sobre la barra más alta.
+  const alto = (n: number) => `${(Math.max(0, n) / maximo) * 88}%`
+  return (
+    <section aria-label="Consumo por mes" className="min-w-0 space-y-4 rounded-card bg-card p-4">
+      <p className="text-headline">
+        Consumo por mes{a.consumo === null ? '' : ` (miles${a.moneda ? ` de ${a.moneda}` : ''})`}
+      </p>
+      {a.consumo === null ? (
+        <p className="text-footnote text-muted-foreground">Sin valores en el archivo.</p>
+      ) : (
+        <>
+          {hayOrdenes && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-footnote text-muted-foreground">
+              <span className="flex items-center gap-2">
+                <span aria-hidden="true" className="h-3 w-3 rounded-full bg-primary" />A órdenes
+              </span>
+              <span className="flex items-center gap-2">
+                <span aria-hidden="true" className="h-3 w-3 rounded-full bg-primary/40" />Resto (centros de costo y cargo personal)
+              </span>
+            </div>
+          )}
+          <div className="min-w-0 overflow-x-auto">
+            <ul className="flex min-w-full gap-2">
+              {a.porMes.map((m) => {
+                const total = m.valor ?? 0
+                const ordenes = m.valorOrdenes ?? 0
+                const nombre = MESES[Number(m.mes.slice(5)) - 1] ?? m.mes
+                return (
+                  <li key={m.mes} className="relative min-w-8 flex-1 text-center text-caption tabular-nums">
+                    <span className="sr-only">
+                      {`${nombre} ${m.mes.slice(0, 4)}: ${valorConMoneda(total, a.moneda)}${hayOrdenes ? `, a órdenes ${cifra(ordenes)}` : ''}`}
+                    </span>
+                    <div aria-hidden="true">
+                      <div className="flex h-64 flex-col justify-end">
+                        <span className="pb-1">{cifra(total / 1000)}</span>
+                        {hayOrdenes && (
+                          <div className="mb-0.5 shrink-0 rounded-t bg-primary/40" style={{ height: alto(total - ordenes) }} />
+                        )}
+                        <div className="shrink-0 bg-primary" style={{ height: alto(hayOrdenes ? ordenes : total) }} />
+                      </div>
+                      <p className="pt-1 text-muted-foreground">{`${nombre}${incompletos.has(m.mes) ? '*' : ''}`}</p>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+          {incompletos.size > 0 && <p className="text-footnote text-muted-foreground">* Mes incompleto en el archivo.</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
+type FiltroMb51 = 'todos' | 'ordenes' | 'sin-orden'
+
+const SEGMENTOS_MB51: { value: FiltroMb51; label: string }[] = [
+  { value: 'todos', label: 'Todos' },
+  { value: 'ordenes', label: 'A órdenes' },
+  { value: 'sin-orden', label: 'Sin orden' },
+]
+
+export interface AnalisisMb51VistaProps {
+  analisis: AnalisisMb51
+  datosAl: string
+  porActualizar: boolean
+}
+
+export function AnalisisMb51Vista({ analisis: a, datosAl, porActualizar }: AnalisisMb51VistaProps) {
+  const [texto, setTexto] = useState('')
+  const [filtro, setFiltro] = useState<FiltroMb51>('todos')
+  const hayOrdenes = a.consumoOrdenes !== null
+  const pctOrdenes =
+    a.consumoOrdenes !== null && a.consumo !== null && a.consumo > 0
+      ? ` (${cifra((a.consumoOrdenes / a.consumo) * 100)} %)`
+      : ''
+
+  const busqueda = normaliza(texto.trim())
+  /** Valor que cuenta para el filtro «A órdenes» o «Sin orden». */
+  const parte = (m: ConsumoMaterial) =>
+    filtro === 'ordenes' ? (m.valorOrdenes ?? 0) : (m.valor ?? 0) - (m.valorOrdenes ?? 0)
+  const buscados = a.materiales.filter(
+    (m) => busqueda === '' || normaliza(m.material).includes(busqueda) || normaliza(m.descripcion).includes(busqueda),
+  )
+  const filas =
+    filtro === 'todos' ? buscados : buscados.filter((m) => parte(m) >= 0.01).sort((x, y) => parte(y) - parte(x))
+
+  const columnas: ColumnaTabla<ConsumoMaterial>[] = [
+    { titulo: 'Material', celda: (m) => m.material },
+    { titulo: 'Descripción', celda: (m) => m.descripcion },
+    { titulo: 'Cantidad', numero: true, celda: (m) => conUnidad(m.cantidad, m.unidad) },
+    { titulo: 'Días con salida', numero: true, celda: (m) => cifra(m.diasConSalida) },
+    ...(hayOrdenes
+      ? [{ titulo: 'A órdenes', numero: true, celda: (m: ConsumoMaterial) => valorOTexto(m.valorOrdenes) }]
+      : []),
+    { titulo: a.moneda ?? 'Valor', numero: true, celda: (m) => valorOTexto(m.valor) },
+  ]
+
+  return (
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="text-footnote tabular-nums text-muted-foreground">Datos al {fechaCorta(datosAl)}</p>
+        {porActualizar && <Pill tone="warning">Por actualizar</Pill>}
+        {a.avisos.map((aviso) => (
+          <p key={aviso} role="status" className="text-footnote text-muted-foreground">{aviso}</p>
+        ))}
+      </div>
+
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Cifra
+          valor={a.consumo === null ? 'Sin valor' : valorConMoneda(a.consumo, a.moneda)}
+          detalle="consumo neto de toda la bodega"
+        />
+        <Cifra
+          valor={a.consumoOrdenes === null ? 'Sin valor' : valorConMoneda(a.consumoOrdenes, a.moneda)}
+          detalle={`cargado a órdenes de trabajo${pctOrdenes}`}
+        />
+        <Cifra valor={a.compras === null ? 'Sin valor' : valorConMoneda(a.compras, a.moneda)} detalle="en compras recibidas" />
+        <Cifra
+          valor={cifra(a.movimientos)}
+          detalle={a.desde && a.hasta ? `movimientos, del ${fechaCorta(a.desde)} al ${fechaCorta(a.hasta)}` : 'movimientos'}
+        />
+      </div>
+
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] lg:items-start">
+        <ConsumoPorMes analisis={a} />
+        <section aria-label="Materiales consumidos" className="min-w-0 space-y-4 rounded-card bg-card p-4">
+          <p className="text-headline">Materiales con más consumo</p>
+          <div className="grid min-w-0 gap-3 xl:grid-cols-[minmax(0,1fr)_auto]">
+            <input
+              type="search"
+              value={texto}
+              onChange={(e) => setTexto(e.target.value)}
+              placeholder="Buscar por código o descripción"
+              aria-label="Buscar material por código o descripción"
+              className="min-h-[44px] min-w-0 rounded-ctl border border-border bg-card px-3 text-footnote text-foreground"
+            />
+            {hayOrdenes && (
+              <SegmentedControl<FiltroMb51>
+                ariaLabel="Filtro de consumo"
+                value={filtro}
+                onChange={setFiltro}
+                segments={SEGMENTOS_MB51}
+                ajustado
+              />
+            )}
+          </div>
+          <TablaMateriales key={`${filtro}|${busqueda}`} filas={filas} columnas={columnas} />
+        </section>
+      </div>
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------- MB52 × MB51 */
+
+export interface CruceStockConsumoVistaProps {
+  cruce: CruceStockConsumo
+  monedaStock: string | null
+  monedaConsumo: string | null
+  stockAl: string
+  consumoHasta: string | null
+  /** Reportes ya vencidos: «MB52», «MB51». */
+  porActualizar: string[]
+}
+
+type FiltroCruce = 'prioritarios' | 'todos'
+
+const SEGMENTOS_CRUCE: { value: FiltroCruce; label: string }[] = [
+  { value: 'prioritarios', label: 'Prioritarios' },
+  { value: 'todos', label: 'Todos' },
+]
+
+export function CruceStockConsumoVista({
+  cruce: c,
+  monedaStock,
+  monedaConsumo,
+  stockAl,
+  consumoHasta,
+  porActualizar,
+}: CruceStockConsumoVistaProps) {
+  const [filtro, setFiltro] = useState<FiltroCruce>('prioritarios')
+  const enCero = filtro === 'todos' ? c.enCeroConConsumo : c.enCeroConConsumo.filter((m) => m.prioritario)
+
+  const columnasCero: ColumnaTabla<RepuestoEnCero>[] = [
+    { titulo: 'Material', celda: (m) => m.material },
+    { titulo: 'Descripción', celda: (m) => m.descripcion },
+    { titulo: 'Días con salida', numero: true, celda: (m) => cifra(m.diasConSalida) },
+    { titulo: 'Consumo', numero: true, celda: (m) => conUnidad(m.cantidad, m.unidad) },
+    { titulo: 'Última salida', numero: true, celda: (m) => (m.ultimaSalida ? fechaCorta(m.ultimaSalida) : '—') },
+    { titulo: monedaConsumo ?? 'Valor', numero: true, celda: (m) => valorOTexto(m.valor) },
+  ]
+  const columnasQuietos: ColumnaTabla<MaterialStock>[] = [
+    { titulo: 'Material', celda: (m) => m.material },
+    { titulo: 'Descripción', celda: (m) => m.descripcion },
+    { titulo: 'Stock', numero: true, celda: (m) => conUnidad(m.cantidad, m.unidad) },
+    { titulo: monedaStock ?? 'Valor', numero: true, celda: (m) => valorOTexto(m.valor) },
+  ]
+
+  return (
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="text-footnote tabular-nums text-muted-foreground">
+          {`Stock al ${fechaCorta(stockAl)}${c.desde && consumoHasta ? ` · Consumo del ${fechaCorta(c.desde)} al ${fechaCorta(consumoHasta)}` : ''}`}
+        </p>
+        {porActualizar.map((r) => <Pill key={r} tone="warning">{`${r} por actualizar`}</Pill>)}
+      </div>
+
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Cifra valor={cifra(c.prioritarios)} detalle="repuestos en cero prioritarios" />
+        <Cifra valor={cifra(c.enCeroConConsumo.length)} detalle={`en cero con consumo, de ${cifra(c.zrepEnCero)} ZREP en cero`} />
+        <Cifra valor={cifra(c.sinMovimiento.length)} detalle="ZREP con stock y sin movimiento" />
+        <Cifra
+          valor={c.valorSinMovimiento === null ? 'Sin valor' : valorConMoneda(c.valorSinMovimiento, monedaStock)}
+          detalle="valor del stock sin movimiento"
+        />
+      </div>
+
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-start">
+        <section aria-label="Repuestos en cero con consumo" className="min-w-0 space-y-4 rounded-card bg-card p-4">
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+            <p className="text-headline">En cero y se usan</p>
+            <SegmentedControl<FiltroCruce>
+              ariaLabel="Filtro de repuestos en cero"
+              value={filtro}
+              onChange={setFiltro}
+              segments={SEGMENTOS_CRUCE}
+              ajustado
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-footnote text-muted-foreground">
+            <Pill tone="warning">Criterio propuesto</Pill>
+            <p>{`Prioritario: salidas en ${DIAS_SALIDA_PRIORITARIO} o más días distintos. No muestra si ya hay un pedido en curso.`}</p>
+          </div>
+          <TablaMateriales key={filtro} filas={enCero} columnas={columnasCero} />
+        </section>
+
+        <section aria-label="Repuestos con stock sin movimiento" className="min-w-0 space-y-4 rounded-card bg-card p-4">
+          <p className="flex min-h-11 items-center text-headline">Con stock y sin movimiento</p>
+          <p className="text-footnote tabular-nums text-muted-foreground">
+            {`${c.desde ? `Desde el ${fechaCorta(c.desde)}. ` : ''}No significa que sobren: algunos pueden ser críticos.`}
+          </p>
+          <TablaMateriales filas={c.sinMovimiento} columnas={columnasQuietos} />
+        </section>
+      </div>
+    </div>
+  )
+}
+
+/* ------------------------------------------- IW29 / IW39 / IH08 */
 
 const QUE_RESPONDE: Record<Exclude<ReporteSap, 'MB52' | 'OTRO'>, string> = {
   MB51: 'qué ceros son urgentes y qué stock no se mueve',
@@ -274,17 +606,21 @@ export function ReporteSinAnalisisVista({ reporte, carga }: { reporte: Exclude<R
 
 export type CargadosAnalisis = Record<'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08', boolean>
 
+const CRUCE_LISTO = 'Stock + consumo'
+
 const CRUCES: { nombre: string; responde: string; requiere: (keyof CargadosAnalisis)[] }[] = [
-  { nombre: 'Stock + consumo', responde: 'Stock por agotarse', requiere: ['MB52', 'MB51'] },
+  { nombre: CRUCE_LISTO, responde: 'Stock por agotarse', requiere: ['MB52', 'MB51'] },
   { nombre: 'Consumo + órdenes + equipos', responde: 'Repuestos por máquina', requiere: ['MB51', 'IW39', 'IH08'] },
   { nombre: 'Órdenes + avisos + equipos', responde: 'Costo y fallas por equipo', requiere: ['IW39', 'IW29', 'IH08'] },
 ]
 
+/** Cruces por construir. El de stock y consumo ya existe: solo aparece mientras le falte un reporte. */
 export function GlobalAnalisisVista({ cargados }: { cargados: CargadosAnalisis }) {
+  const pendientes = CRUCES.filter((c) => c.nombre !== CRUCE_LISTO || !c.requiere.every((r) => cargados[r]))
   return (
     <section className="min-w-0 space-y-4 rounded-card bg-card p-4">
       <div className="space-y-1">
-        <p className="text-headline">Cruces posibles entre reportes</p>
+        <p className="text-headline">Próximos cruces</p>
         <p className="text-footnote text-muted-foreground">Cada cruce necesita sus reportes cargados. Sin cifras hasta que estén.</p>
       </div>
       <div className="min-w-0 overflow-x-auto">
@@ -297,7 +633,7 @@ export function GlobalAnalisisVista({ cargados }: { cargados: CargadosAnalisis }
             </tr>
           </thead>
           <tbody>
-            {CRUCES.map((c) => {
+            {pendientes.map((c) => {
               const faltan = c.requiere.filter((r) => !cargados[r])
               return (
                 <tr key={c.nombre} className="border-t border-border align-top">

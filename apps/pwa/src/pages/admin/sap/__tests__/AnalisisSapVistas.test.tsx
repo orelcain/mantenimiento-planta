@@ -3,11 +3,15 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { analizaMb51 } from '@/services/sap/analisisMb51'
+import { cruzaStockConsumo, DIAS_SALIDA_PRIORITARIO } from '@/services/sap/cruceStockConsumo'
 import { analizaMb52 } from '@/services/sap/analisisMb52'
 import type { CargaSap } from '@/services/sap/sapCarga'
 import {
+  AnalisisMb51Vista,
   AnalisisMb52Vista,
-  ErrorMb52Vista,
+  CruceStockConsumoVista,
+  ErrorColumnasVista,
   GlobalAnalisisVista,
   ReporteSinAnalisisVista,
   SinCargaMb52Vista,
@@ -164,7 +168,8 @@ describe('Estados vacíos y de error', () => {
   })
 
   it('un archivo sin columnas necesarias muestra el error con las que faltan', () => {
-    render(<ErrorMb52Vista faltan={['Material', 'Libre utilización']} />)
+    render(<ErrorColumnasVista reporte="MB51" faltan={['Material', 'Libre utilización']} />)
+    expect(screen.getByRole('alert').textContent).toContain('Al archivo MB51')
     expect(screen.getByRole('alert').textContent).toContain('Material, Libre utilización')
   })
 })
@@ -200,11 +205,12 @@ describe('ReporteSinAnalisisVista', () => {
 
 describe('GlobalAnalisisVista', () => {
   it('marca «Listo para construir» solo cuando están todos los reportes del cruce', () => {
-    const cargados: CargadosAnalisis = { MB52: true, MB51: true, IW29: false, IW39: false, IH08: false }
+    const cargados: CargadosAnalisis = { MB52: true, MB51: true, IW29: false, IW39: true, IH08: true }
     render(<GlobalAnalisisVista cargados={cargados} />)
     expect(screen.getByText('Listo para construir')).toBeTruthy()
-    expect(screen.getAllByText('Faltan datos').length).toBe(2)
-    expect(screen.getByText('Falta IW39, IH08')).toBeTruthy()
+    expect(screen.getByText('Falta IW29')).toBeTruthy()
+    // El cruce de stock y consumo ya se muestra arriba: no sigue en la lista.
+    expect(screen.queryByText('Stock + consumo')).toBeNull()
   })
 
   it('stock + consumo sin MB51 dice qué falta, sin cifras', () => {
@@ -212,5 +218,88 @@ describe('GlobalAnalisisVista', () => {
     render(<GlobalAnalisisVista cargados={cargados} />)
     expect(screen.getByText('Falta MB51')).toBeTruthy()
     expect(screen.getByText('Stock por agotarse')).toBeTruthy()
+  })
+})
+
+const COL51 = [
+  'Nombre del usuario', 'Material', 'Clase de movimiento', 'Descripción material', 'Fecha contabiliz.',
+  'Cantidad', 'Unidad medida base', 'Impte.mon.local', 'Moneda', 'Orden',
+]
+
+function mov(material: string, clase: string, fecha: string, cantidad: string, importe: string, orden = ''): string[] {
+  return ['USUARIOFICTICIO', material, clase, `PIEZA ${material}`, fecha, cantidad, 'UN', importe, 'USD', orden]
+}
+
+const MOVS = [
+  mov('1002', '261', '2030-01-03', '-1', '-3000', '9001'),
+  mov('1002', '261', '2030-01-04', '-1', '-3000', '9001'),
+  mov('1002', '261', '2030-02-05', '-1', '-3000', '9001'),
+  mov('1005', '201', '2030-02-10', '-2', '-1000'),
+  mov('1004', '101', '2030-02-10', '2', '7000'),
+]
+
+function analisis51(filas = MOVS, columnas = COL51) {
+  const r = analizaMb51(columnas, filas)
+  if (!r.ok) throw new Error('columnas')
+  return r.analisis
+}
+
+describe('AnalisisMb51Vista', () => {
+  const vista = (a = analisis51()) => render(<AnalisisMb51Vista analisis={a} datosAl="2030-02-10" porActualizar={false} />)
+
+  it('muestra consumo neto, parte a órdenes, compras y período, sin el nombre del usuario', () => {
+    const { container } = vista()
+    expect(screen.getByText('consumo neto de toda la bodega').previousSibling?.textContent).toBe('USD 10.000')
+    expect(screen.getByText('cargado a órdenes de trabajo (90 %)').previousSibling?.textContent).toBe('USD 9.000')
+    expect(screen.getByText('en compras recibidas').previousSibling?.textContent).toBe('USD 7.000')
+    expect(screen.getByText('movimientos, del 03-01-2030 al 10-02-2030')).toBeTruthy()
+    expect(container.textContent).not.toContain('USUARIOFICTICIO')
+  })
+
+  it('cada barra dice su mes y valor, y solo el mes incompleto lleva asterisco', () => {
+    vista()
+    expect(screen.getByText('ene 2030: USD 6.000, a órdenes 6.000')).toBeTruthy()
+    expect(screen.getByText('feb*')).toBeTruthy()
+    expect(screen.getByText('ene')).toBeTruthy()
+  })
+
+  it('filtra por órdenes y por búsqueda', () => {
+    vista()
+    fireEvent.click(screen.getByRole('tab', { name: 'Sin orden' }))
+    expect(screen.getByText('PIEZA 1005')).toBeTruthy()
+    expect(screen.queryByText('PIEZA 1002')).toBeNull()
+    fireEvent.change(screen.getByLabelText('Buscar material por código o descripción'), { target: { value: 'zzz' } })
+    expect(screen.getByText('Ningún material coincide.')).toBeTruthy()
+  })
+
+  it('sin columna de importe dice «Sin valor» y no dibuja barras', () => {
+    vista(analisis51(MOVS.map((f) => f.filter((_, i) => i !== 7)), COL51.filter((c) => c !== 'Impte.mon.local')))
+    expect(screen.getByText('Sin valores en el archivo.')).toBeTruthy()
+    expect(screen.queryByText('USD 0')).toBeNull()
+  })
+})
+
+describe('CruceStockConsumoVista', () => {
+  it('muestra los prioritarios con su criterio a la vista, y «Todos» agrega el resto', () => {
+    render(
+      <CruceStockConsumoVista
+        cruce={cruzaStockConsumo(analisisDemo(filasDemo), analisis51())}
+        monedaStock="USD"
+        monedaConsumo="USD"
+        stockAl="2030-02-11"
+        consumoHasta="2030-02-10"
+        porActualizar={['MB52']}
+      />,
+    )
+    expect(screen.getByText('repuestos en cero prioritarios').previousSibling?.textContent).toBe('1')
+    expect(screen.getByText('en cero con consumo, de 3 ZREP en cero').previousSibling?.textContent).toBe('2')
+    expect(screen.getByText('valor del stock sin movimiento').previousSibling?.textContent).toBe('USD 1.200.000')
+    expect(screen.getByText('Criterio propuesto')).toBeTruthy()
+    expect(screen.getByText(new RegExp(`salidas en ${DIAS_SALIDA_PRIORITARIO} o más días`))).toBeTruthy()
+    expect(screen.getByText(/No significa que sobren/)).toBeTruthy()
+    expect(screen.getByText('MB52 por actualizar')).toBeTruthy()
+    expect(screen.queryByText('TUERCA DE PRUEBA')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Todos' }))
+    expect(screen.getByText('TUERCA DE PRUEBA')).toBeTruthy()
   })
 })
