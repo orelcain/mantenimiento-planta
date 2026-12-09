@@ -1,0 +1,351 @@
+/**
+ * Vistas PURAS del «Análisis» de SAP sobre máquinas y órdenes.
+ * - `GastoPorMaquinaVista`: qué máquinas gastan más, qué repuestos usan y cuáles están en cero.
+ * - `OrdenesVista`: órdenes del IW39 por máquina y las atrasadas.
+ */
+import { useRef, useState, type ReactNode } from 'react'
+import { Button, Pill, SegmentedControl } from '@/components/piel'
+import {
+  claveArea,
+  CLASE_CORRECTIVA,
+  CLASE_MEJORA,
+  CLASE_PREVENTIVA,
+  nombreArea,
+  type AnalisisIw39,
+  type ResumenOrdenes,
+} from '@/services/sap/analisisIw39'
+import type { GastoMaquina, GastoPorMaquina } from '@/services/sap/gastoPorMaquina'
+import { Cifra } from './AnalisisSapVistas'
+import { cifra, conUnidad, fechaCorta, valorConMoneda } from './formatoSap'
+
+const POR_VEZ = 10
+
+type Areas = AnalisisIw39['areas']
+
+const ordenesTexto = (n: number) => `${cifra(n)} ${n === 1 ? 'orden' : 'órdenes'}`
+
+/** Lista de a 10. Con otro filtro, montarla con otra `key`. */
+function ListaPorPartes<T>({ filas, vacio, children }: { filas: T[]; vacio: string; children: (fila: T) => ReactNode }) {
+  const [mostrar, setMostrar] = useState(POR_VEZ)
+  if (filas.length === 0) return <p className="text-footnote text-muted-foreground">{vacio}</p>
+  return (
+    <>
+      <ul className="min-w-0 divide-y divide-border">{filas.slice(0, mostrar).map(children)}</ul>
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+        <p className="text-footnote tabular-nums text-muted-foreground">
+          Mostrando {cifra(Math.min(mostrar, filas.length))} de {cifra(filas.length)}
+        </p>
+        {filas.length > mostrar && (
+          <Button variant="plain" onClick={() => setMostrar((n) => n + POR_VEZ)}>Mostrar más</Button>
+        )}
+      </div>
+    </>
+  )
+}
+
+/* ------------------------------------------------------ Gasto por máquina */
+
+const TODAS = 'todas'
+const OTRAS = 'otras'
+/** Áreas con botón propio en el filtro; el resto va en «Otras». */
+const AREAS_CON_BOTON = 2
+
+function areasPrincipales(maquinas: readonly GastoMaquina[]): string[] {
+  const valor = new Map<string, number>()
+  for (const m of maquinas) {
+    const a = claveArea(m.ubicacion)
+    valor.set(a, (valor.get(a) ?? 0) + m.valor)
+  }
+  return [...valor].sort((x, y) => y[1] - x[1]).slice(0, AREAS_CON_BOTON).map(([a]) => a)
+}
+
+function DetalleMaquina({ maquina: m, areas, moneda }: { maquina: GastoMaquina; areas: Areas; moneda: string | null }) {
+  const [filtro, setFiltro] = useState<'gasto' | 'cero'>('gasto')
+  const materiales = filtro === 'cero' ? m.materiales.filter((x) => x.enCero) : m.materiales
+  return (
+    <>
+      <div className="space-y-1">
+        <p className="break-words text-headline">{`${m.nombre || m.equipo} · ${nombreArea(areas, m.ubicacion)}`}</p>
+        <p className="text-footnote tabular-nums text-muted-foreground">
+          {`${cifra(m.usados)} materiales usados, ${cifra(m.enCero)} repuestos en cero`}
+        </p>
+      </div>
+      {m.equipos.length > 1 && (
+        <div className="space-y-1 text-footnote">
+          <p className="font-semibold">{`Equipos que suma${moneda ? ` (${moneda})` : ''}`}</p>
+          <ul className="space-y-1">
+            {m.equipos.map((e) => (
+              <li key={e.equipo} className="flex justify-between gap-3">
+                <span className="min-w-0 break-words">{e.nombre || e.equipo}</span>
+                <span className="shrink-0 tabular-nums">{cifra(e.valor)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <SegmentedControl<'gasto' | 'cero'>
+        className="w-fit"
+        ariaLabel="Filtro de materiales de la máquina"
+        value={filtro}
+        onChange={setFiltro}
+        segments={[{ value: 'gasto', label: 'Más gasto' }, { value: 'cero', label: 'En cero' }]}
+        ajustado
+      />
+      <ListaPorPartes key={filtro} filas={materiales} vacio="Ningún repuesto usado está en cero.">
+        {(x) => (
+          <li key={x.material} className="flex items-center gap-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="break-words text-subhead">{x.descripcion || x.material}</p>
+              <p className="text-footnote tabular-nums text-muted-foreground">{`${x.material} · usó ${conUnidad(x.cantidad, x.unidad)}`}</p>
+            </div>
+            {x.enCero ? (
+              <Pill tone="warning">En cero</Pill>
+            ) : (
+              <span className="shrink-0 text-footnote tabular-nums text-muted-foreground">
+                {x.stock === null ? 'Sin dato' : `Stock ${conUnidad(x.stock, '')}`}
+              </span>
+            )}
+            <span className="w-16 shrink-0 text-right text-subhead tabular-nums">{cifra(x.valor)}</span>
+          </li>
+        )}
+      </ListaPorPartes>
+      <p className="text-footnote text-muted-foreground">El stock es el de la bodega, no uno reservado para esta máquina.</p>
+    </>
+  )
+}
+
+export interface GastoPorMaquinaVistaProps {
+  gasto: GastoPorMaquina
+  areas: Areas
+  moneda: string | null
+  desde: string | null
+  hasta: string | null
+  /** Reportes ya vencidos. */
+  porActualizar: string[]
+}
+
+export function GastoPorMaquinaVista({ gasto: g, areas, moneda, desde, hasta, porActualizar }: GastoPorMaquinaVistaProps) {
+  const [area, setArea] = useState(TODAS)
+  const [elegida, setElegida] = useState<string | null>(null)
+  const detalle = useRef<HTMLElement>(null)
+
+  const principales = areasPrincipales(g.maquinas)
+  const visibles = g.maquinas.filter((m) => {
+    const a = claveArea(m.ubicacion)
+    return area === TODAS || (area === OTRAS ? !principales.includes(a) : a === area)
+  })
+  const maquina = visibles.find((m) => m.equipo === elegida) ?? visibles[0]
+  const maximo = Math.max(1, ...visibles.map((m) => m.valor))
+
+  const elige = (equipo: string) => {
+    setElegida(equipo)
+    // En celular el detalle queda bajo la lista: sin esto, tocar una máquina parece no hacer nada.
+    if (window.matchMedia?.('(max-width: 1023px)').matches) detalle.current?.scrollIntoView({ block: 'start' })
+  }
+
+  return (
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        {desde && hasta && (
+          <p className="text-footnote tabular-nums text-muted-foreground">
+            {`Consumo de bodega del ${fechaCorta(desde)} al ${fechaCorta(hasta)}`}
+          </p>
+        )}
+        {porActualizar.map((r) => <Pill key={r} tone="warning">{`${r} por actualizar`}</Pill>)}
+        {g.sinOrden.ordenes > 0 && (
+          <p className="text-footnote tabular-nums text-muted-foreground">
+            {`Órdenes con consumo que no están en el IW39: ${cifra(g.sinOrden.ordenes)} (${valorConMoneda(g.sinOrden.valor, moneda)}).`}
+          </p>
+        )}
+      </div>
+
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Cifra valor={valorConMoneda(g.conMaquina, moneda)} detalle={`en repuestos y materiales, en ${cifra(g.maquinas.length)} máquinas`} />
+        <Cifra valor={g.total > 0 ? `${cifra((g.conMaquina / g.total) * 100)} %` : '—'} detalle="del consumo a órdenes tiene máquina" />
+        <Cifra valor={valorConMoneda(g.sinMaquina, moneda)} detalle="sin máquina, solo ubicación" />
+        <Cifra valor={cifra(g.repuestosEnCero)} detalle="repuestos usados en máquinas, hoy en cero" />
+      </div>
+
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
+        <section aria-label="Gasto por máquina" className="min-w-0 space-y-4 rounded-card bg-card p-4">
+          <p className="text-headline">{`Gasto por máquina${moneda ? ` (${moneda})` : ''}`}</p>
+          <div className="min-w-0 overflow-x-auto">
+            <SegmentedControl<string>
+              className="w-fit"
+              ariaLabel="Área de las máquinas"
+              value={area}
+              onChange={setArea}
+              segments={[
+                { value: TODAS, label: 'Todas' },
+                ...principales.map((a) => ({ value: a, label: nombreArea(areas, a) })),
+                { value: OTRAS, label: 'Otras' },
+              ]}
+              ajustado
+            />
+          </div>
+          <ListaPorPartes key={area} filas={visibles} vacio="Ninguna máquina con gasto en esta área.">
+            {(m) => (
+              <li key={m.equipo}>
+                <button
+                  type="button"
+                  aria-pressed={m === maquina}
+                  onClick={() => elige(m.equipo)}
+                  className={`flex min-h-11 w-full items-center gap-3 rounded-ctl px-2 py-3 text-left ${m === maquina ? 'bg-muted' : ''}`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-subhead font-semibold">{m.nombre || m.equipo}</span>
+                    <span className="block text-footnote tabular-nums text-muted-foreground">
+                      {[
+                        nombreArea(areas, m.ubicacion),
+                        m.equipo,
+                        ordenesTexto(m.ordenes),
+                        ...(m.equipos.length > 1 ? [`${cifra(m.equipos.length)} equipos`] : []),
+                      ].join(' · ')}
+                    </span>
+                    <span className="mt-1 block h-1.5" aria-hidden="true">
+                      <span
+                        className="block h-full rounded-full bg-primary"
+                        style={{ width: `${Math.max(0, (m.valor / maximo) * 100)}%` }}
+                      />
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right tabular-nums">
+                    <span className="block text-subhead font-semibold">{cifra(m.valor)}</span>
+                    {m.enCero > 0 && <span className="block text-footnote text-muted-foreground">{`${cifra(m.enCero)} en cero`}</span>}
+                  </span>
+                </button>
+              </li>
+            )}
+          </ListaPorPartes>
+        </section>
+
+        <section ref={detalle} aria-label="Detalle de la máquina" className="min-w-0 scroll-mt-24 space-y-4 rounded-card bg-card p-4">
+          {maquina ? (
+            <DetalleMaquina key={maquina.equipo} maquina={maquina} areas={areas} moneda={moneda} />
+          ) : (
+            <p className="text-footnote text-muted-foreground">Elige una máquina.</p>
+          )}
+        </section>
+      </div>
+
+      {g.ubicaciones.length > 0 && (
+        <section aria-label="Consumo sin máquina" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+          <p className="text-headline">{`Consumo sin máquina${moneda ? ` (${moneda})` : ''}`}</p>
+          <p className="text-footnote text-muted-foreground">La orden no trae equipo: se muestra la ubicación.</p>
+          <ListaPorPartes filas={g.ubicaciones} vacio="">
+            {(u) => (
+              <li key={u.ubicacion} className="flex items-center justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="break-words text-subhead">{u.nombre || u.ubicacion || 'Sin ubicación'}</p>
+                  <p className="text-footnote tabular-nums text-muted-foreground">
+                    {`${nombreArea(areas, u.ubicacion)} · ${ordenesTexto(u.ordenes)}`}
+                  </p>
+                </div>
+                <span className="shrink-0 text-subhead tabular-nums">{cifra(u.valor)}</span>
+              </li>
+            )}
+          </ListaPorPartes>
+        </section>
+      )}
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------- Órdenes */
+
+export interface OrdenesVistaProps {
+  resumen: ResumenOrdenes
+  areas: Areas
+  avisos: string[]
+  datosAl: string
+  porActualizar: boolean
+}
+
+function Conteo({ rotulo, n }: { rotulo: string; n: number }) {
+  return (
+    <span className="w-20 text-right">
+      <span className="block text-subhead tabular-nums">{cifra(n)}</span>
+      <span className="block text-caption text-muted-foreground">{rotulo}</span>
+    </span>
+  )
+}
+
+export function OrdenesVista({ resumen: r, areas, avisos, datosAl, porActualizar }: OrdenesVistaProps) {
+  const [filtro, setFiltro] = useState<'con' | 'sin'>('con')
+  const atrasadas = r.atrasadas.filter((o) => (o.equipo !== '') === (filtro === 'con'))
+  return (
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <p className="text-footnote tabular-nums text-muted-foreground">Datos al {fechaCorta(datosAl)}</p>
+        {porActualizar && <Pill tone="warning">Por actualizar</Pill>}
+        {avisos.map((a) => <p key={a} role="status" className="text-footnote text-muted-foreground">{a}</p>)}
+      </div>
+
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Cifra valor={cifra(r.preventivas)} detalle={`preventivas (${CLASE_PREVENTIVA}) en ${r.anio}`} />
+        <Cifra valor={cifra(r.correctivas)} detalle={`correctivas (${CLASE_CORRECTIVA}) en ${r.anio}`} />
+        <Cifra valor={cifra(r.atrasadas.length)} detalle={`atrasadas, de ${cifra(r.abiertas)} abiertas`} />
+        <Cifra valor={cifra(r.sinEquipo)} detalle={`sin equipo, de ${cifra(r.total)} órdenes ${r.anio}`} />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-footnote text-muted-foreground">
+        <Pill tone="warning">Por confirmar</Pill>
+        <p>
+          {`${CLASE_CORRECTIVA} correctiva, ${CLASE_PREVENTIVA} preventiva, ${CLASE_MEJORA} mejora (${cifra(r.mejoras)} en ${r.anio}).`}
+          {r.otras > 0 && ` Otras clases: ${cifra(r.otras)}.`}
+        </p>
+      </div>
+
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
+        <section aria-label="Órdenes por máquina" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+          <p className="flex min-h-11 items-center text-headline">Órdenes por máquina</p>
+          <ListaPorPartes filas={r.porEquipo} vacio="Ninguna orden trae equipo.">
+            {(e) => (
+              <li key={e.equipo} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-3">
+                <div className="min-w-0 flex-1 basis-52">
+                  <p className="break-words text-subhead font-semibold">{e.nombre || e.equipo}</p>
+                  <p className="text-footnote tabular-nums text-muted-foreground">{`${nombreArea(areas, e.ubicacion)} · ${e.equipo}`}</p>
+                </div>
+                <div className="ml-auto flex shrink-0">
+                  <Conteo rotulo="correctivas" n={e.correctivas} />
+                  <Conteo rotulo="preventivas" n={e.preventivas} />
+                  <Conteo rotulo="atrasadas" n={e.atrasadas} />
+                </div>
+              </li>
+            )}
+          </ListaPorPartes>
+        </section>
+
+        <section aria-label="Órdenes atrasadas" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+            <p className="text-headline">Atrasadas</p>
+            <SegmentedControl<'con' | 'sin'>
+              ariaLabel="Filtro de órdenes atrasadas"
+              value={filtro}
+              onChange={setFiltro}
+              segments={[{ value: 'con', label: 'Con máquina' }, { value: 'sin', label: 'Sin máquina' }]}
+              ajustado
+            />
+          </div>
+          <p className="text-footnote text-muted-foreground">
+            Siguen abiertas y su fecha de término ya pasó. «Trabajo notificado»: hecho en SAP, falta cerrarla.
+          </p>
+          <ListaPorPartes key={filtro} filas={atrasadas} vacio="Ninguna orden atrasada.">
+            {(o) => (
+              <li key={o.orden} className="flex items-center gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-subhead">{o.texto || o.orden}</p>
+                  <p className="break-words text-footnote tabular-nums text-muted-foreground">
+                    {`${o.nombreEquipo || o.nombreUbicacion || 'Sin ubicación'} · ${nombreArea(areas, o.ubicacion)} · ${o.orden}`}
+                  </p>
+                  {o.notificada && <p className="text-footnote text-muted-foreground">Trabajo notificado</p>}
+                </div>
+                <span className="shrink-0 text-subhead tabular-nums">{`${cifra(o.dias)} ${o.dias === 1 ? 'día' : 'días'}`}</span>
+              </li>
+            )}
+          </ListaPorPartes>
+        </section>
+      </div>
+    </div>
+  )
+}

@@ -73,15 +73,15 @@ const PASOS_COMUNES = [
   PASO_FILTROS,
   'Presiona F8.',
   'Revisa las columnas y elige tu disposición guardada.',
-  'Menú Lista → Exportar → Hoja de cálculo.',
-  'Guarda como Excel y súbelo aquí.',
+  'Ícono de la tabla con una «x» → 1 → Tabla → Microsoft Excel. Nunca Fichero ni texto.',
+  'Guárdalo como .xlsx y súbelo aquí.',
 ]
 
 const FILTROS: Record<ReporteSap, string> = {
   MB52: 'centro y almacén de tu planta.',
   MB51: 'centro, almacén y fecha de contabilización (el último año la primera vez).',
   IW29: 'periodo y centro de planificación.',
-  IW39: 'periodo y centro de planificación, marcando pendientes, en tratamiento y concluidas.',
+  IW39: 'periodo y centro de planificación, marcando pendientes, en tratamiento, concluidas e histórico.',
   IH08: 'centro de emplazamiento.',
   OTRO: 'los del reporte que necesites. Al subirlo, elige «Otro».',
 }
