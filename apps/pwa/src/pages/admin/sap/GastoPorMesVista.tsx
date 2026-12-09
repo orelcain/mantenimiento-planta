@@ -165,10 +165,12 @@ export interface GastoPorMesMaquinaProps {
   rango?: { desde: string; hasta: string }
   /** Mes abierto al montar; por defecto el de más gasto. */
   inicial?: string | null
+  /** Solo las barras: tocar un mes llama aquí (la pantalla de máquina abre el detalle aparte). */
+  onMes?: (mes: string) => void
 }
 
 /** Barras del año + detalle del mes tocado. Montar con otra `key` al cambiar de máquina o de rango. */
-export function GastoPorMesMaquina({ maquina: m, moneda, hasta, rango, inicial }: GastoPorMesMaquinaProps) {
+export function GastoPorMesMaquina({ maquina: m, moneda, hasta, rango, inicial, onMes }: GastoPorMesMaquinaProps) {
   const [elegido, setElegido] = useState<string | null>(inicial ?? mesMayor(m.meses))
   const mes = m.meses.find((x) => x.mes === elegido)
   const negativos = m.meses.filter((x) => x.mes !== null && x.valor < 0).map((x) => nombreMes(x.mes as string, false))
@@ -181,7 +183,7 @@ export function GastoPorMesMaquina({ maquina: m, moneda, hasta, rango, inicial }
           anio={hasta.slice(0, 4)}
           hastaMes={hasta.slice(0, 7)}
           elegido={elegido}
-          onElegir={setElegido}
+          onElegir={onMes ?? setElegido}
           moneda={moneda}
           rango={rango}
         />
@@ -198,7 +200,7 @@ export function GastoPorMesMaquina({ maquina: m, moneda, hasta, rango, inicial }
           </p>
         )}
       </div>
-      {mes ? (
+      {onMes ? null : mes ? (
         <DetalleMes key={mes.mes} mes={mes} total={m.valor} moneda={moneda} />
       ) : (
         <p className="text-footnote text-muted-foreground">Sin consumo ese mes.</p>

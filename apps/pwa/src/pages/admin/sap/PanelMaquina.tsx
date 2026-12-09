@@ -140,9 +140,11 @@ export interface RepuestosMaquinaProps {
   vidaDe?: (material: string) => LineaDeVida | null
   /** AAAA-MM-DD: fin del eje de la línea de vida. */
   hasta: string | null
+  /** Si está, tocar un repuesto abre su pantalla en vez de desplegarlo. */
+  onAbrir?: (material: string) => void
 }
 
-export function RepuestosMaquina({ maquina: m, inicial = 'todos', vidaDe, hasta }: RepuestosMaquinaProps) {
+export function RepuestosMaquina({ maquina: m, inicial = 'todos', vidaDe, hasta, onAbrir }: RepuestosMaquinaProps) {
   const [orden, setOrden] = useState<OrdenRepuestos>('caro')
   const [texto, setTexto] = useState('')
   const [stock, setStock] = useState<FiltroStock>(inicial)
@@ -206,8 +208,8 @@ export function RepuestosMaquina({ maquina: m, inicial = 'todos', vidaDe, hasta 
               <li key={x.material}>
                 <button
                   type="button"
-                  aria-expanded={abierto === x.material}
-                  onClick={() => setAbierto((a) => (a === x.material ? null : x.material))}
+                  aria-expanded={onAbrir ? undefined : abierto === x.material}
+                  onClick={() => (onAbrir ? onAbrir(x.material) : setAbierto((a) => (a === x.material ? null : x.material)))}
                   className="flex min-h-11 w-full items-center gap-3 py-3 text-left"
                 >
                   <span className="min-w-0 flex-1">
