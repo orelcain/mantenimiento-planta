@@ -31,6 +31,7 @@ const VARIANTES = {
   nombreUbicacion: ['descripcion (2)', 'denominacion (2)'],
   inicio: ['fe.inic.extrema', 'fecha de inicio extrema'],
   fin: ['fe.fin extrema', 'fecha de fin extrema'],
+  aviso: ['notificacion', 'aviso'],
 } as const
 
 const REQUERIDAS: { clave: keyof typeof VARIANTES; nombre: string }[] = [
@@ -59,6 +60,8 @@ export interface OrdenSap {
   notificada: boolean
   /** «No ejecutada» (NEJE): se cerró sin hacer el trabajo. */
   noEjecutada: boolean
+  /** «Notificación» (aviso) de la orden; '' si no trae o el archivo no tiene la columna. */
+  aviso: string
 }
 
 export interface AnalisisIw39 {
@@ -128,6 +131,7 @@ export function analizaIw39(columnas: readonly string[], filas: readonly string[
       abierta: creadaOLiberada && !NO_ABIERTA.some((s) => status.includes(s)),
       notificada: status.includes('NOTI'),
       noEjecutada: status.includes('NEJE'),
+      aviso: celda(fila, i.aviso),
     })
   }
 

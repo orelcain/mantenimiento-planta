@@ -4,11 +4,11 @@
  * - `RepuestosMaquina`: orden por más caro / más usado / más reciente, búsqueda y filtros; al tocar uno, su línea de vida.
  * - `GraficoVida`: stock del año en escalera, entradas «+N», usos por clase de orden y tramo en cero.
  */
-import { useState } from 'react'
+import { useState, type MouseEvent, type PointerEvent } from 'react'
 import { Button, Pill, SegmentedControl } from '@/components/piel'
 import { CLASE_CORRECTIVA, CLASE_PREVENTIVA } from '@/services/sap/analisisIw39'
 import type { GastoMaquina, MaterialMaquina } from '@/services/sap/gastoPorMaquina'
-import type { LineaDeVida } from '@/services/sap/lineaDeVida'
+import type { LineaDeVida, PuntoVida } from '@/services/sap/lineaDeVida'
 import { cifra, conUnidad, fechaCorta, MESES } from './formatoSap'
 
 const POR_VEZ = 10
@@ -268,12 +268,43 @@ function lecturaVida(v: LineaDeVida): string {
   return `${partes.join('; ')}.${fin}`
 }
 
-export function GraficoVida({ vida: v, hasta, descripcion }: { vida: LineaDeVida; hasta: string; descripcion: string }) {
+/** Datos extra de un movimiento para el detalle del gráfico (texto de la orden, máquina, parada). */
+export interface DetallePuntoVida {
+  texto?: string
+  maquina?: string
+  conParada?: boolean
+}
+
+interface GraficoVidaProps {
+  vida: LineaDeVida
+  hasta: string
+  descripcion: string
+  puntoPedido?: number
+  /** Completa el detalle de un movimiento (opcional). */
+  detallePunto?: (p: PuntoVida) => DetallePuntoVida | undefined
+  /** Al fijar un movimiento con clic o toque. */
+  onElegirPunto?: (p: PuntoVida | null) => void
+  /** Sin el rótulo «Línea de vida · …» (la ficha de críticos ya lo trae en su sección). */
+  sinTitulo?: boolean
+}
+
+/** Distancia máxima (en unidades del dibujo) para tomar un movimiento como apuntado. */
+const RADIO_PUNTO = 9
+
+function claseTexto(clase: string): string {
+  if (clase === CLASE_CORRECTIVA) return `Correctiva ${CLASE_CORRECTIVA}`
+  if (clase === CLASE_PREVENTIVA) return `Preventiva ${CLASE_PREVENTIVA}`
+  return clase
+}
+
+export function GraficoVida({ vida: v, hasta, descripcion, puntoPedido, detallePunto, onElegirPunto, sinTitulo = false }: GraficoVidaProps) {
+  const [cursor, setCursor] = useState<number | null>(null)
+  const [fijo, setFijo] = useState<number | null>(null)
   const anio = hasta.slice(0, 4)
   const t0 = Date.parse(`${anio}-01-01`)
   const t1 = Math.max(Date.parse(hasta), t0 + 86_400_000)
   const x = (f: string) => IZQ + ((Date.parse(f) - t0) / (t1 - t0)) * (ANCHO - IZQ - DER)
-  const maximo = Math.max(1, v.inicial, ...v.puntos.map((p) => p.stock))
+  const maximo = Math.max(1, v.inicial, puntoPedido ?? 0, ...v.puntos.map((p) => p.stock))
   const y = (n: number) => ARRIBA + (1 - Math.max(0, n) / maximo) * (ALTO - ARRIBA - ABAJO)
   const puntos: string[] = [`${IZQ},${y(v.inicial)}`]
   let previo = v.inicial
@@ -285,11 +316,56 @@ export function GraficoVida({ vida: v, hasta, descripcion }: { vida: LineaDeVida
   const color = (p: LineaDeVida['puntos'][number]) =>
     p.cantidad > 0 ? 'fill-primary' : p.claseOrden === CLASE_CORRECTIVA ? 'fill-destructive' : 'fill-muted-foreground'
   const marcas = [0, Math.round(maximo / 2), maximo].filter((n, i, a) => a.indexOf(n) === i)
+
+  // Interacción: el cursor (en unidades del dibujo) marca un día; cerca de un movimiento, lo apunta.
+  const aDibujo = (e: PointerEvent<SVGSVGElement> | MouseEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    if (r.width === 0) return null
+    return Math.min(ANCHO - DER, Math.max(IZQ, ((e.clientX - r.left) / r.width) * ANCHO))
+  }
+  const cercano = (vx: number) => {
+    let mejor = -1
+    let dist = RADIO_PUNTO
+    v.puntos.forEach((p, i) => {
+      const d = Math.abs(x(p.fecha) - vx)
+      if (d <= dist) { dist = d; mejor = i }
+    })
+    return mejor
+  }
+  const apuntado = cursor === null ? -1 : cercano(cursor)
+  const activo = apuntado >= 0 ? apuntado : fijo
+  const pActivo = activo === null ? undefined : v.puntos[activo]
+  const fechaCursor = cursor === null ? null : new Date(t0 + ((cursor - IZQ) / (ANCHO - IZQ - DER)) * (t1 - t0)).toISOString().slice(0, 10)
+  const stockEn = (f: string) => {
+    let s = v.inicial
+    for (const p of v.puntos) { if (p.fecha <= f) s = p.stock; else break }
+    return s
+  }
+  const xInfo = pActivo ? x(pActivo.fecha) : cursor
+  const elegir = (e: MouseEvent<SVGSVGElement>) => {
+    const vx = aDibujo(e)
+    if (vx === null) return
+    const i = cercano(vx)
+    const nuevo = i >= 0 && i !== fijo ? i : null
+    setFijo(nuevo)
+    onElegirPunto?.(nuevo === null ? null : v.puntos[nuevo] ?? null)
+  }
+  const extra = pActivo && detallePunto ? detallePunto(pActivo) : undefined
+
   return (
     <div className="min-w-0 space-y-2">
-      <p className="break-words text-subhead font-semibold">{`Línea de vida · ${descripcion}`}</p>
+      {!sinTitulo && <p className="break-words text-subhead font-semibold">{`Línea de vida · ${descripcion}`}</p>}
       <p className="text-footnote text-muted-foreground">{`Stock de bodega en ${anio}. ${lecturaVida(v)}`}</p>
-      <svg viewBox={`0 0 ${ANCHO} ${ALTO}`} className="block h-auto w-full" role="img" aria-label={`Stock del año: ${lecturaVida(v)}`}>
+      <div className="relative">
+      <svg
+        viewBox={`0 0 ${ANCHO} ${ALTO}`}
+        className="block h-auto w-full cursor-crosshair touch-pan-y"
+        role="img"
+        aria-label={`Stock del año: ${lecturaVida(v)}`}
+        onPointerMove={(e) => setCursor(aDibujo(e))}
+        onPointerLeave={() => setCursor(null)}
+        onClick={elegir}
+      >
         {v.enCeroDesde && (
           <rect
             x={x(v.enCeroDesde)}
@@ -305,7 +381,19 @@ export function GraficoVida({ vida: v, hasta, descripcion }: { vida: LineaDeVida
             <text x={IZQ - 6} y={y(n) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">{cifra(n)}</text>
           </g>
         ))}
+        {puntoPedido !== undefined && (
+          <g>
+            <line x1={IZQ} x2={ANCHO - DER} y1={y(puntoPedido)} y2={y(puntoPedido)} strokeDasharray="4 4" strokeWidth={1.5} className="stroke-warning" />
+            <text x={ANCHO - DER} y={y(puntoPedido) - 5} textAnchor="end" className="fill-warning text-[10px]">{`punto de pedido ${cifra(puntoPedido)}`}</text>
+          </g>
+        )}
+        {xInfo !== null && (
+          <line x1={xInfo} x2={xInfo} y1={ARRIBA} y2={ALTO - ABAJO} strokeWidth={1} className="stroke-foreground opacity-30" />
+        )}
         <polyline points={puntos.join(' ')} fill="none" strokeWidth={2.2} className="stroke-primary" />
+        {pActivo && (
+          <circle cx={x(pActivo.fecha)} cy={y(pActivo.stock)} r={7} fill="none" strokeWidth={2} className={activo === fijo ? 'stroke-foreground' : 'stroke-foreground opacity-50'} />
+        )}
         {v.puntos.map((p, i) => (
           <g key={`${p.fecha}-${i}`}>
             <circle cx={x(p.fecha)} cy={y(p.stock)} r={3.5} className={color(p)} />
@@ -328,6 +416,42 @@ export function GraficoVida({ vida: v, hasta, descripcion }: { vida: LineaDeVida
           </text>
         ))}
       </svg>
+      {xInfo !== null && (fechaCursor || pActivo) && (
+        <div
+          role="status"
+          className="pointer-events-none absolute top-0 z-10 max-w-[min(18rem,70%)] rounded-[10px] border border-border bg-popover px-3 py-2 text-footnote shadow-lg"
+          style={xInfo > ANCHO / 2 ? { right: `${((ANCHO - xInfo) / ANCHO) * 100 + 2}%` } : { left: `${(xInfo / ANCHO) * 100 + 2}%` }}
+        >
+          {pActivo ? (
+            <>
+              <p className="font-semibold">
+                {pActivo.cantidad > 0 ? `Entrada +${cifra(pActivo.cantidad)}` : `Salida ${cifra(Math.abs(pActivo.cantidad))}`}
+                <span className="font-normal text-muted-foreground">{` · ${fechaCorta(pActivo.fecha)}`}</span>
+              </p>
+              {extra?.texto && <p className="break-words">{extra.texto}</p>}
+              <p className="text-muted-foreground">
+                {[
+                  pActivo.orden && `Orden ${pActivo.orden}`,
+                  pActivo.claseOrden && claseTexto(pActivo.claseOrden),
+                  extra?.conParada && 'con parada',
+                  extra?.maquina,
+                ].filter(Boolean).join(' · ') || `Movimiento ${pActivo.clase}`}
+              </p>
+              <p className="text-muted-foreground">
+                {'Stock después: '}<span className="tabular-nums text-foreground">{cifra(pActivo.stock)}</span>
+              </p>
+              {onElegirPunto && pActivo.orden && activo !== fijo && <p className="text-caption text-muted-foreground">Clic para ver la orden</p>}
+            </>
+          ) : (
+            fechaCursor && (
+              <p>
+                {`${fechaCorta(fechaCursor)} · stock `}<span className="tabular-nums font-semibold">{cifra(stockEn(fechaCursor))}</span>
+              </p>
+            )
+          )}
+        </div>
+      )}
+      </div>
       <ul className="flex flex-wrap gap-x-3 gap-y-1 text-caption text-muted-foreground">
         <li className="flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-primary" />Entrada a bodega</li>
         <li className="flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-muted-foreground" />{`Uso en preventiva (${CLASE_PREVENTIVA}) u otra`}</li>

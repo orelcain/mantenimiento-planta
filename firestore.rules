@@ -2190,6 +2190,26 @@ service cloud.firestore {
       }
     }
 
+    // Repuestos críticos del análisis SAP (bloque 3): la decisión de Orel por material, con plazo y mínimo fijo.
+    // Lectura con sesión iniciada (no anónima); escritura solo admin. Solo se guarda el uid.
+    match /sapRepuestosCriticos/{material} {
+      allow read: if isNotAnonymous();
+      allow create, update: if isAdmin()
+        && material.matches('^[0-9A-Za-z_-]{1,40}$')
+        && request.resource.data.keys().hasOnly(['decision', 'origen', 'descripcion', 'plazoDias', 'stockMinimo', 'decididoPor', 'decididoEn'])
+        && request.resource.data.decision in ['critico', 'descartado']
+        && request.resource.data.origen in ['candidato', 'seguro']
+        && request.resource.data.descripcion is string
+        && request.resource.data.descripcion.size() <= 120
+        && (request.resource.data.plazoDias == null
+            || (request.resource.data.plazoDias is int && request.resource.data.plazoDias >= 0 && request.resource.data.plazoDias <= 730))
+        && (request.resource.data.stockMinimo == null
+            || (request.resource.data.stockMinimo is int && request.resource.data.stockMinimo >= 0 && request.resource.data.stockMinimo <= 9999))
+        && request.resource.data.decididoPor == request.auth.uid
+        && request.resource.data.decididoEn == request.time;
+      allow delete: if isAdmin();
+    }
+
     // ANÁLISIS GRADER - Turnos (uploads + acciones live)
     match /graderShifts/{shiftId} {
       allow read: if isNotAnonymous();

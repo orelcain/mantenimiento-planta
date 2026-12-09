@@ -1,12 +1,14 @@
 /**
  * «Análisis» de SAP: contenedor. Lee las cargas vigentes de Firestore y las filas de cada reporte (pesan varios
- * MB: salvo el MB52, cada uno se lee al abrir la primera vista que lo usa; Global los lee todos, porque sus
- * «Preguntas que responde» cruzan los cinco), y decide qué vista pintar. La lógica está en `services/sap/` y la
+ * MB: salvo el MB52, cada uno se lee al abrir la primera pestaña que lo usa; Resumen, Máquinas, Mes a mes,
+ * Críticos y Preguntas los leen todos), y decide qué vista pintar. Navegación en UNA fila de pestañas subrayadas
+ * (análisis | reportes), forma B aprobada el 09-12. La lógica está en `services/sap/` y la
  * presentación en `AnalisisSapVistas.tsx`, que se prueba sin Firestore.
  */
 import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { SegmentedControl } from '@/components/piel'
+import { Activity, AlertTriangle, BarChart3, Bell, ChevronRight, ClipboardList, Cog, HelpCircle, LayoutGrid, Package, Warehouse, Wrench } from 'lucide-react'
+import { PestanasSubrayadas, type PestanaSubrayada } from '@/components/piel'
 import { analizaIh08, resumeEquipos, type ResultadoIh08 } from '@/services/sap/analisisIh08'
 import { analizaIw29, resumeAvisos, type ResultadoIw29 } from '@/services/sap/analisisIw29'
 import { analizaIw39, resumeOrdenes, type ResultadoIw39 } from '@/services/sap/analisisIw39'
@@ -34,24 +36,66 @@ import { ConsultaGastoMes } from './GastoPorMesVista'
 import { AvisosVista, EquiposVista, GastoPorMaquinaVista, OrdenesVista, type FocoMaquinas } from './MaquinasOrdenesVistas'
 import { PantallaMaquina, PantallaRepuesto, ResumenGlobal } from './PantallasNivel'
 import { PreguntasVista } from './PreguntasVista'
+import { CriticosVista } from './CriticosVista'
+import { candidatosCriticos, fichaCritico } from '@/services/sap/repuestosCriticos'
+import { useCriticosGuardados, type CriticoGuardado } from '@/services/sap/criticosSap.service'
 import { preguntasQueResponde, type DestinoPregunta, type Leido } from './preguntasQueResponde'
 
-type Pestana = 'global' | 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
+/** Análisis que cruzan reportes (antes «Global» y «MB52 › Repuestos críticos»). */
+type VistaAnalisis = 'resumen' | 'maquinas' | 'mes' | 'criticos' | 'preguntas' | 'bodega'
+/** Un reporte solo. */
+type VistaReporte = 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
+/** Una sola fila de pestañas: cada una es una pantalla (antes reporte → vista → segmento). */
+type Vista = VistaAnalisis | VistaReporte
 
-const PESTANAS: { value: Pestana; label: string }[] = [
-  { value: 'global', label: 'Global' },
-  { value: 'MB52', label: 'MB52 Stock' },
-  { value: 'MB51', label: 'MB51 Consumo' },
-  { value: 'IW29', label: 'IW29 Avisos' },
-  { value: 'IW39', label: 'IW39 Órdenes' },
-  { value: 'IH08', label: 'IH08 Equipos' },
+const ROTULOS = ['Análisis', 'Reportes SAP'] as const
+
+const PESTANAS: readonly (readonly PestanaSubrayada<Vista>[])[] = [
+  [
+    { value: 'resumen', label: 'Resumen', icono: LayoutGrid },
+    { value: 'maquinas', label: 'Máquinas', icono: Cog },
+    { value: 'mes', label: 'Gasto mes a mes', icono: BarChart3 },
+    { value: 'criticos', label: 'Repuestos críticos', icono: AlertTriangle },
+    { value: 'preguntas', label: 'Preguntas', icono: HelpCircle },
+    { value: 'bodega', label: 'Bodega', icono: Warehouse },
+  ],
+  [
+    { value: 'MB52', codigo: 'MB52', label: 'Stock', icono: Package },
+    { value: 'MB51', codigo: 'MB51', label: 'Consumo', icono: Activity },
+    { value: 'IW29', codigo: 'IW29', label: 'Avisos', icono: Bell },
+    { value: 'IW39', codigo: 'IW39', label: 'Órdenes', icono: ClipboardList },
+    { value: 'IH08', codigo: 'IH08', label: 'Equipos', icono: Wrench },
+  ],
 ]
+
+/** Vistas de análisis con pantalla de máquina o repuesto (`?maquina=&repuesto=`) en vez de su contenido. */
+const CON_NIVEL: readonly Vista[] = ['resumen', 'maquinas', 'mes', 'preguntas', 'bodega']
+
+/** Reportes que lee cada pestaña (el MB52 siempre). Una vez pedido queda pedido. */
+const LEE: Record<Vista, readonly ReporteSap[]> = {
+  // Resumen, Máquinas, Mes a mes y Preguntas cruzan los cinco (las preguntas, todos).
+  resumen: ['MB51', 'IW39', 'IH08', 'IW29'],
+  maquinas: ['MB51', 'IW39', 'IH08', 'IW29'],
+  mes: ['MB51', 'IW39', 'IH08', 'IW29'],
+  preguntas: ['MB51', 'IW39', 'IH08', 'IW29'],
+  criticos: ['MB51', 'IW39', 'IH08', 'IW29'],
+  // Bodega cruza MB52 × MB51; su lista de cruces solo mira qué hay cargado.
+  bodega: ['MB51'],
+  MB52: [],
+  MB51: ['MB51'],
+  IW39: ['IW39'],
+  IW29: ['IW29', 'IH08', 'IW39'],
+  IH08: ['IH08', 'IW29', 'IW39'],
+}
 
 /** Fecha propia de cada reporte para el período (IW39 lo aplica en su resumen: sus atrasadas pueden ser de antes). */
 const FECHA_IW29 = ['fe.notif.', 'fecha de aviso', 'fecha aviso'] as const
 const FECHA_MB51 = ['fecha contabiliz.', 'fecha contabilizacion', 'fecha de contabilizacion'] as const
 /** Reporte cuya «datos al» fija el período que se muestra en cada pestaña. */
-const REPORTE_PERIODO: Record<Pestana, ReporteSap> = { global: 'MB51', MB52: 'MB52', MB51: 'MB51', IW29: 'IW29', IW39: 'IW39', IH08: 'IW39' }
+const REPORTE_PERIODO: Record<Vista, ReporteSap> = {
+  resumen: 'MB51', maquinas: 'MB51', mes: 'MB51', criticos: 'MB51', preguntas: 'MB51', bodega: 'MB51',
+  MB52: 'MB52', MB51: 'MB51', IW29: 'IW29', IW39: 'IW39', IH08: 'IW39',
+}
 
 const textoPeriodo = (p: Periodo) => `del ${fechaCorta(p.desde)} al ${fechaCorta(p.hasta)}`
 
@@ -407,23 +451,104 @@ function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foc
   )
 }
 
-type VistaGlobal = 'resumen' | 'maquinas' | 'mes' | 'preguntas' | 'bodega'
+/** Bandeja de repuestos críticos (bloque 3): necesita los cinco reportes y las decisiones guardadas. */
+function ContenidoCriticos({
+  lecturas,
+  seleccionado,
+  onSeleccion,
+  periodo,
+}: {
+  lecturas: LecturasMaquinas
+  seleccionado: string | null
+  onSeleccion: (m: string | null, reemplazar?: boolean) => void
+  periodo: string | null
+}) {
+  const { consumo, ordenes, equipos } = useGastoMaquinas(lecturas)
+  const stock = lecturas.MB52.resultado?.ok ? lecturas.MB52.resultado.analisis : null
+  const avisos = lecturas.IW29.resultado?.ok ? lecturas.IW29.resultado.analisis.avisos : null
+  const iw29Listo = !lecturas.IW29.carga || lecturas.IW29.error !== null || lecturas.IW29.resultado !== null
+  const vidaDe = useVidaDe(lecturas)
+  const { guardados: leidos, error } = useCriticosGuardados()
+  // Sin permiso o sin red, la bandeja igual propone: se trabaja sin lo guardado y se avisa arriba.
+  const guardados = useMemo(() => (error ? new Map<string, CriticoGuardado>() : leidos), [error, leidos])
+  const resumen = useMemo(
+    () => (consumo && ordenes && equipos && stock && iw29Listo ? candidatosCriticos({ mb51: consumo, mb52: stock, iw39: ordenes, ih08: equipos, avisos }) : null),
+    [consumo, ordenes, equipos, stock, avisos, iw29Listo],
+  )
+  const fichaDe = useMemo(() => {
+    if (!consumo || !ordenes || !equipos) return null
+    const cache = new Map<string, ReturnType<typeof fichaCritico>>()
+    return (m: string) => {
+      let f = cache.get(m)
+      if (!f) {
+        f = fichaCritico(m, { mb51: consumo, iw39: ordenes, ih08: equipos, avisos })
+        cache.set(m, f)
+      }
+      return f
+    }
+  }, [consumo, ordenes, equipos, avisos])
+  const bodega = useMemo(() => {
+    if (!stock) return []
+    const m = new Map<string, { material: string; descripcion: string; unidad: string; stock: number; tipo: string }>()
+    for (const x of stock.materiales) {
+      const b = m.get(x.material)
+      if (b) b.stock += x.cantidad
+      else m.set(x.material, { material: x.material, descripcion: x.descripcion, unidad: x.unidad, stock: x.cantidad, tipo: x.tipo })
+    }
+    return [...m.values()]
+  }, [stock])
+
+  const reportes = ['MB52', 'MB51', 'IW39', 'IH08'] as const
+  const faltan = reportes.filter((r) => !lecturas[r].carga)
+  if (faltan.length > 0) return <p className="text-body">{`Para proponer repuestos críticos, sube en Archivos: ${faltan.join(', ')}.`}</p>
+  for (const r of reportes) {
+    const { error: e, resultado } = lecturas[r]
+    if (e) return <MensajeError>{`No pude leer el ${r}: ${e}`}</MensajeError>
+    if (resultado?.ok === false) return <ErrorColumnasVista reporte={r} faltan={resultado.faltan} />
+  }
+  if (!resumen || !fichaDe || !guardados || !ordenes) return <Cargando />
+  return (
+    <>
+      {error && <MensajeError>{`No pude leer los críticos guardados (${error}). Se muestran los candidatos; guardar puede fallar.`}</MensajeError>}
+      {!lecturas.IW29.carga && <p className="text-footnote text-warning">Sin IW29 no se sabe qué órdenes tuvieron parada: solo se proponen los que salen seguido.</p>}
+      <CriticosVista
+        resumen={resumen}
+        guardados={guardados}
+        bodega={bodega}
+        areas={ordenes.areas}
+        hasta={consumo?.hasta ?? null}
+        fichaDe={fichaDe}
+        vidaDe={(m) => vidaDe?.(m) ?? null}
+        seleccionado={seleccionado}
+        onSeleccion={onSeleccion}
+        periodo={periodo}
+      />
+    </>
+  )
+}
+
+function vistaInicial(equipo: string | null, critico: string | null): Vista {
+  if (critico) return 'criticos'
+  if (equipo) return 'resumen'
+  return 'MB52'
+}
 
 export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const { cargas, error } = useCargasSap()
   const [params, setParams] = useSearchParams()
   const equipoUrl = params.get('maquina')
   const materialUrl = params.get('repuesto')
-  const [pestana, setPestana] = useState<Pestana>(equipoUrl ? 'global' : 'MB52')
+  const criticoUrl = params.get('critico')
+  const [vista, setVista] = useState<Vista>(() => vistaInicial(equipoUrl, criticoUrl))
   const hoyIso = fechaLocalIso(new Date())
   const lista: CargaSap[] = cargas ?? []
   const vigente = (r: ReporteSap) => estadoReporte(r, lista, hoyIso)
   // Una vez pedido queda pedido: volver a la pestaña no relee Firestore.
-  const [pedirMb51, setPedirMb51] = useState(equipoUrl !== null)
-  const [pedirIw39, setPedirIw39] = useState(equipoUrl !== null)
-  const [pedirIh08, setPedirIh08] = useState(equipoUrl !== null)
-  const [pedirIw29, setPedirIw29] = useState(equipoUrl !== null)
-  const [vistaGlobal, setVistaGlobal] = useState<VistaGlobal>('resumen')
+  const pideTodo = equipoUrl !== null || criticoUrl !== null
+  const [pedirMb51, setPedirMb51] = useState(pideTodo)
+  const [pedirIw39, setPedirIw39] = useState(pideTodo)
+  const [pedirIh08, setPedirIh08] = useState(pideTodo)
+  const [pedirIw29, setPedirIw29] = useState(pideTodo)
   const [foco, setFoco] = useState<FocoMaquinas | null>(null)
   const inicio = useRef<HTMLDivElement>(null)
   const mb52 = useAnalisis(vigente('MB52'), true, analizaMb52)
@@ -437,6 +562,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
     const siguiente = new URLSearchParams(params)
     if (equipo) siguiente.set('maquina', equipo)
     else siguiente.delete('maquina')
+    siguiente.delete('critico')
     if (material) siguiente.set('repuesto', material)
     else siguiente.delete('repuesto')
     setParams(siguiente)
@@ -447,36 +573,35 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
     onRepuesto: (material) => irNivel(equipoUrl, material),
     onGlobal: () => irNivel(null),
   }
-  const cambiaPestana = (p: Pestana) => {
-    if (equipoUrl) irNivel(null)
-    setPestana(p)
-    if (p === 'global' || p === 'MB51') setPedirMb51(true)
-    if (p === 'IW39') setPedirIw39(true)
-    if (p === 'global' || p === 'IW29' || p === 'IH08') {
-      setPedirIw29(true)
-      setPedirIh08(true)
-      setPedirIw39(true)
+  const cambiaVista = (v: Vista) => {
+    if (equipoUrl || criticoUrl) irNivel(null)
+    setVista(v)
+    for (const r of LEE[v]) {
+      if (r === 'MB51') setPedirMb51(true)
+      if (r === 'IW39') setPedirIw39(true)
+      if (r === 'IH08') setPedirIh08(true)
+      if (r === 'IW29') setPedirIw29(true)
     }
   }
-  const cambiaVistaGlobal = (v: VistaGlobal) => {
-    setVistaGlobal(v)
-    if (v === 'bodega') return
-    setPedirIw39(true)
-    setPedirIh08(true)
-    setPedirIw29(true)
+  /** Ficha de un crítico en la dirección (`?critico=`): Atrás del navegador vuelve a la lista. Pasar al vecino reemplaza. */
+  const eligeCritico = (material: string | null, reemplazar = false) => {
+    const siguiente = new URLSearchParams(params)
+    if (material) siguiente.set('critico', material)
+    else siguiente.delete('critico')
+    setParams(siguiente, { replace: reemplazar })
   }
 
-  /** Desde una pregunta: abre la pestaña o la sección de Global con el detalle. */
+  /** Desde una pregunta: abre la pestaña del reporte o Máquinas con el detalle. */
   const irA = (d: DestinoPregunta) => {
     if (d.pestana !== 'global') {
-      cambiaPestana(d.pestana)
+      cambiaVista(d.pestana)
       inicio.current?.scrollIntoView?.({ block: 'start' })
       return
     }
-    cambiaVistaGlobal('maquinas')
+    cambiaVista('maquinas')
     setFoco((f) => ({ seccion: d.foco, vez: (f?.vez ?? 0) + 1 }))
   }
-  /** Desde la consulta mes a mes: abre la pantalla de esa máquina. */
+  /** Desde la consulta mes a mes o el resumen: abre la pantalla de esa máquina. */
   const verMaquina = (equipo: string) => irNivel(equipo)
 
   if (cargas === null && error === null) {
@@ -484,8 +609,10 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   }
   if (error) return <MensajeError>{error}</MensajeError>
 
-  const datosAlPestana = vigente(REPORTE_PERIODO[pestana]).vigente?.datosAl
-  const periodoVisible = datosAlPestana ? periodoDe(datosAlPestana) : null
+  const datosAlVista = vigente(REPORTE_PERIODO[vista]).vigente?.datosAl
+  const periodoVisible = datosAlVista ? textoPeriodo(periodoDe(datosAlVista)) : null
+  const enNivel = equipoUrl !== null && CON_NIVEL.includes(vista)
+  const lecturas: LecturasMaquinas = { MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }
 
   const cargados: CargadosAnalisis = {
     MB52: mb52.carga !== null,
@@ -496,62 +623,51 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   }
 
   return (
-    <div ref={inicio} className="min-w-0 scroll-mt-24 space-y-6">
-      <div className="min-w-0 overflow-x-auto">
-        <SegmentedControl<Pestana>
-          ariaLabel="Reporte a analizar"
-          value={pestana}
-          onChange={cambiaPestana}
-          segments={PESTANAS}
-          ajustado
-        />
-      </div>
+    <div ref={inicio} className="min-w-0 scroll-mt-24 space-y-5">
+      <PestanasSubrayadas<Vista>
+        ariaLabel="SAP en planta"
+        value={vista}
+        onChange={cambiaVista}
+        grupos={PESTANAS}
+        variante="barra"
+        rotulos={ROTULOS}
+        derecha={
+          <button type="button" onClick={onIrArchivos} className="flex min-h-[44px] items-center gap-0.5 text-footnote text-muted-foreground hover:text-foreground">
+            Archivos
+            <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+          </button>
+        }
+      />
 
-      {periodoVisible && pestana !== 'MB52' && (
-        <p className="text-footnote tabular-nums text-muted-foreground">{`Período: ${textoPeriodo(periodoVisible)}`}</p>
+      {/* Críticos lleva el período en su encabezado; MB52 es una foto de hoy. */}
+      {periodoVisible && vista !== 'MB52' && vista !== 'criticos' && (
+        <p className="text-footnote tabular-nums text-muted-foreground">{`Período: ${periodoVisible}`}</p>
       )}
 
-      {pestana === 'global' && equipoUrl && (
-        <ContenidoNivel lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} equipo={equipoUrl} material={materialUrl} nav={nav} />
+      {enNivel && equipoUrl && <ContenidoNivel lecturas={lecturas} equipo={equipoUrl} material={materialUrl} nav={nav} />}
+      {!enNivel && vista === 'resumen' && (
+        <ContenidoResumen lecturas={lecturas} onMaquina={verMaquina} onVerMaquinas={() => cambiaVista('maquinas')} onRepuesto={(e, m) => irNivel(e, m)} />
       )}
-      {pestana === 'global' && !equipoUrl && (
+      {!enNivel && vista === 'maquinas' && <ContenidoMaquinas lecturas={lecturas} foco={foco} />}
+      {!enNivel && vista === 'mes' && <ContenidoConsultaMes lecturas={lecturas} onVer={verMaquina} />}
+      {!enNivel && vista === 'preguntas' && <ContenidoPreguntas lecturas={lecturas} onIr={irA} />}
+      {!enNivel && vista === 'bodega' && (
         <>
-          <div className="min-w-0 overflow-x-auto">
-            <SegmentedControl<VistaGlobal>
-              ariaLabel="Vista global"
-              value={vistaGlobal}
-              onChange={cambiaVistaGlobal}
-              segments={[
-                { value: 'resumen', label: 'Resumen' },
-                { value: 'maquinas', label: 'Máquinas' },
-                { value: 'mes', label: 'Mes a mes' },
-                { value: 'preguntas', label: 'Preguntas' },
-                { value: 'bodega', label: 'Bodega' },
-              ]}
-              ajustado
-            />
-          </div>
-          {vistaGlobal === 'resumen' && (
-            <ContenidoResumen lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onMaquina={verMaquina} onVerMaquinas={() => cambiaVistaGlobal('maquinas')} onRepuesto={(e, m) => irNivel(e, m)} />
-          )}
-          {vistaGlobal === 'maquinas' && <ContenidoMaquinas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} foco={foco} />}
-          {vistaGlobal === 'mes' && <ContenidoConsultaMes lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onVer={verMaquina} />}
-          {vistaGlobal === 'preguntas' && <ContenidoPreguntas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onIr={irA} />}
-          {vistaGlobal === 'bodega' && (
-            <>
-              <ContenidoCruce mb52={mb52} mb51={mb51} />
-              <GlobalAnalisisVista cargados={cargados} />
-            </>
-          )}
+          <ContenidoCruce mb52={mb52} mb51={mb51} />
+          <GlobalAnalisisVista cargados={cargados} />
         </>
       )}
-      {pestana === 'MB52' && (
-        <ContenidoMb52 lectura={mb52} hayMb51={cargados.MB51} onIrArchivos={onIrArchivos} />
-      )}
-      {pestana === 'MB51' && <ContenidoMb51 lectura={mb51} />}
-      {pestana === 'IW39' && <ContenidoIw39 lectura={iw39} />}
-      {pestana === 'IW29' && <ContenidoIw29 iw29={iw29} ih08={ih08} iw39={iw39} />}
-      {pestana === 'IH08' && <ContenidoIh08 ih08={ih08} iw29={iw29} iw39={iw39} />}
+      {vista === 'criticos' &&
+        (mb52.carga ? (
+          <ContenidoCriticos lecturas={lecturas} seleccionado={criticoUrl} onSeleccion={eligeCritico} periodo={periodoVisible} />
+        ) : (
+          <SinCargaMb52Vista onIrArchivos={onIrArchivos} />
+        ))}
+      {vista === 'MB52' && <ContenidoMb52 lectura={mb52} hayMb51={cargados.MB51} onIrArchivos={onIrArchivos} />}
+      {vista === 'MB51' && <ContenidoMb51 lectura={mb51} />}
+      {vista === 'IW39' && <ContenidoIw39 lectura={iw39} />}
+      {vista === 'IW29' && <ContenidoIw29 iw29={iw29} ih08={ih08} iw39={iw39} />}
+      {vista === 'IH08' && <ContenidoIh08 ih08={ih08} iw29={iw29} iw39={iw39} />}
     </div>
   )
 }
