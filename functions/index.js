@@ -10365,6 +10365,7 @@ exports.recordatorioProtocoloBaader142 = onSchedule(
 // ═══════════════════════════════════════════════════════════════════════════
 
 const publicMonitorMod = require('./publicMonitor')
+const { aliviarPiezasP0, fusionar } = require('./tamanoDocumento')
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Cierre congelado del Duelo de equipos (29-10-2026) — lógica en dueloCierre.js
@@ -10715,6 +10716,14 @@ exports.onShoplogixShiftWrittenPublicMonitor = onDocumentWritten(
       try {
         const patch = await publicMonitorMod.buildMonitorPatch(db, d.data(), currentByPlant, indexByPlant, fallaByPlant)
         if (!patch) continue
+        // Guardia de tamaño (tope 1 MiB): el documento final es lo guardado + este patch (merge, fusión en profundidad). Solo se quita el `pp*` de history.
+        const alivio = aliviarPiezasP0(fusionar(d.data(), patch))
+        if (alivio.quitados > 0) {
+          patch.history = alivio.doc.history
+          logger.warn('[publicShiftMonitor] detalle P0 quitado del historial por tamaño', {
+            token: d.id, quitados: alivio.quitados, bytesAntes: alivio.bytesAntes, bytesDespues: alivio.bytesDespues,
+          })
+        }
         await d.ref.set(patch, { merge: true })
         refrescados++
         // Guardia regla 2: solo cuando el write que disparó esto es el del turno

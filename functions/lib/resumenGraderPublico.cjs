@@ -342,9 +342,9 @@ var RX_HORA = /^\d{2}:\d{2}:\d{2}$/;
 var RX_ENTERO = /^\d+$/;
 var CAMPOS_PIEZA = 12;
 function parsearPesoKg(celda) {
-  const limpio = celda.replace(/kg/i, "").trim();
-  if (!limpio) return null;
-  const normal = limpio.includes(",") ? limpio.replace(/\./g, "").replace(",", ".") : limpio;
+  const limpio2 = celda.replace(/kg/i, "").trim();
+  if (!limpio2) return null;
+  const normal = limpio2.includes(",") ? limpio2.replace(/\./g, "").replace(",", ".") : limpio2;
   const n = Number(normal);
   return Number.isFinite(n) ? n : null;
 }
@@ -418,7 +418,7 @@ var SeteoInferido = class {
     for (const p of piezas) {
       if (p.gate <= 0) continue;
       const l = this.porGate.get(p.gate) ?? [];
-      l.push({ t: ms(p), calibre: p.calibre, calidad: p.calidad });
+      l.push({ t: ms(p), calibre: p.calibre, calidad: p.calidad, producto: p.producto ?? "", conservacion: p.conservacion ?? "" });
       this.porGate.set(p.gate, l);
     }
     for (const l of this.porGate.values()) l.sort((a, b) => a.t - b.t);
@@ -641,10 +641,10 @@ var RX_HORA2 = /^\d{2}:\d{2}:\d{2}$/;
 var RX_ENTERO2 = /^\d+$/;
 var CAMPOS_P0 = 12;
 function gramos2(celda) {
-  let limpio = celda.replace(/g(r(amos)?)?$/i, "").trim();
-  if (!limpio) return void 0;
-  if (/^\d{1,3}(\.\d{3})+$/.test(limpio)) limpio = limpio.replace(/\./g, "");
-  const n = parsearPesoKg(limpio);
+  let limpio2 = celda.replace(/g(r(amos)?)?$/i, "").trim();
+  if (!limpio2) return void 0;
+  if (/^\d{1,3}(\.\d{3})+$/.test(limpio2)) limpio2 = limpio2.replace(/\./g, "");
+  const n = parsearPesoKg(limpio2);
   return n === null ? void 0 : n;
 }
 function parsearFilaP0(cadena) {
@@ -899,6 +899,7 @@ var CORTE_TRAMO_MS = 10 * 6e4;
 var TRAMO_MIN_PZ = 30;
 var CERO_GATES = 10;
 var CERO_MS = 6e4;
+var TOPE_PIEZAS_P0 = 2e3;
 var FUERA = "Fuera de l\xEDmites";
 var FOTO = "No le\xEDdo por fotoc\xE9lula";
 var JUNTA = "Too close or too long";
@@ -946,21 +947,30 @@ function detallador(piezas) {
     const despues = cerca.filter((x) => x.t > t);
     return encierra(cerca.filter((x) => x.t <= t)) && (despues.length === 0 || encierra(despues));
   };
-  return (q) => {
+  const reciben = (q) => {
+    if (q.causa === null) return null;
     const g = q.kg * 1e3 / q.cantidad;
-    if (q.causa === null) return SIN_DATOS;
     const t = Date.parse(q.ts);
-    const reciben = [];
+    const out = [];
     for (const gate of porGate.keys()) {
       const pr = seteo.programa(gate, t);
-      if (pr && q.calibres.includes(pr.calibre) && recibia(gate, pr, t, g)) reciben.push({ gate, calidad: pr.calidad });
+      if (pr && q.calibres.includes(pr.calibre) && recibia(gate, pr, t, g)) {
+        out.push({ gate, calibre: pr.calibre, calidad: pr.calidad, producto: [pr.producto, pr.conservacion].filter(Boolean).join(" \xB7 ") });
+      }
     }
-    const suyas = reciben.filter((x) => x.calidad === q.calidad);
+    return out;
+  };
+  const detalle = (q) => {
+    const lista = reciben(q);
+    if (lista === null) return SIN_DATOS;
+    const t = Date.parse(q.ts);
+    const suyas = lista.filter((x) => x.calidad === q.calidad);
     if (suyas.length > 0) return suyas.every((x) => cierres.some((c) => c.gate === x.gate && t - c.t >= 0 && t - c.t <= CIERRE_MS)) ? CON_GATE_CIERRE : CON_GATE;
     if (/^(calidad )?d$/i.test(q.calidad)) return FUERA_CALIDAD;
-    if (reciben.length === 0) return FUERA_CALIBRE;
+    if (lista.length === 0) return FUERA_CALIBRE;
     return /^(todas|grado)?$/i.test(q.calidad) ? SIN_DATOS : FUERA_CALIDAD;
   };
+  return { detalle, reciben };
 }
 function puestasEnCero(piezas) {
   const c = piezas.filter(esCierre).map((p) => ({ ms: Date.parse(p.ts), g: p.gate }));
@@ -1029,24 +1039,78 @@ function p0ComoGrader(piezas, p0) {
   const cod = [];
   const porMin = /* @__PURE__ */ new Map();
   for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, n: ceros() });
-  for (const q of p0) {
-    if (!(q.cantidad > 0)) continue;
+  const g0 = piezas.filter((p) => p.gate === 0);
+  const filas = [];
+  p0.forEach((q, i) => {
+    if (!(q.cantidad > 0)) return;
     const r = motivoDe(q);
     sumar2(out.motivos, r, q);
-    const d = r === FUERA ? detalleDe(q) : null;
+    const d = r === FUERA ? detalleDe.detalle(q) : null;
     if (d) sumar2(det, d, q);
     const c = d ? `${r}|${d}` : r;
     if (!cod.includes(c)) cod.push(c);
     const k = `${Math.floor(Date.parse(q.ts) / 6e4)}:${cod.indexOf(c)}`;
     porMin.set(k, (porMin.get(k) ?? 0) + q.cantidad);
     if (!q.motivo) out.est += q.cantidad;
-  }
+    const p = g0[i]?.ts === q.ts ? g0[i] : void 0;
+    const kg3 = p ? p.pesoKg : q.kg > 0 ? q.kg : null;
+    const reciben = detalleDe.reciben(q);
+    filas.push({
+      seg: Math.floor(Date.parse(q.ts) / 1e3),
+      c: cod.indexOf(c),
+      n: q.cantidad,
+      g: kg3 != null && kg3 > 0 ? Math.round(kg3 * 1e3 / q.cantidad) : 0,
+      calidad: q.calidad,
+      lote: p?.lote ?? "",
+      // El calibre de la PIEZA, por su peso (la columna «calibre» de Gate 0 es la etiqueta de la gate: siempre «0 - 2 LB»).
+      calibre: q.causa === null ? "" : q.calibres.length > 0 ? q.calibres.join(" / ") : CALIBRE_BAJO,
+      destino: reciben && reciben.filter((x) => x.calidad === q.calidad),
+      otras: reciben ? reciben.filter((x) => x.calidad !== q.calidad) : [],
+      producto: p ? [p.producto, p.conservacion].filter(Boolean).join(" \xB7 ") : "",
+      // Origen del motivo, publicado en `exacto` (nombre que no cambia): true = el motivo vino de Matrix (Puerta 0), aunque no
+      // se haya reconocido al dueño. NO es `q.exacto`, que solo dice si el dueño salió de Matrix.
+      exacto: q.motivo != null
+    });
+  });
   const suma = (x) => x.n.reduce((t, n) => t + n, 0);
   if (suma(out.motivos[0]) > 0) out.motivos[0].det = det.sort((x, y) => suma(y) - suma(x));
   out.cod = cod;
   out.ev = [...porMin].map(([k, n]) => `${k}:${n}`).join(",");
-  return out;
+  return { ...out, ...piezasPublicadas(filas) };
 }
+var CALIBRE_BAJO = "0-2 lb";
+function piezasPublicadas(filas) {
+  const corte = Math.max(0, filas.length - TOPE_PIEZAS_P0);
+  const quedan = filas.slice(corte);
+  const pp0 = quedan.length > 0 ? Math.floor(quedan[0].seg / 60) : 0;
+  const ppCal = [];
+  const ppLote = [];
+  const ppCalib = [];
+  const ppGate = [];
+  const ppProd = [];
+  const indice = (l, x) => {
+    if (!x) return "";
+    if (!l.includes(x)) l.push(x);
+    return String(l.indexOf(x));
+  };
+  const gates = (l, vacia) => l == null ? "" : l.length === 0 ? vacia : [...l].sort((a, b) => a.gate - b.gate).map((x) => indice(ppGate, aTextoGate(x))).join(".");
+  const pp = quedan.map((f) => [
+    f.seg - pp0 * 60,
+    f.c,
+    f.n === 1 ? "" : f.n,
+    f.g,
+    indice(ppCal, f.calidad),
+    indice(ppLote, f.lote),
+    indice(ppCalib, f.calibre),
+    gates(f.destino, "-"),
+    gates(f.otras, ""),
+    indice(ppProd, f.producto),
+    f.exacto === false ? "1" : ""
+  ].join(":").replace(/:+$/, "")).join(",");
+  return { pp, pp0, ppCal, ppLote, ppCalib, ppGate, ppProd, ...corte > 0 ? { ppCorte: corte } : {} };
+}
+var limpio = (s) => s.replace(/[|:,]/g, " ").trim();
+var aTextoGate = (x) => `${x.gate}|${limpio(x.calibre)}|${limpio(x.calidad)}|${limpio(x.producto)}`;
 
 // apps/pwa/src/pages/monitor/tarjetasEvDatos.ts
 var MIN_MS = 6e4;
