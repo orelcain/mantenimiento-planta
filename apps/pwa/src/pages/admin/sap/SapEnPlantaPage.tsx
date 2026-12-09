@@ -19,8 +19,9 @@ export function SapEnPlantaPage() {
   const permiso = usePermisoSap()
   const [pestana, setPestana] = useState<PestanaSap>('archivos')
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-6 lg:space-y-0">
+      {/* En PC el Análisis usa todo el alto: su fila de pestañas trae «Archivos ›» y este encabezado se recoge. */}
+      <div className={`flex flex-wrap items-start justify-between gap-4 ${permiso === 'si' && pestana === 'analisis' ? 'lg:hidden' : 'lg:mb-6'}`}>
         <div className="min-w-0 space-y-1">
           <h1 className="text-title1">SAP en planta</h1>
           <p className="text-footnote text-muted-foreground">
