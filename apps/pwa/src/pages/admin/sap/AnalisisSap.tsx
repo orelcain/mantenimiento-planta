@@ -5,6 +5,7 @@
  * presentación en `AnalisisSapVistas.tsx`, que se prueba sin Firestore.
  */
 import { useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { SegmentedControl } from '@/components/piel'
 import { analizaIh08, resumeEquipos, type ResultadoIh08 } from '@/services/sap/analisisIh08'
 import { analizaIw29, resumeAvisos, type ResultadoIw29 } from '@/services/sap/analisisIw29'
@@ -13,6 +14,7 @@ import { analizaMb51, type ResultadoMb51 } from '@/services/sap/analisisMb51'
 import { analizaMb52, type ResultadoMb52 } from '@/services/sap/analisisMb52'
 import { cruzaStockConsumo } from '@/services/sap/cruceStockConsumo'
 import { cruzaGastoPorMaquina } from '@/services/sap/gastoPorMaquina'
+import { lineaDeVida } from '@/services/sap/lineaDeVida'
 import { filasEnPeriodo, periodoDe, type Periodo } from '@/services/sap/periodoSap'
 import { correctivosPorMaquina, paradasSinResolver, repuestosCriticosEnCero } from '@/services/sap/preguntasSap'
 import { fechaCorta } from './formatoSap'
@@ -28,9 +30,11 @@ import {
   SinCargaMb52Vista,
   type CargadosAnalisis,
 } from './AnalisisSapVistas'
-import { AvisosVista, EquiposVista, GastoPorMaquinaVista, OrdenesVista } from './MaquinasOrdenesVistas'
+import { ConsultaGastoMes } from './GastoPorMesVista'
+import { AvisosVista, EquiposVista, GastoPorMaquinaVista, OrdenesVista, type FocoMaquinas } from './MaquinasOrdenesVistas'
+import { PantallaMaquina, PantallaRepuesto, ResumenGlobal } from './PantallasNivel'
 import { PreguntasVista } from './PreguntasVista'
-import { preguntasQueResponde, type DestinoPregunta, type FocoGlobal, type Leido } from './preguntasQueResponde'
+import { preguntasQueResponde, type DestinoPregunta, type Leido } from './preguntasQueResponde'
 
 type Pestana = 'global' | 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
 
@@ -269,9 +273,8 @@ function ContenidoPreguntas({ lecturas, onIr }: { lecturas: LecturasMaquinas; on
   return <PreguntasVista filas={filas} onIr={onIr} />
 }
 
-/** Gasto por máquina: necesita los cuatro reportes. */
-function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foco: { seccion: FocoGlobal; vez: number } | null }) {
-  const { MB52, MB51, IW39, IH08 } = lecturas
+/** Cruce MB51 × IW39 × IH08 × MB52; undefined mientras falte alguno, null si el MB51 no tiene valores confiables. */
+function useGastoMaquinas({ MB52, MB51, IW39, IH08 }: LecturasMaquinas) {
   const stock = MB52.resultado?.ok ? MB52.resultado.analisis : null
   const consumo = MB51.resultado?.ok ? MB51.resultado.analisis : null
   const ordenes = IW39.resultado?.ok ? IW39.resultado.analisis : null
@@ -280,6 +283,93 @@ function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foc
     () => (stock && consumo && ordenes && equipos ? cruzaGastoPorMaquina(consumo, ordenes, equipos, stock) : undefined),
     [stock, consumo, ordenes, equipos],
   )
+  return { gasto, consumo, ordenes, equipos }
+}
+
+/** Línea de vida de un material: movimientos MB51 hacia atrás desde el stock MB52 de hoy. */
+function useVidaDe(lecturas: LecturasMaquinas) {
+  const { consumo, ordenes } = useGastoMaquinas(lecturas)
+  const stockMb52 = lecturas.MB52.resultado?.ok ? lecturas.MB52.resultado.analisis : null
+  return useMemo(() => {
+    if (!consumo || !ordenes || !stockMb52) return undefined
+    const stockDe = new Map(stockMb52.materiales.map((x) => [x.material, x.cantidad]))
+    return (material: string) => {
+      const movs = consumo.movimientosPorMaterial.get(material)
+      if (!movs || movs.length === 0) return null
+      return lineaDeVida(movs, stockDe.get(material) ?? 0, (o) => ordenes.ordenes.get(o)?.clase)
+    }
+  }, [consumo, ordenes, stockMb52])
+}
+
+interface NavegacionNivel {
+  onMaquina: (equipo: string) => void
+  onRepuesto: (material: string) => void
+  onGlobal: () => void
+}
+
+/** Resumen de Global: necesita los cuatro reportes; mientras, nada. */
+function ContenidoResumen({ lecturas, onMaquina, onVerMaquinas, onRepuesto }: { lecturas: LecturasMaquinas; onMaquina: (e: string) => void; onVerMaquinas: () => void; onRepuesto: (e: string, m: string) => void }) {
+  const { gasto, consumo, ordenes } = useGastoMaquinas(lecturas)
+  if (!gasto || !consumo || !ordenes || gasto.maquinas.length === 0) return null
+  return <ResumenGlobal gasto={gasto} areas={ordenes.areas} moneda={consumo.moneda} onMaquina={onMaquina} onVerMaquinas={onVerMaquinas} onRepuesto={onRepuesto} />
+}
+
+/** Pantalla de máquina o de repuesto según la dirección (`?maquina=…&repuesto=…`). */
+function ContenidoNivel({ lecturas, equipo, material, nav }: { lecturas: LecturasMaquinas; equipo: string; material: string | null; nav: NavegacionNivel }) {
+  const { gasto, consumo, ordenes } = useGastoMaquinas(lecturas)
+  const vidaDe = useVidaDe(lecturas)
+  if (gasto === null) return <MensajeError>El MB51 no trae la orden o el importe en una sola moneda: no se puede calcular el gasto.</MensajeError>
+  if (!gasto || !consumo || !ordenes) return <Cargando />
+  const maquina = gasto.maquinas.find((m) => m.equipo === equipo)
+  if (!maquina) {
+    return (
+      <div className="space-y-3">
+        <p className="text-body">{`La máquina ${equipo} no tiene consumo en el período.`}</p>
+        <button type="button" onClick={nav.onGlobal} className="min-h-11 text-body text-primary">‹ Global</button>
+      </div>
+    )
+  }
+  if (material) {
+    return (
+      <PantallaRepuesto
+        key={material}
+        material={material}
+        gasto={gasto}
+        areas={ordenes.areas}
+        vida={vidaDe?.(material) ?? null}
+        hasta={consumo.hasta}
+        desde={maquina.nombre || maquina.equipo}
+        onVolver={() => nav.onMaquina(equipo)}
+        onMaquina={nav.onMaquina}
+      />
+    )
+  }
+  return (
+    <PantallaMaquina
+      key={equipo}
+      maquina={maquina}
+      areas={ordenes.areas}
+      moneda={consumo.moneda}
+      hasta={consumo.hasta}
+      onVolver={nav.onGlobal}
+      onRepuesto={nav.onRepuesto}
+    />
+  )
+}
+
+/** Consulta «Gasto mes a mes» arriba de Global; no se muestra hasta tener los cuatro reportes. */
+function ContenidoConsultaMes({ lecturas, onVer }: { lecturas: LecturasMaquinas; onVer: (equipo: string) => void }) {
+  const { gasto, consumo, ordenes } = useGastoMaquinas(lecturas)
+  if (!gasto || !consumo?.desde || !consumo.hasta || !ordenes || gasto.maquinas.length === 0) return null
+  return (
+    <ConsultaGastoMes gasto={gasto} areas={ordenes.areas} moneda={consumo.moneda} desde={consumo.desde} hasta={consumo.hasta} onVer={onVer} />
+  )
+}
+
+/** Gasto por máquina: necesita los cuatro reportes. */
+function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foco: FocoMaquinas | null }) {
+  const { IW39 } = lecturas
+  const { gasto, consumo, ordenes, equipos } = useGastoMaquinas(lecturas)
   const avisos = lecturas.IW29.resultado?.ok ? lecturas.IW29.resultado.analisis.avisos : null
   const datosAlOrdenes = IW39.carga?.datosAl
   const correctivos = useMemo(
@@ -287,6 +377,7 @@ function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foc
     [avisos, ordenes, equipos, datosAlOrdenes],
   )
   const criticosEnCero = useMemo(() => (gasto && equipos ? repuestosCriticosEnCero(gasto, equipos) : []), [gasto, equipos])
+  const vidaDe = useVidaDe(lecturas)
 
   const reportes = ['MB52', 'MB51', 'IW39', 'IH08'] as const
   const faltan = reportes.filter((r) => !lecturas[r].carga)
@@ -310,26 +401,30 @@ function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foc
       correctivos={correctivos}
       conAvisos={avisos !== null}
       criticosEnCero={criticosEnCero}
+      vidaDe={vidaDe}
       foco={foco}
     />
   )
 }
 
-type VistaGlobal = 'bodega' | 'maquinas'
+type VistaGlobal = 'resumen' | 'maquinas' | 'mes' | 'preguntas' | 'bodega'
 
 export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const { cargas, error } = useCargasSap()
-  const [pestana, setPestana] = useState<Pestana>('MB52')
+  const [params, setParams] = useSearchParams()
+  const equipoUrl = params.get('maquina')
+  const materialUrl = params.get('repuesto')
+  const [pestana, setPestana] = useState<Pestana>(equipoUrl ? 'global' : 'MB52')
   const hoyIso = fechaLocalIso(new Date())
   const lista: CargaSap[] = cargas ?? []
   const vigente = (r: ReporteSap) => estadoReporte(r, lista, hoyIso)
   // Una vez pedido queda pedido: volver a la pestaña no relee Firestore.
-  const [pedirMb51, setPedirMb51] = useState(false)
-  const [pedirIw39, setPedirIw39] = useState(false)
-  const [pedirIh08, setPedirIh08] = useState(false)
-  const [pedirIw29, setPedirIw29] = useState(false)
-  const [vistaGlobal, setVistaGlobal] = useState<VistaGlobal>('bodega')
-  const [foco, setFoco] = useState<{ seccion: FocoGlobal; vez: number } | null>(null)
+  const [pedirMb51, setPedirMb51] = useState(equipoUrl !== null)
+  const [pedirIw39, setPedirIw39] = useState(equipoUrl !== null)
+  const [pedirIh08, setPedirIh08] = useState(equipoUrl !== null)
+  const [pedirIw29, setPedirIw29] = useState(equipoUrl !== null)
+  const [vistaGlobal, setVistaGlobal] = useState<VistaGlobal>('resumen')
+  const [foco, setFoco] = useState<FocoMaquinas | null>(null)
   const inicio = useRef<HTMLDivElement>(null)
   const mb52 = useAnalisis(vigente('MB52'), true, analizaMb52)
   const mb51 = useAnalisis(vigente('MB51'), pedirMb51, analizaMb51, FECHA_MB51)
@@ -337,7 +432,23 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const ih08 = useAnalisis(vigente('IH08'), pedirIh08, analizaIh08)
   const iw29 = useAnalisis(vigente('IW29'), pedirIw29, analizaIw29, FECHA_IW29)
 
+  /** Cambia el nivel en la dirección: Atrás del navegador vuelve al anterior. */
+  const irNivel = (equipo: string | null, material: string | null = null) => {
+    const siguiente = new URLSearchParams(params)
+    if (equipo) siguiente.set('maquina', equipo)
+    else siguiente.delete('maquina')
+    if (material) siguiente.set('repuesto', material)
+    else siguiente.delete('repuesto')
+    setParams(siguiente)
+    inicio.current?.scrollIntoView?.({ block: 'start' })
+  }
+  const nav: NavegacionNivel = {
+    onMaquina: (equipo) => irNivel(equipo),
+    onRepuesto: (material) => irNivel(equipoUrl, material),
+    onGlobal: () => irNivel(null),
+  }
   const cambiaPestana = (p: Pestana) => {
+    if (equipoUrl) irNivel(null)
     setPestana(p)
     if (p === 'global' || p === 'MB51') setPedirMb51(true)
     if (p === 'IW39') setPedirIw39(true)
@@ -349,7 +460,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   }
   const cambiaVistaGlobal = (v: VistaGlobal) => {
     setVistaGlobal(v)
-    if (v !== 'maquinas') return
+    if (v === 'bodega') return
     setPedirIw39(true)
     setPedirIh08(true)
     setPedirIw29(true)
@@ -365,6 +476,8 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
     cambiaVistaGlobal('maquinas')
     setFoco((f) => ({ seccion: d.foco, vez: (f?.vez ?? 0) + 1 }))
   }
+  /** Desde la consulta mes a mes: abre la pantalla de esa máquina. */
+  const verMaquina = (equipo: string) => irNivel(equipo)
 
   if (cargas === null && error === null) {
     return <p className="text-footnote text-muted-foreground">Cargando las cargas…</p>
@@ -398,20 +511,33 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
         <p className="text-footnote tabular-nums text-muted-foreground">{`Período: ${textoPeriodo(periodoVisible)}`}</p>
       )}
 
-      {pestana === 'global' && (
+      {pestana === 'global' && equipoUrl && (
+        <ContenidoNivel lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} equipo={equipoUrl} material={materialUrl} nav={nav} />
+      )}
+      {pestana === 'global' && !equipoUrl && (
         <>
-          <ContenidoPreguntas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onIr={irA} />
-          <SegmentedControl<VistaGlobal>
-            className="w-fit"
-            ariaLabel="Vista global"
-            value={vistaGlobal}
-            onChange={cambiaVistaGlobal}
-            segments={[{ value: 'bodega', label: 'Bodega' }, { value: 'maquinas', label: 'Máquinas' }]}
-            ajustado
-          />
-          {vistaGlobal === 'maquinas' ? (
-            <ContenidoMaquinas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} foco={foco} />
-          ) : (
+          <div className="min-w-0 overflow-x-auto">
+            <SegmentedControl<VistaGlobal>
+              ariaLabel="Vista global"
+              value={vistaGlobal}
+              onChange={cambiaVistaGlobal}
+              segments={[
+                { value: 'resumen', label: 'Resumen' },
+                { value: 'maquinas', label: 'Máquinas' },
+                { value: 'mes', label: 'Mes a mes' },
+                { value: 'preguntas', label: 'Preguntas' },
+                { value: 'bodega', label: 'Bodega' },
+              ]}
+              ajustado
+            />
+          </div>
+          {vistaGlobal === 'resumen' && (
+            <ContenidoResumen lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onMaquina={verMaquina} onVerMaquinas={() => cambiaVistaGlobal('maquinas')} onRepuesto={(e, m) => irNivel(e, m)} />
+          )}
+          {vistaGlobal === 'maquinas' && <ContenidoMaquinas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} foco={foco} />}
+          {vistaGlobal === 'mes' && <ContenidoConsultaMes lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onVer={verMaquina} />}
+          {vistaGlobal === 'preguntas' && <ContenidoPreguntas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onIr={irA} />}
+          {vistaGlobal === 'bodega' && (
             <>
               <ContenidoCruce mb52={mb52} mb51={mb51} />
               <GlobalAnalisisVista cargados={cargados} />
