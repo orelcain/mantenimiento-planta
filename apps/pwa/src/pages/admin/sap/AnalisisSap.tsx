@@ -36,7 +36,7 @@ import { PantallaMaquina, PantallaRepuesto, ResumenGlobal } from './PantallasNiv
 import { PreguntasVista } from './PreguntasVista'
 import { CriticosVista } from './CriticosVista'
 import { candidatosCriticos, fichaCritico } from '@/services/sap/repuestosCriticos'
-import { useCriticosGuardados } from '@/services/sap/criticosSap.service'
+import { useCriticosGuardados, type CriticoGuardado } from '@/services/sap/criticosSap.service'
 import { preguntasQueResponde, type DestinoPregunta, type Leido } from './preguntasQueResponde'
 
 type Pestana = 'global' | 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
@@ -417,7 +417,9 @@ function ContenidoCriticos({ lecturas, seleccionado, onSeleccion }: { lecturas: 
   const avisos = lecturas.IW29.resultado?.ok ? lecturas.IW29.resultado.analisis.avisos : null
   const iw29Listo = !lecturas.IW29.carga || lecturas.IW29.error !== null || lecturas.IW29.resultado !== null
   const vidaDe = useVidaDe(lecturas)
-  const { guardados, error } = useCriticosGuardados()
+  const { guardados: leidos, error } = useCriticosGuardados()
+  // Sin permiso o sin red, la bandeja igual propone: se trabaja sin lo guardado y se avisa arriba.
+  const guardados = useMemo(() => (error ? new Map<string, CriticoGuardado>() : leidos), [error, leidos])
   const resumen = useMemo(
     () => (consumo && ordenes && equipos && stock && iw29Listo ? candidatosCriticos({ mb51: consumo, mb52: stock, iw39: ordenes, ih08: equipos, avisos }) : null),
     [consumo, ordenes, equipos, stock, avisos, iw29Listo],
@@ -453,10 +455,10 @@ function ContenidoCriticos({ lecturas, seleccionado, onSeleccion }: { lecturas: 
     if (e) return <MensajeError>{`No pude leer el ${r}: ${e}`}</MensajeError>
     if (resultado?.ok === false) return <ErrorColumnasVista reporte={r} faltan={resultado.faltan} />
   }
-  if (error) return <MensajeError>{`No pude leer los críticos guardados: ${error}`}</MensajeError>
   if (!resumen || !fichaDe || !guardados || !ordenes) return <Cargando />
   return (
     <>
+      {error && <MensajeError>{`No pude leer los críticos guardados (${error}). Se muestran los candidatos; guardar puede fallar.`}</MensajeError>}
       {!lecturas.IW29.carga && <p className="text-footnote text-warning">Sin IW29 no se sabe qué órdenes tuvieron parada: solo se proponen los que salen seguido.</p>}
       <CriticosVista
         resumen={resumen}
