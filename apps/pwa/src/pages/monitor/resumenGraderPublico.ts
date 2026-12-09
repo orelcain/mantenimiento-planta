@@ -9,6 +9,12 @@
  * (y en Gate 0 el código de la causa). Nada de peso, lote, calibre ni calidad por pieza, y solo en `vivo/grader` (`conGates`), nunca en el
  * documento grande ni en el historial. Lo vigila `__tests__/gatesVivo.test.ts`.
  *
+ * SEGUNDA EXCEPCIÓN, pedida por Orel el 09-12-2026: el detalle de cada pieza de P0, y SOLO de las de P0, en `p0Grader.pp*`: segundo,
+ * causa (motivo y detalle), si el motivo vino de Matrix o es estimado, cantidad, gramos por pieza, calidad, lote, calibre por su peso,
+ * producto y conservación de Gate 0, y su destino (las gates que recibían su peso, con su número, calibre, calidad, producto y
+ * conservación en ese momento). Hasta `TOPE_PIEZAS_P0` por turno. Va donde va `p0Grader`: `vivo/grader`, el documento del turno y su
+ * historial (de donde la guardia de tamaño lo quita primero). Ninguna otra pieza se publica con peso, lote, calibre ni calidad.
+ *
  * Es un núcleo PURO, con la misma regla que la pestaña Grader (`clasificarP0`, `loteVivo`, `elegirFuenteP0`): la
  * PWA lo prueba y el backend lo usa empaquetado (`functions/lib/resumenGraderPublico.cjs`, ver
  * `scripts/build-resumen-grader.mjs`). Cambiar la regla acá y regenerar.

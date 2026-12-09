@@ -43,7 +43,8 @@ export interface CausasP0 {
   calidadSinGate: Record<string, number>
 }
 
-interface Etiqueta { t: number; calibre: string; calidad: string }
+/** `producto` y `conservacion` = las de la pieza que dio la etiqueta («HG», «CONGELADO»); solo las usa el destino de P0. */
+interface Etiqueta { t: number; calibre: string; calidad: string; producto: string; conservacion: string }
 
 /** El programa (calibre · calidad) de cada gate, leído de las piezas que salieron por ella. */
 export class SeteoInferido {
@@ -53,7 +54,7 @@ export class SeteoInferido {
     for (const p of piezas) {
       if (p.gate <= 0) continue
       const l = this.porGate.get(p.gate) ?? []
-      l.push({ t: ms(p), calibre: p.calibre, calidad: p.calidad })
+      l.push({ t: ms(p), calibre: p.calibre, calidad: p.calidad, producto: p.producto ?? '', conservacion: p.conservacion ?? '' })
       this.porGate.set(p.gate, l)
     }
     for (const l of this.porGate.values()) l.sort((a, b) => a.t - b.t)

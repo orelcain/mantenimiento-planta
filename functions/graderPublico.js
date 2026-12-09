@@ -5,6 +5,10 @@
  * público del turno SOLO los totales (P0 %, Mantención/seteo, peso medio, toneladas, calibre, lote): nunca piezas.
  * Única excepción (Orel, 07-12-2026): `vivo/grader.grader.gates.pz`, las piezas de los últimos 4 min con SOLO segundo + gate y, en Gate 0,
  * el código de la causa. Sin peso, lote, calibre ni calidad por pieza; nunca en el documento grande ni en el historial (`conGates`).
+ * Segunda excepción (Orel, 09-12-2026): `grader.p0Grader.pp*`, el detalle de SOLO las piezas de P0, hasta 2.000 por turno: segundo,
+ * causa y si es de Matrix o estimada, cantidad, gramos, calidad, lote, calibre por peso, producto y conservación de Gate 0, y las gates
+ * de destino (número, calibre, calidad, producto y conservación de su programa). Va con `p0Grader` a los tres lugares. Ver
+ * `resumenGraderPublico.ts`.
  * La cuenta es la de la pestaña Grader: `lib/resumenGraderPublico.cjs` es la misma regla empaquetada desde la PWA
  * (`scripts/build-resumen-grader.mjs`).
  *
