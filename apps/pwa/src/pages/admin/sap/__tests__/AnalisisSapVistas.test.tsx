@@ -206,11 +206,14 @@ describe('ReporteSinAnalisisVista', () => {
 describe('GlobalAnalisisVista', () => {
   it('marca «Listo para construir» solo cuando están todos los reportes del cruce', () => {
     const cargados: CargadosAnalisis = { MB52: true, MB51: true, IW29: false, IW39: true, IH08: true }
-    render(<GlobalAnalisisVista cargados={cargados} />)
-    expect(screen.getByText('Listo para construir')).toBeTruthy()
+    const { rerender } = render(<GlobalAnalisisVista cargados={cargados} />)
+    expect(screen.queryByText('Listo para construir')).toBeNull()
     expect(screen.getByText('Falta IW29')).toBeTruthy()
-    // El cruce de stock y consumo ya se muestra arriba: no sigue en la lista.
+    // Estos cruces ya existen: no siguen en la lista.
     expect(screen.queryByText('Stock + consumo')).toBeNull()
+    expect(screen.queryByText('Consumo + órdenes + equipos')).toBeNull()
+    rerender(<GlobalAnalisisVista cargados={{ ...cargados, IW29: true }} />)
+    expect(screen.getByText('Listo para construir')).toBeTruthy()
   })
 
   it('stock + consumo sin MB51 dice qué falta, sin cifras', () => {

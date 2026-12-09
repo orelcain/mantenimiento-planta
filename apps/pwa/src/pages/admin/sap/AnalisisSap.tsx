@@ -1,13 +1,16 @@
 /**
- * «Análisis» de SAP: contenedor. Lee las cargas vigentes de Firestore y las filas del MB52 y del MB51 (este pesa
- * varios MB: solo se lee al abrir MB51 o Global), y decide qué vista pintar. La lógica está en `services/sap/` y la
+ * «Análisis» de SAP: contenedor. Lee las cargas vigentes de Firestore y las filas de cada reporte (pesan varios
+ * MB: salvo el MB52, cada uno se lee al abrir la primera vista que lo usa), y decide qué vista pintar. La lógica está en `services/sap/` y la
  * presentación en `AnalisisSapVistas.tsx`, que se prueba sin Firestore.
  */
 import { useMemo, useState } from 'react'
 import { SegmentedControl } from '@/components/piel'
+import { analizaIh08, type ResultadoIh08 } from '@/services/sap/analisisIh08'
+import { analizaIw39, resumeOrdenes, type ResultadoIw39 } from '@/services/sap/analisisIw39'
 import { analizaMb51, type ResultadoMb51 } from '@/services/sap/analisisMb51'
 import { analizaMb52, type ResultadoMb52 } from '@/services/sap/analisisMb52'
 import { cruzaStockConsumo } from '@/services/sap/cruceStockConsumo'
+import { cruzaGastoPorMaquina } from '@/services/sap/gastoPorMaquina'
 import { estadoReporte, fechaLocalIso, type CargaSap, type ReporteSap } from '@/services/sap/sapCarga'
 import { useCargasSap, useFilasCarga } from '@/services/sap/sapCarga.service'
 import {
@@ -20,6 +23,7 @@ import {
   SinCargaMb52Vista,
   type CargadosAnalisis,
 } from './AnalisisSapVistas'
+import { GastoPorMaquinaVista, OrdenesVista } from './MaquinasOrdenesVistas'
 
 type Pestana = 'global' | 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
 
@@ -28,7 +32,7 @@ const PESTANAS: { value: Pestana; label: string }[] = [
   { value: 'MB52', label: 'MB52 Stock' },
   { value: 'MB51', label: 'MB51 Consumo' },
   { value: 'IW29', label: 'IW29' },
-  { value: 'IW39', label: 'IW39' },
+  { value: 'IW39', label: 'IW39 Órdenes' },
   { value: 'IH08', label: 'IH08' },
 ]
 
@@ -123,6 +127,71 @@ function ContenidoCruce({ mb52, mb51 }: { mb52: Lectura<ResultadoMb52>; mb51: Le
   )
 }
 
+function ContenidoIw39({ lectura: { carga, porActualizar, error, resultado } }: { lectura: Lectura<ResultadoIw39> }) {
+  const analisis = resultado?.ok ? resultado.analisis : null
+  const datosAl = carga?.datosAl
+  const resumen = useMemo(() => (analisis && datosAl ? resumeOrdenes(analisis, datosAl) : null), [analisis, datosAl])
+
+  if (!carga) return <ReporteSinAnalisisVista reporte="IW39" carga={null} />
+  if (error) return <MensajeError>{`No pude leer el IW39: ${error}`}</MensajeError>
+  if (resultado?.ok === false) return <ErrorColumnasVista reporte="IW39" faltan={resultado.faltan} />
+  if (!analisis || !resumen) return <Cargando />
+
+  return (
+    <OrdenesVista
+      resumen={resumen}
+      areas={analisis.areas}
+      avisos={analisis.avisos}
+      datosAl={carga.datosAl}
+      porActualizar={porActualizar}
+    />
+  )
+}
+
+interface LecturasMaquinas {
+  MB52: Lectura<ResultadoMb52>
+  MB51: Lectura<ResultadoMb51>
+  IW39: Lectura<ResultadoIw39>
+  IH08: Lectura<ResultadoIh08>
+}
+
+/** Gasto por máquina: necesita los cuatro reportes. */
+function ContenidoMaquinas({ lecturas }: { lecturas: LecturasMaquinas }) {
+  const { MB52, MB51, IW39, IH08 } = lecturas
+  const stock = MB52.resultado?.ok ? MB52.resultado.analisis : null
+  const consumo = MB51.resultado?.ok ? MB51.resultado.analisis : null
+  const ordenes = IW39.resultado?.ok ? IW39.resultado.analisis : null
+  const equipos = IH08.resultado?.ok ? IH08.resultado.analisis : null
+  const gasto = useMemo(
+    () => (stock && consumo && ordenes && equipos ? cruzaGastoPorMaquina(consumo, ordenes, equipos, stock) : undefined),
+    [stock, consumo, ordenes, equipos],
+  )
+
+  const reportes = ['MB52', 'MB51', 'IW39', 'IH08'] as const
+  const faltan = reportes.filter((r) => !lecturas[r].carga)
+  if (faltan.length > 0) return <p className="text-body">{`Para ver el gasto por máquina, sube en Archivos: ${faltan.join(', ')}.`}</p>
+  for (const r of reportes) {
+    const { error, resultado } = lecturas[r]
+    if (error) return <MensajeError>{`No pude leer el ${r}: ${error}`}</MensajeError>
+    if (resultado?.ok === false) return <ErrorColumnasVista reporte={r} faltan={resultado.faltan} />
+  }
+  if (gasto === undefined || !consumo || !ordenes) return <Cargando />
+  if (gasto === null) return <MensajeError>El MB51 no trae la orden o el importe en una sola moneda: no se puede calcular el gasto.</MensajeError>
+
+  return (
+    <GastoPorMaquinaVista
+      gasto={gasto}
+      areas={ordenes.areas}
+      moneda={consumo.moneda}
+      desde={consumo.desde}
+      hasta={consumo.hasta}
+      porActualizar={reportes.filter((r) => lecturas[r].porActualizar)}
+    />
+  )
+}
+
+type VistaGlobal = 'bodega' | 'maquinas'
+
 export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const { cargas, error } = useCargasSap()
   const [pestana, setPestana] = useState<Pestana>('MB52')
@@ -131,12 +200,24 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const vigente = (r: ReporteSap) => estadoReporte(r, lista, hoyIso)
   // Una vez pedido queda pedido: volver a la pestaña no relee Firestore.
   const [pedirMb51, setPedirMb51] = useState(false)
+  const [pedirIw39, setPedirIw39] = useState(false)
+  const [pedirIh08, setPedirIh08] = useState(false)
+  const [vistaGlobal, setVistaGlobal] = useState<VistaGlobal>('bodega')
   const mb52 = useAnalisis(vigente('MB52'), true, analizaMb52)
   const mb51 = useAnalisis(vigente('MB51'), pedirMb51, analizaMb51)
+  const iw39 = useAnalisis(vigente('IW39'), pedirIw39, analizaIw39)
+  const ih08 = useAnalisis(vigente('IH08'), pedirIh08, analizaIh08)
 
   const cambiaPestana = (p: Pestana) => {
     setPestana(p)
     if (p === 'global' || p === 'MB51') setPedirMb51(true)
+    if (p === 'IW39') setPedirIw39(true)
+  }
+  const cambiaVistaGlobal = (v: VistaGlobal) => {
+    setVistaGlobal(v)
+    if (v !== 'maquinas') return
+    setPedirIw39(true)
+    setPedirIh08(true)
   }
 
   if (cargas === null && error === null) {
@@ -148,8 +229,8 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
     MB52: mb52.carga !== null,
     MB51: mb51.carga !== null,
     IW29: vigente('IW29').vigente !== null,
-    IW39: vigente('IW39').vigente !== null,
-    IH08: vigente('IH08').vigente !== null,
+    IW39: iw39.carga !== null,
+    IH08: ih08.carga !== null,
   }
 
   return (
@@ -166,15 +247,30 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
 
       {pestana === 'global' && (
         <>
-          <ContenidoCruce mb52={mb52} mb51={mb51} />
-          <GlobalAnalisisVista cargados={cargados} />
+          <SegmentedControl<VistaGlobal>
+            className="w-fit"
+            ariaLabel="Vista global"
+            value={vistaGlobal}
+            onChange={cambiaVistaGlobal}
+            segments={[{ value: 'bodega', label: 'Bodega' }, { value: 'maquinas', label: 'Máquinas' }]}
+            ajustado
+          />
+          {vistaGlobal === 'maquinas' ? (
+            <ContenidoMaquinas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08 }} />
+          ) : (
+            <>
+              <ContenidoCruce mb52={mb52} mb51={mb51} />
+              <GlobalAnalisisVista cargados={cargados} />
+            </>
+          )}
         </>
       )}
       {pestana === 'MB52' && (
         <ContenidoMb52 lectura={mb52} hayMb51={cargados.MB51} onIrArchivos={onIrArchivos} />
       )}
       {pestana === 'MB51' && <ContenidoMb51 lectura={mb51} />}
-      {pestana !== 'global' && pestana !== 'MB52' && pestana !== 'MB51' && (
+      {pestana === 'IW39' && <ContenidoIw39 lectura={iw39} />}
+      {(pestana === 'IW29' || pestana === 'IH08') && (
         <ReporteSinAnalisisVista reporte={pestana} carga={vigente(pestana).vigente} />
       )}
     </div>

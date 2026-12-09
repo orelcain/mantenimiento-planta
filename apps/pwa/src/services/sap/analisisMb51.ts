@@ -55,6 +55,16 @@ export interface ConsumoMes {
   valorOrdenes: number | null
 }
 
+/** Consumo neto de un material en una orden. */
+export interface ConsumoOrden {
+  orden: string
+  material: string
+  descripcion: string
+  unidad: string
+  cantidad: number
+  valor: number
+}
+
 export interface AnalisisMb51 {
   movimientos: number
   /** Primera y última fecha contable del archivo. */
@@ -67,6 +77,8 @@ export interface AnalisisMb51 {
   porMes: ConsumoMes[]
   /** Materiales con salidas o devoluciones de consumo, de mayor a menor valor neto. */
   materiales: ConsumoMaterial[]
+  /** Consumo cargado a órdenes, una entrada por orden y material. Sus valores solo valen si `consumoOrdenes` no es null. */
+  porOrden: ConsumoOrden[]
   /** Todo material con algún movimiento, de cualquier clase. */
   conMovimiento: ReadonlySet<string>
   filasExcluidas: number
@@ -122,6 +134,7 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
   const conMovimiento = new Set<string>()
   const porMaterial = new Map<string, Acumulado>()
   const meses = new Map<string, { valor: number; valorOrdenes: number }>()
+  const porOrden = new Map<string, ConsumoOrden>()
   const otrasClases = new Set<string>()
   let desde: string | null = null
   let hasta: string | null = null
@@ -169,7 +182,8 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
     }
 
     const valor = importe.ok ? -importe.n : 0
-    const valorOrden = celda(fila, iOrden) === '' ? 0 : valor
+    const orden = celda(fila, iOrden)
+    const valorOrden = orden === '' ? 0 : valor
     consumo += valor
     consumoOrdenes += valorOrden
 
@@ -190,6 +204,16 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
       if (cantidad.n < 0 && fecha !== null) acum.dias.add(fecha)
     }
     porMaterial.set(material, acum)
+
+    if (orden !== '') {
+      const clave = `${orden}|${material}`
+      const c = porOrden.get(clave) ?? {
+        orden, material, descripcion: celda(fila, iDescripcion), unidad: celda(fila, iUnidad), cantidad: 0, valor: 0,
+      }
+      c.valor += valor
+      if (cantidad.ok) c.cantidad -= cantidad.n
+      porOrden.set(clave, c)
+    }
 
     if (fecha !== null) {
       const mes = meses.get(fecha.slice(0, 7)) ?? { valor: 0, valorOrdenes: 0 }
@@ -259,6 +283,7 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
       compras: enValor(compras),
       porMes,
       materiales,
+      porOrden: [...porOrden.values()],
       conMovimiento,
       filasExcluidas,
       celdasInvalidas,

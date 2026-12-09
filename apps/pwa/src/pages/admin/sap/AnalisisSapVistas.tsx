@@ -3,7 +3,7 @@
  * - `AnalisisMb52Vista`: lo que sale del MB52 (cifras, barras por tipo, tabla de materiales con filtros).
  * - `AnalisisMb51Vista`: consumo del MB51 (cifras, barras por mes, tabla de materiales).
  * - `CruceStockConsumoVista`: MB52 × MB51, repuestos en cero que se usan y stock sin movimiento.
- * - `ReporteSinAnalisisVista`: IW29, IW39, IH08 (o MB51 sin cargar) hasta que haya análisis para ellos. Sin cifras inventadas.
+ * - `ReporteSinAnalisisVista`: IW29, IH08 (o MB51 e IW39 sin cargar) hasta que haya análisis para ellos. Sin cifras inventadas.
  * - `GlobalAnalisisVista`: qué cruces entre reportes son posibles y qué reporte falta para cada uno.
  */
 import { useState } from 'react'
@@ -12,22 +12,9 @@ import type { AnalisisMb51, ConsumoMaterial } from '@/services/sap/analisisMb51'
 import type { AnalisisMb52, MaterialStock } from '@/services/sap/analisisMb52'
 import { DIAS_SALIDA_PRIORITARIO, type CruceStockConsumo, type RepuestoEnCero } from '@/services/sap/cruceStockConsumo'
 import { normaliza, REPORTE_INFO, type CargaSap, type ReporteSap } from '@/services/sap/sapCarga'
+import { cifra, conUnidad, fechaCorta, valorConMoneda } from './formatoSap'
 
 const MOSTRAR_POR_VEZ = 50
-
-function cifra(n: number): string {
-  return n.toLocaleString('es-CL', { maximumFractionDigits: 0 })
-}
-
-function fechaCorta(iso: string): string {
-  const [y, m, d] = iso.split('-')
-  return `${d}-${m}-${y}`
-}
-
-function valorConMoneda(valor: number, moneda: string | null): string {
-  const numero = cifra(valor)
-  return moneda ? `${moneda} ${numero}` : numero
-}
 
 /* ---------------------------------------------------------------- MB52 */
 
@@ -47,7 +34,7 @@ export interface AnalisisMb52VistaProps {
   hayMb51: boolean
 }
 
-function Cifra({ valor, detalle }: { valor: string; detalle: string }) {
+export function Cifra({ valor, detalle }: { valor: string; detalle: string }) {
   return (
     <div className="min-w-0 space-y-1 rounded-card bg-card p-4">
       <p className="text-stat tabular-nums text-foreground">{valor}</p>
@@ -225,7 +212,7 @@ export function SinCargaMb52Vista({ onIrArchivos }: { onIrArchivos: () => void }
 }
 
 /** El archivo no trae las columnas que hacen falta para el análisis. */
-export function ErrorColumnasVista({ reporte, faltan }: { reporte: 'MB52' | 'MB51'; faltan: string[] }) {
+export function ErrorColumnasVista({ reporte, faltan }: { reporte: Exclude<ReporteSap, 'OTRO'>; faltan: string[] }) {
   return (
     <p role="alert" className="text-footnote text-ink-crit">
       {`Al archivo ${reporte} le faltan columnas: ${faltan.join(', ')}. Vuelve a exportarlo desde SAP con esas columnas.`}
@@ -236,10 +223,6 @@ export function ErrorColumnasVista({ reporte, faltan }: { reporte: 'MB52' | 'MB5
 /* ---------------------------------------------------------------- MB51 */
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
-
-function conUnidad(n: number, unidad: string): string {
-  return `${n.toLocaleString('es-CL', { maximumFractionDigits: 2 })} ${unidad}`.trim()
-}
 
 function valorOTexto(valor: number | null): string {
   return valor === null ? 'Sin valor' : cifra(valor)
@@ -606,17 +589,18 @@ export function ReporteSinAnalisisVista({ reporte, carga }: { reporte: Exclude<R
 
 export type CargadosAnalisis = Record<'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08', boolean>
 
-const CRUCE_LISTO = 'Stock + consumo'
+/** Cruces ya construidos: solo se listan mientras les falte un reporte. */
+const CRUCES_LISTOS = new Set(['Stock + consumo', 'Consumo + órdenes + equipos'])
 
 const CRUCES: { nombre: string; responde: string; requiere: (keyof CargadosAnalisis)[] }[] = [
-  { nombre: CRUCE_LISTO, responde: 'Stock por agotarse', requiere: ['MB52', 'MB51'] },
-  { nombre: 'Consumo + órdenes + equipos', responde: 'Repuestos por máquina', requiere: ['MB51', 'IW39', 'IH08'] },
+  { nombre: 'Stock + consumo', responde: 'Stock por agotarse', requiere: ['MB52', 'MB51'] },
+  { nombre: 'Consumo + órdenes + equipos', responde: 'Repuestos por máquina', requiere: ['MB52', 'MB51', 'IW39', 'IH08'] },
   { nombre: 'Órdenes + avisos + equipos', responde: 'Costo y fallas por equipo', requiere: ['IW39', 'IW29', 'IH08'] },
 ]
 
-/** Cruces por construir. El de stock y consumo ya existe: solo aparece mientras le falte un reporte. */
+/** Cruces por construir, más los construidos a los que les falta un reporte. */
 export function GlobalAnalisisVista({ cargados }: { cargados: CargadosAnalisis }) {
-  const pendientes = CRUCES.filter((c) => c.nombre !== CRUCE_LISTO || !c.requiere.every((r) => cargados[r]))
+  const pendientes = CRUCES.filter((c) => !CRUCES_LISTOS.has(c.nombre) || !c.requiere.every((r) => cargados[r]))
   return (
     <section className="min-w-0 space-y-4 rounded-card bg-card p-4">
       <div className="space-y-1">

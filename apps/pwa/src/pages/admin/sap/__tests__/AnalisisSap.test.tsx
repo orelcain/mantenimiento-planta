@@ -11,6 +11,13 @@ const FILAS: Record<string, string[][]> = {
   MB51: [1, 2, 3].map((d) => ['1002', '261', `2030-03-0${d}`, '-1', '-5', 'USD', '9001']),
 }
 
+const COL39 = ['Orden', 'Clase de orden', 'Texto breve', 'Status sistema', 'Equipo', 'Descripción', 'Ubicac.técnica', 'Descripción (2)', 'Fe.inic.extrema', 'Fe.fin extrema']
+const COL08 = ['Equipo', 'Descripción', 'Ubicac.técnica', 'Equipo superior']
+FILAS.IW39 = [
+  ['9001', 'ZA30', 'CAMBIO DE PIEZA', 'LIB. NOTI', '52', 'BOMBA INVENTADA', 'X-Y-Z-NORTE', 'PLANTA NORTE', '2030-03-01', '2030-03-02'],
+]
+FILAS.IH08 = [['51', 'MÁQUINA INVENTADA', 'X-Y-Z-NORTE', ''], ['52', 'BOMBA INVENTADA', 'X-Y-Z-NORTE', '51']]
+
 const datos = vi.hoisted(() => ({ cargas: [] as unknown[], pedidas: new Set<string>() }))
 
 vi.mock('@/services/sap/sapCarga.service', () => ({
@@ -24,7 +31,7 @@ vi.mock('@/services/sap/sapCarga.service', () => ({
 
 import { AnalisisSap } from '../AnalisisSap'
 
-function carga(reporte: 'MB52' | 'MB51', columnas: string[]): CargaSap {
+function carga(reporte: 'MB52' | 'MB51' | 'IW39' | 'IH08', columnas: string[]): CargaSap {
   return {
     id: reporte, reporte, archivo: 'prueba.xlsx', hoja: 'H', columnas, totalFilas: 3, totalPartes: 1,
     huella: reporte, datosAl: '2030-03-05', subidaPor: 'u', subidaEnMs: 1, estado: 'lista',
@@ -51,6 +58,33 @@ describe('AnalisisSap', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
     expect(screen.getByText('PIEZA AGOTADA')).toBeTruthy()
     expect(screen.getByText('PIEZA QUIETA')).toBeTruthy()
+  })
+
+  it('Global → Máquinas lee órdenes y equipos, y suma el gasto en la máquina principal', () => {
+    datos.cargas = [carga('MB52', COL52), carga('MB51', COL51), carga('IW39', COL39), carga('IH08', COL08)]
+    render(<AnalisisSap onIrArchivos={() => {}} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
+    expect(datos.pedidas.has('IW39')).toBe(false)
+    fireEvent.click(screen.getByRole('tab', { name: 'Máquinas' }))
+    expect([...datos.pedidas].sort()).toEqual(['IH08', 'IW39', 'MB51', 'MB52'])
+    expect(screen.getByText('MÁQUINA INVENTADA · Norte')).toBeTruthy()
+    expect(screen.getAllByText('En cero').length).toBe(2) // el filtro y la pieza agotada
+  })
+
+  it('Máquinas dice qué reportes faltan', () => {
+    render(<AnalisisSap onIrArchivos={() => {}} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Máquinas' }))
+    expect(screen.getByText('Para ver el gasto por máquina, sube en Archivos: IW39, IH08.')).toBeTruthy()
+  })
+
+  it('IW39 muestra la orden atrasada con sus días', () => {
+    datos.cargas = [carga('MB52', COL52), carga('IW39', COL39)]
+    render(<AnalisisSap onIrArchivos={() => {}} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'IW39 Órdenes' }))
+    expect(screen.getByText('CAMBIO DE PIEZA')).toBeTruthy()
+    expect(screen.getByText('3 días')).toBeTruthy()
+    expect(screen.getByText('Trabajo notificado')).toBeTruthy()
   })
 
   it('Global sin MB51 no muestra el cruce y dice qué falta', () => {
