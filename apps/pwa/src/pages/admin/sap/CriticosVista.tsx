@@ -528,7 +528,7 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
       style={estiloSuperficie}
       className="min-w-0 scroll-mt-24 overflow-hidden rounded-card bg-card"
     >
-      <div ref={desplaza} onScroll={alto !== null ? alDesplazar : undefined} className={cn('min-w-0', alto !== null && 'h-full overflow-y-auto')}>
+      <div ref={desplaza} onScroll={alto !== null ? alDesplazar : undefined} className={cn('min-w-0', alto !== null && 'h-full overflow-y-auto lg:pb-16')}>
         <header ref={cabecera} className={cn('border-b border-border bg-card px-4 pt-1 lg:px-7', alto !== null && 'sticky top-0 z-10', recoge ? 'lg:pt-2' : 'lg:pt-3')}>
           <button type="button" onClick={onVolver} className="-ml-1.5 flex min-h-[44px] items-center gap-0.5 text-body text-primary">
             <ChevronLeft aria-hidden="true" className="h-5 w-5" />
@@ -727,7 +727,7 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
           )}
         </section>
 
-        <section id={`s-ent-${material}`} aria-label="Entradas a bodega" className="min-w-0 border-t border-border px-4 pb-7 pt-5 lg:px-7 lg:pb-20 lg:pt-6">
+        <section id={`s-ent-${material}`} aria-label="Entradas a bodega" className="min-w-0 border-t border-border px-4 pb-7 pt-5 lg:px-7 lg:pt-6">
           <h4 className="text-headline">Entradas a bodega</h4>
           {f.entradas.length === 0 ? (
             <p className="mt-1 text-footnote text-muted-foreground">No entró en el período.</p>

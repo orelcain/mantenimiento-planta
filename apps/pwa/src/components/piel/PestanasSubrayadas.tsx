@@ -70,41 +70,41 @@ export function PestanasSubrayadas<T extends string>({ value, onChange, grupos, 
 
   let i = -1
   return (
-    <div
-      ref={fila}
-      className={cn('flex min-w-0 items-stretch gap-6 overflow-x-auto border-b border-border [scrollbar-width:none] lg:gap-6 min-[1700px]:gap-7 [&::-webkit-scrollbar]:hidden', className)}
-    >
-      <div role="tablist" aria-label={ariaLabel} className="flex items-stretch gap-6 lg:gap-6 min-[1700px]:gap-7">
-        {grupos.map((grupo, g) => (
-          <div key={g} className="flex items-stretch gap-[18px] min-[1700px]:gap-[22px]">
-            {g > 0 && <span aria-hidden="true" className="my-2.5 w-px shrink-0 self-stretch bg-border" />}
-            {grupo.map((p) => {
-              i += 1
-              const idx = i
-              const on = idx === elegida
-              return (
-                <button
-                  key={p.value}
-                  ref={(el) => { botones.current[idx] = el }}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  tabIndex={on ? 0 : -1}
-                  onClick={() => onChange(p.value)}
-                  onKeyDown={(e) => alTeclear(e, idx)}
-                  className={clasePestanaSubrayada(on)}
-                >
-                  {/* El espacio va dentro del texto: así el nombre accesible es «MB52 Stock», no «MB52Stock». */}
-                  {p.codigo && <span className="whitespace-pre font-mono text-footnote font-normal text-foreground/40">{`${p.codigo} `}</span>}
-                  {p.label}
-                  {p.cuenta != null && <span className="whitespace-pre font-mono text-footnote tabular-nums">{` ${p.cuenta}`}</span>}
-                </button>
-              )
-            })}
-          </div>
-        ))}
+    <div className={cn('flex min-w-0 items-stretch', className)}>
+      {/* Solo las pestañas se desplazan: lo de la derecha (p. ej. «Archivos ›») queda siempre a la vista. */}
+      <div ref={fila} className="min-w-0 flex-1 overflow-x-auto border-b border-border [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div role="tablist" aria-label={ariaLabel} className="flex w-max items-stretch gap-6 min-[1700px]:gap-7">
+          {grupos.map((grupo, g) => (
+            <div key={g} className="flex items-stretch gap-[18px] min-[1700px]:gap-[22px]">
+              {g > 0 && <span aria-hidden="true" className="my-2.5 w-px shrink-0 self-stretch bg-border" />}
+              {grupo.map((p) => {
+                i += 1
+                const idx = i
+                const on = idx === elegida
+                return (
+                  <button
+                    key={p.value}
+                    ref={(el) => { botones.current[idx] = el }}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    tabIndex={on ? 0 : -1}
+                    onClick={() => onChange(p.value)}
+                    onKeyDown={(e) => alTeclear(e, idx)}
+                    className={clasePestanaSubrayada(on)}
+                  >
+                    {/* El espacio va dentro del texto: así el nombre accesible es «MB52 Stock», no «MB52Stock». */}
+                    {p.codigo && <span className="whitespace-pre font-mono text-footnote font-normal text-foreground/40">{`${p.codigo} `}</span>}
+                    {p.label}
+                    {p.cuenta != null && <span className="whitespace-pre font-mono text-footnote tabular-nums">{` ${p.cuenta}`}</span>}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </div>
       </div>
-      {derecha && <div className="ml-auto hidden shrink-0 items-center lg:flex">{derecha}</div>}
+      {derecha && <div className="hidden shrink-0 items-center border-b border-border pl-6 lg:flex">{derecha}</div>}
     </div>
   )
 }
