@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react'
 import { SegmentedControl } from '@/components/piel'
 import { analizaIh08, type ResultadoIh08 } from '@/services/sap/analisisIh08'
+import { analizaIw29, resumeAvisos, type ResultadoIw29 } from '@/services/sap/analisisIw29'
 import { analizaIw39, resumeOrdenes, type ResultadoIw39 } from '@/services/sap/analisisIw39'
 import { analizaMb51, type ResultadoMb51 } from '@/services/sap/analisisMb51'
 import { analizaMb52, type ResultadoMb52 } from '@/services/sap/analisisMb52'
@@ -23,7 +24,7 @@ import {
   SinCargaMb52Vista,
   type CargadosAnalisis,
 } from './AnalisisSapVistas'
-import { GastoPorMaquinaVista, OrdenesVista } from './MaquinasOrdenesVistas'
+import { AvisosVista, GastoPorMaquinaVista, OrdenesVista } from './MaquinasOrdenesVistas'
 
 type Pestana = 'global' | 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
 
@@ -31,7 +32,7 @@ const PESTANAS: { value: Pestana; label: string }[] = [
   { value: 'global', label: 'Global' },
   { value: 'MB52', label: 'MB52 Stock' },
   { value: 'MB51', label: 'MB51 Consumo' },
-  { value: 'IW29', label: 'IW29' },
+  { value: 'IW29', label: 'IW29 Avisos' },
   { value: 'IW39', label: 'IW39 Órdenes' },
   { value: 'IH08', label: 'IH08' },
 ]
@@ -148,6 +149,37 @@ function ContenidoIw39({ lectura: { carga, porActualizar, error, resultado } }: 
   )
 }
 
+/** Avisos: IW29 + IH08 (máquina principal). El IW39 solo se usa si ya se leyó, para la nota de órdenes fuera. */
+function ContenidoIw29({ iw29, ih08, iw39 }: { iw29: Lectura<ResultadoIw29>; ih08: Lectura<ResultadoIh08>; iw39: Lectura<ResultadoIw39> }) {
+  const analisis = iw29.resultado?.ok ? iw29.resultado.analisis : null
+  const equipos = ih08.resultado?.ok ? ih08.resultado.analisis : null
+  const ordenes = iw39.resultado?.ok ? iw39.resultado.analisis.ordenes : null
+  const datosAl = iw29.carga?.datosAl
+  const sinIh08 = !ih08.carga || ih08.error !== null || ih08.resultado?.ok === false
+  const resumen = useMemo(
+    () => (analisis && datosAl && (equipos || sinIh08) ? resumeAvisos(analisis, datosAl, equipos, ordenes) : null),
+    [analisis, datosAl, equipos, sinIh08, ordenes],
+  )
+
+  if (!iw29.carga) return <ReporteSinAnalisisVista reporte="IW29" carga={null} />
+  if (iw29.error) return <MensajeError>{`No pude leer el IW29: ${iw29.error}`}</MensajeError>
+  if (iw29.resultado?.ok === false) return <ErrorColumnasVista reporte="IW29" faltan={iw29.resultado.faltan} />
+  if (!analisis || !resumen) return <Cargando />
+
+  return (
+    <>
+      {sinIh08 && <p className="text-footnote text-muted-foreground">Sin el IH08 los avisos se agrupan por equipo, no por máquina principal.</p>}
+      <AvisosVista
+        resumen={resumen}
+        areas={analisis.areas}
+        advertencias={analisis.advertencias}
+        datosAl={iw29.carga.datosAl}
+        porActualizar={iw29.porActualizar}
+      />
+    </>
+  )
+}
+
 interface LecturasMaquinas {
   MB52: Lectura<ResultadoMb52>
   MB51: Lectura<ResultadoMb51>
@@ -202,16 +234,22 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const [pedirMb51, setPedirMb51] = useState(false)
   const [pedirIw39, setPedirIw39] = useState(false)
   const [pedirIh08, setPedirIh08] = useState(false)
+  const [pedirIw29, setPedirIw29] = useState(false)
   const [vistaGlobal, setVistaGlobal] = useState<VistaGlobal>('bodega')
   const mb52 = useAnalisis(vigente('MB52'), true, analizaMb52)
   const mb51 = useAnalisis(vigente('MB51'), pedirMb51, analizaMb51)
   const iw39 = useAnalisis(vigente('IW39'), pedirIw39, analizaIw39)
   const ih08 = useAnalisis(vigente('IH08'), pedirIh08, analizaIh08)
+  const iw29 = useAnalisis(vigente('IW29'), pedirIw29, analizaIw29)
 
   const cambiaPestana = (p: Pestana) => {
     setPestana(p)
     if (p === 'global' || p === 'MB51') setPedirMb51(true)
     if (p === 'IW39') setPedirIw39(true)
+    if (p === 'IW29') {
+      setPedirIw29(true)
+      setPedirIh08(true)
+    }
   }
   const cambiaVistaGlobal = (v: VistaGlobal) => {
     setVistaGlobal(v)
@@ -228,7 +266,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const cargados: CargadosAnalisis = {
     MB52: mb52.carga !== null,
     MB51: mb51.carga !== null,
-    IW29: vigente('IW29').vigente !== null,
+    IW29: iw29.carga !== null,
     IW39: iw39.carga !== null,
     IH08: ih08.carga !== null,
   }
@@ -270,7 +308,8 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
       )}
       {pestana === 'MB51' && <ContenidoMb51 lectura={mb51} />}
       {pestana === 'IW39' && <ContenidoIw39 lectura={iw39} />}
-      {(pestana === 'IW29' || pestana === 'IH08') && (
+      {pestana === 'IW29' && <ContenidoIw29 iw29={iw29} ih08={ih08} iw39={iw39} />}
+      {pestana === 'IH08' && (
         <ReporteSinAnalisisVista reporte={pestana} carga={vigente(pestana).vigente} />
       )}
     </div>
