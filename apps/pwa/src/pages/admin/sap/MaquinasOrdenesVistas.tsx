@@ -288,13 +288,10 @@ export function OrdenesVista({ resumen: r, areas, avisos, datosAl, porActualizar
         <Cifra valor={cifra(r.sinEquipo)} detalle={`sin equipo, de ${cifra(r.total)} órdenes ${r.anio}`} />
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-footnote text-muted-foreground">
-        <Pill tone="warning">Por confirmar</Pill>
-        <p>
-          {`${CLASE_CORRECTIVA} correctiva, ${CLASE_PREVENTIVA} preventiva, ${CLASE_MEJORA} mejora (${cifra(r.mejoras)} en ${r.anio}).`}
-          {r.otras > 0 && ` Otras clases: ${cifra(r.otras)}.`}
-        </p>
-      </div>
+      <p className="text-footnote tabular-nums text-muted-foreground">
+        {`Proyectos y mejoras (${CLASE_MEJORA}) en ${r.anio}: ${cifra(r.mejoras)}.`}
+        {r.otras > 0 && ` Otras clases: ${cifra(r.otras)}.`}
+      </p>
 
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
         <section aria-label="Órdenes por máquina" className="min-w-0 space-y-2 rounded-card bg-card p-4">

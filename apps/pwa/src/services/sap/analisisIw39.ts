@@ -15,7 +15,7 @@ const ABIERTA = ['CRTD', 'ABIE', 'LIB.']
 const NO_ABIERTA = ['CTEC', 'CERR', 'BLOQ']
 const NIVELES_AREA = 4
 
-/** Significado de las clases de orden. PROPUESTO por los textos de las órdenes: falta que se apruebe. */
+/** Clases de orden, según las notas de capacitación de SAP. ZA32 = proyectos y mejoras. */
 export const CLASE_CORRECTIVA = 'ZA30'
 export const CLASE_PREVENTIVA = 'ZA31'
 export const CLASE_MEJORA = 'ZA32'
