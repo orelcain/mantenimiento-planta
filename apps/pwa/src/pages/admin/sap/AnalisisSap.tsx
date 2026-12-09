@@ -12,6 +12,9 @@ import { analizaMb51, type ResultadoMb51 } from '@/services/sap/analisisMb51'
 import { analizaMb52, type ResultadoMb52 } from '@/services/sap/analisisMb52'
 import { cruzaStockConsumo } from '@/services/sap/cruceStockConsumo'
 import { cruzaGastoPorMaquina } from '@/services/sap/gastoPorMaquina'
+import { filasEnPeriodo, periodoDe, type Periodo } from '@/services/sap/periodoSap'
+import { correctivosPorMaquina, paradasSinResolver, repuestosCriticosEnCero } from '@/services/sap/preguntasSap'
+import { fechaCorta } from './formatoSap'
 import { estadoReporte, fechaLocalIso, type CargaSap, type ReporteSap } from '@/services/sap/sapCarga'
 import { useCargasSap, useFilasCarga } from '@/services/sap/sapCarga.service'
 import {
@@ -37,6 +40,14 @@ const PESTANAS: { value: Pestana; label: string }[] = [
   { value: 'IH08', label: 'IH08 Equipos' },
 ]
 
+/** Fecha propia de cada reporte para el período (IW39 lo aplica en su resumen: sus atrasadas pueden ser de antes). */
+const FECHA_IW29 = ['fe.notif.', 'fecha de aviso', 'fecha aviso'] as const
+const FECHA_MB51 = ['fecha contabiliz.', 'fecha contabilizacion', 'fecha de contabilizacion'] as const
+/** Reporte cuya «datos al» fija el período que se muestra en cada pestaña. */
+const REPORTE_PERIODO: Record<Pestana, ReporteSap> = { global: 'MB51', MB52: 'MB52', MB51: 'MB51', IW29: 'IW29', IW39: 'IW39', IH08: 'IW39' }
+
+const textoPeriodo = (p: Periodo) => `del ${fechaCorta(p.desde)} al ${fechaCorta(p.hasta)}`
+
 interface AnalisisSapProps {
   onIrArchivos: () => void
 }
@@ -58,11 +69,20 @@ function useAnalisis<R>(
   vigencia: ReturnType<typeof estadoReporte>,
   pedir: boolean,
   analiza: (columnas: readonly string[], filas: readonly string[][]) => R,
+  /** Columna de fecha (variantes) que deja solo las filas del período; sin ella, todo el archivo. */
+  fechaPeriodo?: readonly string[],
 ): Lectura<R> {
   const carga = vigencia.vigente
   const { filas, error } = useFilasCarga(pedir ? carga : null)
   const columnas = carga?.columnas
-  const resultado = useMemo(() => (columnas && filas ? analiza(columnas, filas) : null), [columnas, filas, analiza])
+  const datosAl = carga?.datosAl
+  const resultado = useMemo(
+    () =>
+      columnas && filas
+        ? analiza(columnas, fechaPeriodo && datosAl ? filasEnPeriodo(columnas, filas, fechaPeriodo, periodoDe(datosAl)) : filas)
+        : null,
+    [columnas, filas, analiza, fechaPeriodo, datosAl],
+  )
   return { carga, porActualizar: vigencia.estado === 'por-actualizar', error, resultado }
 }
 
@@ -160,6 +180,7 @@ function ContenidoIw29({ iw29, ih08, iw39 }: { iw29: Lectura<ResultadoIw29>; ih0
     () => (analisis && datosAl && (equipos || sinIh08) ? resumeAvisos(analisis, datosAl, equipos, ordenes) : null),
     [analisis, datosAl, equipos, sinIh08, ordenes],
   )
+  const paradas = useMemo(() => (analisis && ordenes ? paradasSinResolver(analisis.avisos, ordenes) : null), [analisis, ordenes])
 
   if (!iw29.carga) return <ReporteSinAnalisisVista reporte="IW29" carga={null} />
   if (iw29.error) return <MensajeError>{`No pude leer el IW29: ${iw29.error}`}</MensajeError>
@@ -175,6 +196,7 @@ function ContenidoIw29({ iw29, ih08, iw39 }: { iw29: Lectura<ResultadoIw29>; ih0
         advertencias={analisis.advertencias}
         datosAl={iw29.carga.datosAl}
         porActualizar={iw29.porActualizar}
+        paradasSinResolver={paradas}
       />
     </>
   )
@@ -189,13 +211,13 @@ function ContenidoIh08({ ih08, iw29, iw39 }: { ih08: Lectura<ResultadoIh08>; iw2
   const fuera = (l: Lectura<{ ok: boolean }>) => !l.carga || l.error !== null || l.resultado?.ok === false
   const sinIw29 = fuera(iw29)
   const sinIw39 = fuera(iw39)
-  const anio = (iw39.carga?.datosAl ?? ih08.carga?.datosAl ?? '').slice(0, 4)
+  const datosAl = iw39.carga?.datosAl ?? ih08.carga?.datosAl ?? ''
   const resumen = useMemo(
     () =>
       equipos && (avisos || sinIw29) && (ordenes || sinIw39)
-        ? resumeEquipos(equipos, avisos?.avisos ?? null, ordenes?.ordenes ?? null, anio)
+        ? resumeEquipos(equipos, avisos?.avisos ?? null, ordenes?.ordenes ?? null, periodoDe(datosAl))
         : null,
-    [equipos, avisos, ordenes, sinIw29, sinIw39, anio],
+    [equipos, avisos, ordenes, sinIw29, sinIw39, datosAl],
   )
 
   if (!ih08.carga) return <ReporteSinAnalisisVista reporte="IH08" carga={null} />
@@ -208,7 +230,7 @@ function ContenidoIh08({ ih08, iw29, iw39 }: { ih08: Lectura<ResultadoIh08>; iw2
       resumen={resumen}
       areas={avisos?.areas ?? ordenes?.areas ?? new Map()}
       datosAl={ih08.carga.datosAl}
-      periodo={`de ${anio}`}
+      periodo={textoPeriodo(periodoDe(datosAl))}
       porActualizar={[...(ih08.porActualizar ? ['IH08'] : []), ...(iw29.porActualizar ? ['IW29'] : []), ...(iw39.porActualizar ? ['IW39'] : [])]}
       faltan={[...(sinIw29 ? ['IW29'] : []), ...(sinIw39 ? ['IW39'] : [])]}
     />
@@ -220,6 +242,8 @@ interface LecturasMaquinas {
   MB51: Lectura<ResultadoMb51>
   IW39: Lectura<ResultadoIw39>
   IH08: Lectura<ResultadoIh08>
+  /** Opcional: sin él no hay orden «Más correctivos» por avisos. */
+  IW29: Lectura<ResultadoIw29>
 }
 
 /** Gasto por máquina: necesita los cuatro reportes. */
@@ -233,6 +257,13 @@ function ContenidoMaquinas({ lecturas }: { lecturas: LecturasMaquinas }) {
     () => (stock && consumo && ordenes && equipos ? cruzaGastoPorMaquina(consumo, ordenes, equipos, stock) : undefined),
     [stock, consumo, ordenes, equipos],
   )
+  const avisos = lecturas.IW29.resultado?.ok ? lecturas.IW29.resultado.analisis.avisos : null
+  const datosAlOrdenes = IW39.carga?.datosAl
+  const correctivos = useMemo(
+    () => (ordenes && equipos && datosAlOrdenes ? correctivosPorMaquina(avisos ?? [], ordenes.ordenes, equipos, periodoDe(datosAlOrdenes)) : null),
+    [avisos, ordenes, equipos, datosAlOrdenes],
+  )
+  const criticosEnCero = useMemo(() => (gasto && equipos ? repuestosCriticosEnCero(gasto, equipos) : []), [gasto, equipos])
 
   const reportes = ['MB52', 'MB51', 'IW39', 'IH08'] as const
   const faltan = reportes.filter((r) => !lecturas[r].carga)
@@ -253,6 +284,9 @@ function ContenidoMaquinas({ lecturas }: { lecturas: LecturasMaquinas }) {
       desde={consumo.desde}
       hasta={consumo.hasta}
       porActualizar={reportes.filter((r) => lecturas[r].porActualizar)}
+      correctivos={correctivos}
+      conAvisos={avisos !== null}
+      criticosEnCero={criticosEnCero}
     />
   )
 }
@@ -272,10 +306,10 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const [pedirIw29, setPedirIw29] = useState(false)
   const [vistaGlobal, setVistaGlobal] = useState<VistaGlobal>('bodega')
   const mb52 = useAnalisis(vigente('MB52'), true, analizaMb52)
-  const mb51 = useAnalisis(vigente('MB51'), pedirMb51, analizaMb51)
+  const mb51 = useAnalisis(vigente('MB51'), pedirMb51, analizaMb51, FECHA_MB51)
   const iw39 = useAnalisis(vigente('IW39'), pedirIw39, analizaIw39)
   const ih08 = useAnalisis(vigente('IH08'), pedirIh08, analizaIh08)
-  const iw29 = useAnalisis(vigente('IW29'), pedirIw29, analizaIw29)
+  const iw29 = useAnalisis(vigente('IW29'), pedirIw29, analizaIw29, FECHA_IW29)
 
   const cambiaPestana = (p: Pestana) => {
     setPestana(p)
@@ -284,20 +318,24 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
     if (p === 'IW29' || p === 'IH08') {
       setPedirIw29(true)
       setPedirIh08(true)
+      setPedirIw39(true)
     }
-    if (p === 'IH08') setPedirIw39(true)
   }
   const cambiaVistaGlobal = (v: VistaGlobal) => {
     setVistaGlobal(v)
     if (v !== 'maquinas') return
     setPedirIw39(true)
     setPedirIh08(true)
+    setPedirIw29(true)
   }
 
   if (cargas === null && error === null) {
     return <p className="text-footnote text-muted-foreground">Cargando las cargas…</p>
   }
   if (error) return <MensajeError>{error}</MensajeError>
+
+  const datosAlPestana = vigente(REPORTE_PERIODO[pestana]).vigente?.datosAl
+  const periodoVisible = datosAlPestana ? periodoDe(datosAlPestana) : null
 
   const cargados: CargadosAnalisis = {
     MB52: mb52.carga !== null,
@@ -319,6 +357,10 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
         />
       </div>
 
+      {periodoVisible && pestana !== 'MB52' && (
+        <p className="text-footnote tabular-nums text-muted-foreground">{`Período: ${textoPeriodo(periodoVisible)}`}</p>
+      )}
+
       {pestana === 'global' && (
         <>
           <SegmentedControl<VistaGlobal>
@@ -330,7 +372,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
             ajustado
           />
           {vistaGlobal === 'maquinas' ? (
-            <ContenidoMaquinas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08 }} />
+            <ContenidoMaquinas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} />
           ) : (
             <>
               <ContenidoCruce mb52={mb52} mb51={mb51} />

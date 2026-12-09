@@ -25,6 +25,7 @@ import {
 } from '@/services/sap/analisisIw29'
 import type { GastoMaquina, GastoPorMaquina } from '@/services/sap/gastoPorMaquina'
 import type { CifrasEquipo, MaquinaSap, ResumenEquipos } from '@/services/sap/analisisIh08'
+import type { CorrectivosMaquina, ParadasSinResolver, RepuestoCriticoEnCero } from '@/services/sap/preguntasSap'
 import { Cifra } from './AnalisisSapVistas'
 import { cifra, conUnidad, fechaCorta, valorConMoneda } from './formatoSap'
 
@@ -132,18 +133,34 @@ export interface GastoPorMaquinaVistaProps {
   hasta: string | null
   /** Reportes ya vencidos. */
   porActualizar: string[]
+  /** Correctivos por máquina principal; null mientras no se puedan contar. */
+  correctivos?: ReadonlyMap<string, CorrectivosMaquina> | null
+  /** Si el IW29 está: sin él, los correctivos son solo órdenes ZA30. */
+  conAvisos?: boolean
+  criticosEnCero?: RepuestoCriticoEnCero[]
 }
 
-export function GastoPorMaquinaVista({ gasto: g, areas, moneda, desde, hasta, porActualizar }: GastoPorMaquinaVistaProps) {
+const SIN_CORRECTIVOS: CorrectivosMaquina = { avisosMc: 0, ordenesCorrectivas: 0, paradas: 0 }
+const totalCorrectivos = (c: CorrectivosMaquina) => c.avisosMc + c.ordenesCorrectivas
+
+export function GastoPorMaquinaVista({
+  gasto: g, areas, moneda, desde, hasta, porActualizar, correctivos = null, conAvisos = false, criticosEnCero = [],
+}: GastoPorMaquinaVistaProps) {
+  const [orden, setOrden] = useState<'gasto' | 'correctivos'>('gasto')
   const [area, setArea] = useState(TODAS)
   const [elegida, setElegida] = useState<string | null>(null)
   const detalle = useRef<HTMLElement>(null)
 
   const principales = areasPrincipales(g.maquinas)
-  const visibles = g.maquinas.filter((m) => {
+  const corr = (equipo: string) => correctivos?.get(equipo) ?? SIN_CORRECTIVOS
+  const filtradas = g.maquinas.filter((m) => {
     const a = claveArea(m.ubicacion)
     return area === TODAS || (area === OTRAS ? !principales.includes(a) : a === area)
   })
+  const visibles =
+    orden === 'correctivos' && correctivos
+      ? [...filtradas].sort((x, y) => totalCorrectivos(corr(y.equipo)) - totalCorrectivos(corr(x.equipo)) || y.valor - x.valor)
+      : filtradas
   const maquina = visibles.find((m) => m.equipo === elegida) ?? visibles[0]
   const maximo = Math.max(1, ...visibles.map((m) => m.valor))
 
@@ -178,7 +195,25 @@ export function GastoPorMaquinaVista({ gasto: g, areas, moneda, desde, hasta, po
 
       <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
         <section aria-label="Gasto por máquina" className="min-w-0 space-y-4 rounded-card bg-card p-4">
-          <p className="text-headline">{`Gasto por máquina${moneda ? ` (${moneda})` : ''}`}</p>
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+            <p className="text-headline">{`Gasto por máquina${moneda ? ` (${moneda})` : ''}`}</p>
+            {correctivos && (
+              <SegmentedControl<'gasto' | 'correctivos'>
+                ariaLabel="Orden de las máquinas"
+                value={orden}
+                onChange={setOrden}
+                segments={[{ value: 'gasto', label: 'Más gasto' }, { value: 'correctivos', label: 'Más correctivos' }]}
+                ajustado
+              />
+            )}
+          </div>
+          {orden === 'correctivos' && (
+            <p className="text-footnote text-muted-foreground">
+              {conAvisos
+                ? 'Correctivos = avisos MC (IW29) + órdenes ZA30 (IW39) del período, de la máquina y sus componentes.'
+                : 'Sin el IW29: solo órdenes ZA30 del período.'}
+            </p>
+          )}
           <div className="min-w-0 overflow-x-auto">
             <SegmentedControl<string>
               className="w-fit"
@@ -193,7 +228,7 @@ export function GastoPorMaquinaVista({ gasto: g, areas, moneda, desde, hasta, po
               ajustado
             />
           </div>
-          <ListaPorPartes key={area} filas={visibles} vacio="Ninguna máquina con gasto en esta área.">
+          <ListaPorPartes key={`${area}-${orden}`} filas={visibles} vacio="Ninguna máquina con gasto en esta área.">
             {(m) => (
               <li key={m.equipo}>
                 <button
@@ -210,6 +245,9 @@ export function GastoPorMaquinaVista({ gasto: g, areas, moneda, desde, hasta, po
                         m.equipo,
                         ordenesTexto(m.ordenes),
                         ...(m.equipos.length > 1 ? [`${cifra(m.equipos.length)} equipos`] : []),
+                        ...(orden === 'correctivos'
+                          ? [`${cifra(totalCorrectivos(corr(m.equipo)))} correctivos`, `${cifra(corr(m.equipo).paradas)} con parada`]
+                          : []),
                       ].join(' · ')}
                     </span>
                     <span className="mt-1 block h-1.5" aria-hidden="true">
@@ -237,6 +275,26 @@ export function GastoPorMaquinaVista({ gasto: g, areas, moneda, desde, hasta, po
           )}
         </section>
       </div>
+
+      {criticosEnCero.length > 0 && (
+        <section aria-label="Repuestos de máquinas críticas en cero" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+          <p className="text-headline">Repuestos de máquinas críticas en cero</p>
+          <p className="text-footnote tabular-nums text-muted-foreground">
+            {`${cifra(criticosEnCero.length)} repuestos que usaron máquinas A en el período y hoy están en cero. Primero los que usan más máquinas.`}
+          </p>
+          <ListaPorPartes filas={criticosEnCero} vacio="">
+            {(x) => (
+              <li key={x.material} className="flex items-center gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-subhead">{x.descripcion || x.material}</p>
+                  <p className="break-words text-footnote tabular-nums text-muted-foreground">{`${x.material} · ${x.maquinas.join(', ')}`}</p>
+                </div>
+                <span className="shrink-0 text-subhead tabular-nums">{`${cifra(x.maquinas.length)} ${x.maquinas.length === 1 ? 'máquina' : 'máquinas'}`}</span>
+              </li>
+            )}
+          </ListaPorPartes>
+        </section>
+      )}
 
       {g.ubicaciones.length > 0 && (
         <section aria-label="Consumo sin máquina" className="min-w-0 space-y-2 rounded-card bg-card p-4">
@@ -365,14 +423,17 @@ export interface AvisosVistaProps {
   advertencias: string[]
   datosAl: string
   porActualizar: boolean
+  /** Con «Parada» y sin resolver; null sin el IW39. */
+  paradasSinResolver?: ParadasSinResolver | null
 }
 
 const ESTADO_AVISO: Record<EstadoAviso, string> = { abierto: 'Abierto', tratamiento: 'En tratamiento', cerrado: 'Cerrado', '': '' }
 
 const avisosTexto = (n: number) => `${cifra(n)} ${n === 1 ? 'aviso' : 'avisos'}`
 
-export function AvisosVista({ resumen: r, areas, advertencias, datosAl, porActualizar }: AvisosVistaProps) {
+export function AvisosVista({ resumen: r, areas, advertencias, datosAl, porActualizar, paradasSinResolver = null }: AvisosVistaProps) {
   const [filtro, setFiltro] = useState<'con' | 'sin'>('con')
+  const [pendiente, setPendiente] = useState<'sinOrden' | 'abierta'>('sinOrden')
   const area = (ubicacion: string) => nombreAreaAviso(areas, ubicacion)
   const tipos = TIPOS_AVISO.map((t) => `${t} ${NOMBRE_TIPO[t]} ${cifra(r.porTipo[t])}`)
   if (r.sinPrefijo > 0) tipos.push(`sin prefijo ${cifra(r.sinPrefijo)}`)
@@ -469,6 +530,46 @@ export function AvisosVista({ resumen: r, areas, advertencias, datosAl, porActua
           )}
         </section>
       </div>
+
+      {paradasSinResolver && (
+        <section aria-label="Paradas sin resolver" className="min-w-0 space-y-2 rounded-card bg-card p-4">
+          <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+            <p className="text-headline">Paradas sin resolver</p>
+            <SegmentedControl<'sinOrden' | 'abierta'>
+              ariaLabel="Filtro de paradas sin resolver"
+              value={pendiente}
+              onChange={setPendiente}
+              segments={[
+                { value: 'sinOrden', label: `Sin orden ${cifra(paradasSinResolver.sinOrden.length)}` },
+                { value: 'abierta', label: `Orden abierta ${cifra(paradasSinResolver.ordenAbierta.length)}` },
+              ]}
+              ajustado
+            />
+          </div>
+          <p className="text-footnote text-muted-foreground">
+            {pendiente === 'sinOrden'
+              ? 'Avisos con «Parada» para los que nadie abrió una orden; los más antiguos primero.'
+              : 'Avisos con «Parada» cuya orden sigue abierta en el IW39; los más antiguos primero.'}
+          </p>
+          <ListaPorPartes
+            key={pendiente}
+            filas={pendiente === 'sinOrden' ? paradasSinResolver.sinOrden : paradasSinResolver.ordenAbierta}
+            vacio="Ningún aviso con parada en esta situación."
+          >
+            {(v) => (
+              <li key={v.aviso} className="flex items-center gap-3 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="break-words text-subhead">{v.texto || v.aviso}</p>
+                  <p className="break-words text-footnote tabular-nums text-muted-foreground">
+                    {`${v.nombreEquipo || v.nombreUbicacion || v.ubicacion || 'Sin ubicación'} · ${area(v.ubicacion)} · ${v.orden ? `orden ${v.orden}` : v.aviso}`}
+                  </p>
+                </div>
+                <span className="shrink-0 text-subhead tabular-nums">{v.fecha ? fechaCorta(v.fecha) : '—'}</span>
+              </li>
+            )}
+          </ListaPorPartes>
+        </section>
+      )}
 
       <section aria-label="Avisos sin orden" className="min-w-0 space-y-2 rounded-card bg-card p-4">
         <p className="text-headline">Avisos sin orden</p>
