@@ -1,6 +1,7 @@
 /** IH08 (equipos). Datos INVENTADOS (el repo es público). */
 import { describe, expect, it } from 'vitest'
 import { analizaIh08, resumeEquipos } from './analisisIh08'
+import { periodoDe } from './periodoSap'
 import type { AvisoSap } from './analisisIw29'
 import type { OrdenSap } from './analisisIw39'
 
@@ -32,7 +33,7 @@ describe('resumeEquipos', () => {
   it('suma avisos, paradas y preventivas del año en la máquina y sus componentes', () => {
     const avisos = [aviso('10', true), aviso('12'), aviso('12', true), aviso('20'), aviso('77')]
     const ordenes = new Map([orden('1', '12'), orden('2', '10'), orden('3', '10', 'ZA30'), orden('4', '10', 'ZA31', '2029-12-31'), orden('5', '20')])
-    const r = resumeEquipos(base(), avisos, ordenes, '2030')
+    const r = resumeEquipos(base(), avisos, ordenes, periodoDe('2030-12-31'))
     expect(r.equipos).toBe(7)
     expect(r.porAbc).toEqual({ A: 3, B: 1, C: 1, sin: 0 })
     const m10 = r.maquinas.find((m) => m.equipo === '10')
@@ -42,7 +43,7 @@ describe('resumeEquipos', () => {
   })
 
   it('arma el árbol de la máquina con las cifras de cada equipo', () => {
-    const r = resumeEquipos(base(), [aviso('12')], null, '2030')
+    const r = resumeEquipos(base(), [aviso('12')], null, periodoDe('2030-12-31'))
     expect(r.arbol('10').map((e) => [e.equipo, e.nivel, e.avisos, e.preventivas])).toEqual([
       ['10', 0, 0, null], ['11', 1, 0, null], ['12', 2, 1, null],
     ])
@@ -50,7 +51,7 @@ describe('resumeEquipos', () => {
   })
 
   it('lista lo que hay que revisar en el maestro', () => {
-    expect(resumeEquipos(base(), null, null, '2030').revisar).toEqual([
+    expect(resumeEquipos(base(), null, null, periodoDe('2030-12-31')).revisar).toEqual([
       { equipo: '30', nombre: 'EQUIPO 30', motivos: ['Sin ubicación técnica'] },
       { equipo: '40', nombre: 'EQUIPO 40', motivos: ['Montado en un equipo que no está en el archivo'] },
       { equipo: '50', nombre: 'EQUIPO 50', motivos: ['Disponible, no activo'] },
@@ -58,7 +59,7 @@ describe('resumeEquipos', () => {
   })
 
   it('no se cuelga con un ciclo', () => {
-    const r = resumeEquipos(ih08(eq('1', '2'), eq('2', '1')), null, null, '2030')
+    const r = resumeEquipos(ih08(eq('1', '2'), eq('2', '1')), null, null, periodoDe('2030-12-31'))
     expect(r.maquinas.map((m) => [m.equipo, m.equipos])).toEqual([['1', 2]])
     expect(r.arbol('1').map((e) => e.equipo)).toEqual(['1', '2'])
   })

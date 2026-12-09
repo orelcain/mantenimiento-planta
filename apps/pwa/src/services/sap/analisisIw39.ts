@@ -172,7 +172,7 @@ export function resumeOrdenes(a: AnalisisIw39, datosAl: string): ResumenOrdenes 
   let abiertas = 0
 
   for (const o of a.ordenes.values()) {
-    const delAnio = o.inicio !== null && o.inicio.startsWith(anio)
+    const delAnio = o.inicio !== null && o.inicio >= `${anio}-01-01` && o.inicio <= datosAl
     const atrasada = o.abierta && o.fin !== null && o.fin < datosAl
     if (o.abierta) abiertas++
     if (atrasada && o.fin !== null) atrasadas.push({ ...o, dias: Math.round((Date.parse(datosAl) - Date.parse(o.fin)) / 86_400_000) })

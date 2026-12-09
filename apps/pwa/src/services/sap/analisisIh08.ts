@@ -4,12 +4,13 @@
  *
  * Reglas:
  * - Máquina = equipo que no cuelga de otro del archivo. Sus cifras suman la máquina y todos sus componentes.
- * - Preventiva = orden ZA31 con inicio extremo en el año de los datos (la misma regla que IW39 Órdenes).
+ * - Preventiva = orden ZA31 con inicio extremo en el período (la misma regla que IW39 Órdenes).
  * - «Para revisar»: equipo montado en otro que no está en el archivo, sin ubicación técnica o no activo.
  */
 import type { AvisoSap } from './analisisIw29'
 import { CLASE_PREVENTIVA, type OrdenSap } from './analisisIw39'
 import { celda, indice } from './analisisMb52'
+import { enPeriodo, type Periodo } from './periodoSap'
 
 export type Abc = 'A' | 'B' | 'C' | ''
 
@@ -130,7 +131,7 @@ export function resumeEquipos(
   a: AnalisisIh08,
   avisos: readonly AvisoSap[] | null,
   ordenes: ReadonlyMap<string, OrdenSap> | null,
-  anio: string,
+  periodo: Periodo,
 ): ResumenEquipos {
   const propias = new Map<string, CifrasEquipo>()
   const de = (equipo: string) => {
@@ -148,7 +149,7 @@ export function resumeEquipos(
     if (v.parada) c.paradas++
   }
   for (const o of ordenes?.values() ?? []) {
-    if (o.clase !== CLASE_PREVENTIVA || !o.inicio?.startsWith(anio) || !a.equipos.has(o.equipo)) continue
+    if (o.clase !== CLASE_PREVENTIVA || !enPeriodo(o.inicio, periodo) || !a.equipos.has(o.equipo)) continue
     const c = de(o.equipo)
     c.preventivas = (c.preventivas ?? 0) + 1
   }

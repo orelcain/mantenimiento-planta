@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { analizaIh08, resumeEquipos } from '@/services/sap/analisisIh08'
 import type { AvisoSap } from '@/services/sap/analisisIw29'
 import type { OrdenSap } from '@/services/sap/analisisIw39'
+import { periodoDe } from '@/services/sap/periodoSap'
 import { EquiposVista } from '../MaquinasOrdenesVistas'
 
 afterEach(cleanup)
@@ -22,7 +23,7 @@ const areas = new Map([['A-B-C-NORTE', 'PLANTA NORTE']])
 describe('EquiposVista', () => {
   it('muestra cifras, máquinas, componentes, críticas sin preventiva y lo que hay que revisar', () => {
     render(
-      <EquiposVista resumen={resumeEquipos(r.analisis, avisos, ordenes, '2030')} areas={areas} datosAl="2030-03-10" periodo="de 2030" porActualizar={[]} faltan={[]} />,
+      <EquiposVista resumen={resumeEquipos(r.analisis, avisos, ordenes, periodoDe('2030-12-31'))} areas={areas} datosAl="2030-03-10" periodo="de 2030" porActualizar={[]} faltan={[]} />,
     )
     expect(screen.getByText('máquinas, con 4 equipos en total')).toBeTruthy()
     expect(screen.getByText('Equipos al 10-03-2030 · avisos y preventivas de 2030')).toBeTruthy()
@@ -36,7 +37,7 @@ describe('EquiposVista', () => {
 
   it('sin IW39 no inventa preventivas y avisa qué falta', () => {
     render(
-      <EquiposVista resumen={resumeEquipos(r.analisis, null, null, '2030')} areas={new Map()} datosAl="2030-03-10" periodo="de 2030" porActualizar={['IH08']} faltan={['IW29', 'IW39']} />,
+      <EquiposVista resumen={resumeEquipos(r.analisis, null, null, periodoDe('2030-12-31'))} areas={new Map()} datosAl="2030-03-10" periodo="de 2030" porActualizar={['IH08']} faltan={['IW29', 'IW39']} />,
     )
     expect(screen.getByText('Sin IW29 ni IW39: faltan esas cifras.')).toBeTruthy()
     expect(screen.getByText('IH08 por actualizar')).toBeTruthy()
