@@ -1,6 +1,6 @@
 /**
  * El P0 como lo muestra la pantalla «Resultados Clasificación» del Grader, para que cuadre con ella (Orel, 07-12). PURO; corre en el servidor
- * (`functions/lib/resumenGraderPublico.cjs`) y publica solo totales.
+ * (`functions/lib/resumenGraderPublico.cjs`) y publica totales y, solo de las piezas de P0, su detalle (`pp`, Orel, 09-12).
  *
  * El contador del Grader se pone en cero con el modo contrastación y al reiniciar la máquina (Orel, 07-12), casi siempre en una detención.
  * Ese momento no viene escrito, pero se deduce: casi todas las gates cierran a la vez, llenas o no (el 07-12 a las 12:19, las 12 en 8 s).
@@ -38,7 +38,27 @@ export interface P0Grader {
    */
   ev?: string
   cod?: string[]
+  /**
+   * Cada pieza de P0, la única excepción por pieza del documento público (Orel, 09-12-2026), filas con coma:
+   * `seg:cod:cant:gramos:calidad:lote:calibre:destino:otras:producto:estimado` (ver `piezasPublicadas`).
+   * `seg` = segundos desde el minuto `pp0`; `cod` = índice en `cod`; `cant` vacío si es 1; `gramos` por pieza, 0 sin peso; los demás,
+   * índices en los diccionarios de abajo, vacíos si no vienen. Hasta `TOPE_PIEZAS_P0` filas, las más recientes; `ppCorte` = las que
+   * quedaron fuera (sin la clave si no se cortó). Ausente en lo publicado antes del 09-12; las filas de la primera versión traen solo 6.
+   */
+  pp?: string
+  pp0?: number
+  ppCal?: string[]
+  ppLote?: string[]
+  /** Calibre de la pieza por su peso («8-10 lb / 10-12 lb» en la zona compartida). Su presencia dice que las filas traen los 11 campos. */
+  ppCalib?: string[]
+  /** Gates de destino: `gate|calibre|calidad|producto · conservación`, el programa que tenía en ese momento. */
+  ppGate?: string[]
+  /** Producto · conservación con que la pieza salió por Gate 0 («DESTINO FILETE · CONGELADO»). */
+  ppProd?: string[]
+  ppCorte?: number
 }
+/** Cuántas filas de P0 se publican con su detalle por turno (el peso medido está en el test de `p0Piezas`). */
+export const TOPE_PIEZAS_P0 = 2000
 /** Lo que se muestra de un rango. */
 export interface RangoP0 { pz: number; kg: number; motivos: Array<{ r: string; n: number; det: Array<{ r: string; n: number }> }> }
 
@@ -75,8 +95,14 @@ const SEGURO_G: Record<string, [number, number]> = {
   '2-4 lb': [1000, 1835], '4-6 lb': [1835, 2745], '6-8 lb': [2745, 3665], '8-10 lb': [3665, 4585], '10-12 lb': [5100, 5495], '12-UP lb': [5495, 8000],
 }
 
-/** Por qué quedó fuera de límites, con lo que recibían las gates en ese momento. */
-function detallador(piezas: readonly PiezaEspejo[]): (q: PiezaP0) => string {
+/** Una gate que recibía el peso de una pieza en su momento, con su programa: calibre, calidad y «producto · conservación». */
+export interface GateRecibe { gate: number; calibre: string; calidad: string; producto: string }
+
+/**
+ * Por qué quedó fuera de límites (`detalle`) y qué gates recibían su peso en ese momento (`reciben`; null sin peso). El destino
+ * de la ficha es `reciben` con su calidad: la MISMA cuenta que el detalle, así una «Fuera de calibre» nunca muestra destino.
+ */
+function detallador(piezas: readonly PiezaEspejo[]): { detalle: (q: PiezaP0) => string; reciben: (q: PiezaP0) => GateRecibe[] | null } {
   const seteo = new SeteoInferido(piezas)
   const porGate = new Map<number, Array<{ t: number; g: number; calibre: string; calidad: string }>>()
   const cierres: Array<{ t: number; gate: number }> = []
@@ -98,21 +124,30 @@ function detallador(piezas: readonly PiezaEspejo[]): (q: PiezaP0) => string {
     const despues = cerca.filter((x) => x.t > t)
     return encierra(cerca.filter((x) => x.t <= t)) && (despues.length === 0 || encierra(despues))
   }
-  return (q) => {
+  const reciben = (q: PiezaP0): GateRecibe[] | null => {
+    if (q.causa === null) return null
     const g = (q.kg * 1000) / q.cantidad
-    if (q.causa === null) return SIN_DATOS
     const t = Date.parse(q.ts)
-    const reciben: Array<{ gate: number; calidad: string }> = []
+    const out: GateRecibe[] = []
     for (const gate of porGate.keys()) {
       const pr = seteo.programa(gate, t)
-      if (pr && q.calibres.includes(pr.calibre) && recibia(gate, pr, t, g)) reciben.push({ gate, calidad: pr.calidad })
+      if (pr && q.calibres.includes(pr.calibre) && recibia(gate, pr, t, g)) {
+        out.push({ gate, calibre: pr.calibre, calidad: pr.calidad, producto: [pr.producto, pr.conservacion].filter(Boolean).join(' · ') })
+      }
     }
-    const suyas = reciben.filter((x) => x.calidad === q.calidad)
+    return out
+  }
+  const detalle = (q: PiezaP0): string => {
+    const lista = reciben(q)
+    if (lista === null) return SIN_DATOS
+    const t = Date.parse(q.ts)
+    const suyas = lista.filter((x) => x.calidad === q.calidad)
     if (suyas.length > 0) return suyas.every((x) => cierres.some((c) => c.gate === x.gate && t - c.t >= 0 && t - c.t <= CIERRE_MS)) ? CON_GATE_CIERRE : CON_GATE
     if (/^(calidad )?d$/i.test(q.calidad)) return FUERA_CALIDAD
-    if (reciben.length === 0) return FUERA_CALIBRE
+    if (lista.length === 0) return FUERA_CALIBRE
     return /^(todas|grado)?$/i.test(q.calidad) ? SIN_DATOS : FUERA_CALIDAD
   }
+  return { detalle, reciben }
 }
 
 /** Cuándo cerraron casi todas las gates a la vez: la hora del último cierre de cada tanda. `piezas` en orden. */
@@ -180,23 +215,94 @@ export function p0ComoGrader(piezas: readonly PiezaEspejo[], p0: readonly PiezaP
   const cod: string[] = []
   const porMin = new Map<string, number>()
   for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, n: ceros() })
-  for (const q of p0) {
-    if (!(q.cantidad > 0)) continue
+  // `p0` trae las piezas de gate 0 en su orden (`clasificarP0`): de ahí salen el lote y el peso leído (null = sin peso).
+  const g0 = piezas.filter((p) => p.gate === 0)
+  const filas: FilaPieza[] = []
+  p0.forEach((q, i) => {
+    if (!(q.cantidad > 0)) return
     const r = motivoDe(q)
     sumar(out.motivos, r, q)
-    const d = r === FUERA ? detalleDe(q) : null
+    const d = r === FUERA ? detalleDe.detalle(q) : null
     if (d) sumar(det, d, q)
     const c = d ? `${r}|${d}` : r
     if (!cod.includes(c)) cod.push(c)
     const k = `${Math.floor(Date.parse(q.ts) / 60_000)}:${cod.indexOf(c)}`
     porMin.set(k, (porMin.get(k) ?? 0) + q.cantidad)
     if (!q.motivo) out.est += q.cantidad
-  }
+    const p = g0[i]?.ts === q.ts ? g0[i] : undefined
+    const kg = p ? p.pesoKg : q.kg > 0 ? q.kg : null
+    const reciben = detalleDe.reciben(q)
+    filas.push({
+      seg: Math.floor(Date.parse(q.ts) / 1000), c: cod.indexOf(c), n: q.cantidad, g: kg != null && kg > 0 ? Math.round((kg * 1000) / q.cantidad) : 0, calidad: q.calidad, lote: p?.lote ?? '',
+      // El calibre de la PIEZA, por su peso (la columna «calibre» de Gate 0 es la etiqueta de la gate: siempre «0 - 2 LB»).
+      calibre: q.causa === null ? '' : q.calibres.length > 0 ? q.calibres.join(' / ') : CALIBRE_BAJO,
+      destino: reciben && reciben.filter((x) => x.calidad === q.calidad),
+      otras: reciben ? reciben.filter((x) => x.calidad !== q.calidad) : [],
+      producto: p ? [p.producto, p.conservacion].filter(Boolean).join(' · ') : '',
+      exacto: q.exacto,
+    })
+  })
   const suma = (x: LineaP0) => x.n.reduce((t, n) => t + n, 0)
   if (suma(out.motivos[0]!) > 0) out.motivos[0]!.det = det.sort((x, y) => suma(y) - suma(x))
   out.cod = cod
   out.ev = [...porMin].map(([k, n]) => `${k}:${n}`).join(',')
-  return out
+  return { ...out, ...piezasPublicadas(filas) }
+}
+
+/** Bajo 900 g ningún calibre de `RANGO_CALIBRE_G` la recibe: es el «0-2 lb» de `CALIBRES_LB`. */
+export const CALIBRE_BAJO = '0-2 lb'
+
+/**
+ * Una pieza de P0 antes de escribirla: segundo desde 1970, índice en `cod`, cantidad, gramos por pieza (0 sin peso), calidad y lote.
+ * Desde el 09-12 (opcionales, para las filas de prueba viejas): calibre por peso, destino (las gates que recibían su peso Y su calidad;
+ * null sin peso, [] ninguna), las que recibían su peso en otra calidad, producto de Gate 0 y si el motivo vino de Matrix.
+ */
+export interface FilaPieza {
+  seg: number; c: number; n: number; g: number; calidad: string; lote: string
+  calibre?: string; destino?: GateRecibe[] | null; otras?: GateRecibe[]; producto?: string; exacto?: boolean
+}
+
+/** Los campos `pp*` de `P0Grader`. */
+export type CamposPp = Pick<P0Grader, 'pp' | 'pp0' | 'ppCal' | 'ppLote' | 'ppCalib' | 'ppGate' | 'ppProd' | 'ppCorte'>
+
+/**
+ * Los campos `pp*` de `P0Grader`: las `TOPE_PIEZAS_P0` filas más recientes (`filas` en orden). Fila:
+ * `seg:cod:cant:gramos:calidad:lote:calibre:destino:otras:producto:estimado`, sin los `:` del final. `calidad`, `lote`, `calibre` y
+ * `producto` = índices en `ppCal`, `ppLote`, `ppCalib` y `ppProd`; `destino` y `otras` = índices en `ppGate` unidos por `.`
+ * (`destino` vacío = sin peso para saberlo, `-` = ninguna); `estimado` = `1` si el motivo no vino de Matrix. Las 6 primeras son las del
+ * formato del 09-12 temprano: una fila vieja se sigue leyendo igual.
+ */
+export function piezasPublicadas(filas: readonly FilaPieza[]): CamposPp {
+  const corte = Math.max(0, filas.length - TOPE_PIEZAS_P0)
+  const quedan = filas.slice(corte)
+  const pp0 = quedan.length > 0 ? Math.floor(quedan[0]!.seg / 60) : 0
+  const ppCal: string[] = []
+  const ppLote: string[] = []
+  const ppCalib: string[] = []
+  const ppGate: string[] = []
+  const ppProd: string[] = []
+  const indice = (l: string[], x: string | undefined) => {
+    if (!x) return ''
+    if (!l.includes(x)) l.push(x)
+    return String(l.indexOf(x))
+  }
+  const gates = (l: readonly GateRecibe[] | null | undefined, vacia: string) =>
+    l == null ? '' : l.length === 0 ? vacia : [...l].sort((a, b) => a.gate - b.gate).map((x) => indice(ppGate, aTextoGate(x))).join('.')
+  const pp = quedan.map((f) => [
+    f.seg - pp0 * 60, f.c, f.n === 1 ? '' : f.n, f.g, indice(ppCal, f.calidad), indice(ppLote, f.lote),
+    indice(ppCalib, f.calibre), gates(f.destino, '-'), gates(f.otras, ''), indice(ppProd, f.producto), f.exacto === false ? '1' : '',
+  ].join(':').replace(/:+$/, '')).join(',')
+  return { pp, pp0, ppCal, ppLote, ppCalib, ppGate, ppProd, ...(corte > 0 ? { ppCorte: corte } : {}) }
+}
+
+/** Una gate del diccionario `ppGate`: `gate|calibre|calidad|producto` (sin `:` ni `,`, que separan las filas). */
+const limpio = (s: string) => s.replace(/[|:,]/g, ' ').trim()
+export const aTextoGate = (x: GateRecibe) => `${x.gate}|${limpio(x.calibre)}|${limpio(x.calidad)}|${limpio(x.producto)}`
+export function deTextoGate(s: string | undefined): GateRecibe | null {
+  if (!s) return null
+  const [g, calibre = '', calidad = '', producto = ''] = s.split('|')
+  const gate = Number(g)
+  return Number.isFinite(gate) ? { gate, calibre, calidad, producto } : null
 }
 
 // ── Lado que lee ────────────────────────────────────────────────────────────
