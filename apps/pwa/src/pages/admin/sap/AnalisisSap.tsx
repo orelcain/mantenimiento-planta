@@ -20,7 +20,7 @@ import { lineaDeVida } from '@/services/sap/lineaDeVida'
 import { filasEnPeriodo, periodoDe, type Periodo } from '@/services/sap/periodoSap'
 import { correctivosPorMaquina, paradasSinResolver, repuestosCriticosEnCero } from '@/services/sap/preguntasSap'
 import { fechaCorta } from './formatoSap'
-import { estadoReporte, fechaLocalIso, type CargaSap, type ReporteSap } from '@/services/sap/sapCarga'
+import { estadoReporte, fechaLocalIso, type CargaSap, type EstadoVigencia, type ReporteSap } from '@/services/sap/sapCarga'
 import { useCargasSap, useFilasCarga } from '@/services/sap/sapCarga.service'
 import {
   AnalisisMb51Vista,
@@ -49,6 +49,23 @@ type VistaReporte = 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
 type Vista = VistaAnalisis | VistaReporte
 
 const ROTULOS = ['Análisis', 'Reportes SAP'] as const
+
+/** «Reportes SAP» va plegado en un desplegable (opción A aprobada el 09-12): así la fila cabe a 1230 px. */
+const DESPLEGABLES = [false, true] as const
+
+const TEXTO_ESTADO: Record<EstadoVigencia['estado'], string> = {
+  'al-dia': 'al día',
+  'por-actualizar': 'por actualizar',
+  guardado: 'guardado',
+  'sin-cargar': 'sin cargar',
+}
+
+/** «08-12 · al día» o «sin cargar»: la fecha de los datos de la carga vigente y su estado. */
+function detalleCarga(v: EstadoVigencia): string {
+  if (!v.vigente) return TEXTO_ESTADO['sin-cargar']
+  const [, m, d] = v.vigente.datosAl.split('-')
+  return `${d}-${m} · ${TEXTO_ESTADO[v.estado]}`
+}
 
 const PESTANAS: readonly (readonly PestanaSubrayada<Vista>[])[] = [
   [
@@ -543,6 +560,11 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const hoyIso = fechaLocalIso(new Date())
   const lista: CargaSap[] = cargas ?? []
   const vigente = (r: ReporteSap) => estadoReporte(r, lista, hoyIso)
+  // Memorizado: la barra mide su raya cada vez que cambian los grupos.
+  const grupos = useMemo(() => {
+    const [analisis = [], reportes = []] = PESTANAS
+    return [analisis, reportes.map((p) => ({ ...p, detalle: detalleCarga(estadoReporte(p.value as ReporteSap, cargas ?? [], hoyIso)) }))]
+  }, [cargas, hoyIso])
   // Una vez pedido queda pedido: volver a la pestaña no relee Firestore.
   const pideTodo = equipoUrl !== null || criticoUrl !== null
   const [pedirMb51, setPedirMb51] = useState(pideTodo)
@@ -628,9 +650,10 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
         ariaLabel="SAP en planta"
         value={vista}
         onChange={cambiaVista}
-        grupos={PESTANAS}
+        grupos={grupos}
         variante="barra"
         rotulos={ROTULOS}
+        desplegables={DESPLEGABLES}
         derecha={
           <button type="button" onClick={onIrArchivos} className="flex min-h-[44px] items-center gap-0.5 text-footnote text-muted-foreground hover:text-foreground">
             Archivos
