@@ -55,11 +55,22 @@ export interface ConsumoMes {
   valorOrdenes: number | null
 }
 
+/** Un movimiento de bodega tal como viene: cantidad con signo de SAP (entrada +, salida −). */
+export interface MovimientoMaterial {
+  fecha: string
+  cantidad: number
+  /** Clase de movimiento (101, 261, 262, 311…). */
+  clase: string
+  orden: string
+}
+
 /** Consumo neto de un material en una orden, en un mes. */
 export interface ConsumoOrden {
   orden: string
   /** AAAA-MM de «Fecha contabiliz.»; null si la fila no trae fecha válida. */
   mes: string | null
+  /** Última fecha contable del material en la orden ese mes. */
+  ultima: string | null
   material: string
   descripcion: string
   unidad: string
@@ -83,6 +94,8 @@ export interface AnalisisMb51 {
   porOrden: ConsumoOrden[]
   /** Todo material con algún movimiento, de cualquier clase. */
   conMovimiento: ReadonlySet<string>
+  /** Movimientos con fecha y cantidad válidas, de cualquier clase, por material y en orden de fecha. */
+  movimientosPorMaterial: ReadonlyMap<string, MovimientoMaterial[]>
   filasExcluidas: number
   celdasInvalidas: number
   avisos: string[]
@@ -138,6 +151,7 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
   const meses = new Map<string, { valor: number; valorOrdenes: number }>()
   const porOrden = new Map<string, ConsumoOrden>()
   const otrasClases = new Set<string>()
+  const movs = new Map<string, MovimientoMaterial[]>()
   let desde: string | null = null
   let hasta: string | null = null
   let movimientos = 0
@@ -174,6 +188,11 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
     if (moneda !== '') monedas.add(moneda)
 
     const clase = celda(fila, iClase).toUpperCase()
+    if (fecha !== null && cantidad.ok) {
+      const lista = movs.get(material) ?? []
+      lista.push({ fecha, cantidad: cantidad.n, clase, orden: celda(fila, iOrden) })
+      movs.set(material, lista)
+    }
     if (COMPRA.has(clase)) {
       if (importe.ok) compras += importe.n
       continue
@@ -211,9 +230,10 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
       const mes = fecha === null ? null : fecha.slice(0, 7)
       const clave = `${orden}|${material}|${mes ?? ''}`
       const c = porOrden.get(clave) ?? {
-        orden, mes, material, descripcion: celda(fila, iDescripcion), unidad: celda(fila, iUnidad), cantidad: 0, valor: 0,
+        orden, mes, ultima: null as string | null, material, descripcion: celda(fila, iDescripcion), unidad: celda(fila, iUnidad), cantidad: 0, valor: 0,
       }
       c.valor += valor
+      if (fecha !== null && (c.ultima === null || fecha > c.ultima)) c.ultima = fecha
       if (cantidad.ok) c.cantidad -= cantidad.n
       porOrden.set(clave, c)
     }
@@ -288,6 +308,7 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
       materiales,
       porOrden: [...porOrden.values()],
       conMovimiento,
+      movimientosPorMaterial: new Map([...movs].map(([m, l]) => [m, l.sort((x, y) => x.fecha.localeCompare(y.fecha))])),
       filasExcluidas,
       celdasInvalidas,
       avisos,

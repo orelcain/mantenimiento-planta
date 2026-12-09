@@ -1,0 +1,337 @@
+/**
+ * Pestañas PURAS del detalle de una máquina en «Gasto por máquina» (opción A aprobada el 09-12):
+ * - `OrdenesMaquina`: órdenes con fecha, clase, texto breve, monto y materiales; al tocar una, sus materiales.
+ * - `RepuestosMaquina`: orden por más caro / más usado / más reciente, búsqueda y filtros; al tocar uno, su línea de vida.
+ * - `GraficoVida`: stock del año en escalera, entradas «+N», usos por clase de orden y tramo en cero.
+ */
+import { useState } from 'react'
+import { Button, Pill, SegmentedControl } from '@/components/piel'
+import { CLASE_CORRECTIVA, CLASE_PREVENTIVA } from '@/services/sap/analisisIw39'
+import type { GastoMaquina, MaterialMaquina } from '@/services/sap/gastoPorMaquina'
+import type { LineaDeVida } from '@/services/sap/lineaDeVida'
+import { cifra, conUnidad, fechaCorta, MESES } from './formatoSap'
+
+const POR_VEZ = 10
+const TIPO_REPUESTO = 'ZREP'
+const TODAS = 'todas'
+
+const fechaDiaMes = (iso: string) => fechaCorta(iso).slice(0, 5)
+
+function MasFilas({ total, mostrar, onMas }: { total: number; mostrar: number; onMas: () => void }) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+      <p className="text-footnote tabular-nums text-muted-foreground">{`Mostrando ${cifra(Math.min(mostrar, total))} de ${cifra(total)}`}</p>
+      {total > mostrar && <Button variant="plain" onClick={onMas}>Mostrar más</Button>}
+    </div>
+  )
+}
+
+/** Chips de filtro: botones con estado, de 44 px de alto. */
+function Chip({ activo, onClick, children }: { activo: boolean; onClick: () => void; children: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={activo}
+      onClick={onClick}
+      className={`min-h-[44px] rounded-full px-3 text-footnote ${activo ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}
+    >
+      {children}
+    </button>
+  )
+}
+
+/* ---------------------------------------------------------------- Órdenes */
+
+type OrdenOrdenes = 'caras' | 'recientes'
+
+export function OrdenesMaquina({ maquina: m }: { maquina: GastoMaquina }) {
+  const [orden, setOrden] = useState<OrdenOrdenes>('caras')
+  const [clase, setClase] = useState(TODAS)
+  const [abierta, setAbierta] = useState<string | null>(null)
+  const [mostrar, setMostrar] = useState(POR_VEZ)
+  const clases = [...new Set(m.ordenesDetalle.map((o) => o.clase))].sort()
+  const filas = m.ordenesDetalle
+    .filter((o) => clase === TODAS || o.clase === clase)
+    .sort((x, y) => (orden === 'recientes' ? (y.inicio ?? '').localeCompare(x.inicio ?? '') : 0) || y.valor - x.valor)
+  return (
+    <div className="min-w-0 space-y-3">
+      <SegmentedControl<OrdenOrdenes>
+        className="w-fit"
+        ariaLabel="Orden de las órdenes"
+        value={orden}
+        onChange={setOrden}
+        segments={[{ value: 'caras', label: 'Más caras' }, { value: 'recientes', label: 'Más recientes' }]}
+        ajustado
+      />
+      <div className="flex flex-wrap gap-2">
+        <Chip activo={clase === TODAS} onClick={() => setClase(TODAS)}>{`Todas · ${cifra(m.ordenesDetalle.length)}`}</Chip>
+        {clases.map((c) => (
+          <Chip key={c} activo={clase === c} onClick={() => setClase(c)}>
+            {`${c || 'Sin clase'} · ${cifra(m.ordenesDetalle.filter((o) => o.clase === c).length)}`}
+          </Chip>
+        ))}
+      </div>
+      <ul className="min-w-0 divide-y divide-border">
+        {filas.slice(0, mostrar).map((o) => (
+          <li key={o.orden}>
+            <button
+              type="button"
+              aria-expanded={abierta === o.orden}
+              onClick={() => setAbierta((a) => (a === o.orden ? null : o.orden))}
+              className="flex min-h-11 w-full items-center gap-3 py-3 text-left"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block break-words text-subhead">{o.texto || o.orden}</span>
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-footnote text-muted-foreground">
+                  <span className="tabular-nums">{o.orden}</span>
+                  {o.inicio && <span className="tabular-nums">{fechaCorta(o.inicio)}</span>}
+                  {o.clase && <Pill tone="info">{o.clase}</Pill>}
+                  <span className="tabular-nums">{`${cifra(o.materiales.length)} ${o.materiales.length === 1 ? 'material' : 'materiales'}`}</span>
+                </span>
+              </span>
+              <span className="shrink-0 text-subhead tabular-nums">{cifra(o.valor)}</span>
+            </button>
+            {abierta === o.orden && <MaterialesOrden materiales={o.materiales} />}
+          </li>
+        ))}
+      </ul>
+      <MasFilas total={filas.length} mostrar={mostrar} onMas={() => setMostrar((n) => n + POR_VEZ)} />
+    </div>
+  )
+}
+
+function MaterialesOrden({ materiales }: { materiales: GastoMaquina['ordenesDetalle'][number]['materiales'] }) {
+  const [mostrar, setMostrar] = useState(POR_VEZ)
+  return (
+    <div className="mb-3 space-y-2 rounded-ctl bg-muted p-3">
+      <ul className="space-y-2">
+                {materiales.slice(0, mostrar).map((x) => (
+                  <li key={x.material} className="flex items-start gap-3 text-footnote">
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words">{x.descripcion || x.material}</span>
+                      <span className="block tabular-nums text-muted-foreground">
+                        {`${x.material} · ${x.cantidad < 0 ? `devolvió ${conUnidad(-x.cantidad, x.unidad)}` : `usó ${conUnidad(x.cantidad, x.unidad)}`}`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">{cifra(x.valor)}</span>
+                  </li>
+                ))}
+      </ul>
+      {materiales.length > POR_VEZ && <MasFilas total={materiales.length} mostrar={mostrar} onMas={() => setMostrar((n) => n + POR_VEZ)} />}
+    </div>
+  )
+}
+
+/* -------------------------------------------------------------- Repuestos */
+
+type OrdenRepuestos = 'caro' | 'usado' | 'reciente'
+export type FiltroStock = 'todos' | 'cero' | 'stock'
+
+const ordenaRepuestos: Record<OrdenRepuestos, (x: MaterialMaquina, y: MaterialMaquina) => number> = {
+  caro: (x, y) => y.valor - x.valor,
+  usado: (x, y) => y.cantidad - x.cantidad || y.valor - x.valor,
+  reciente: (x, y) => (y.ultima ?? '').localeCompare(x.ultima ?? '') || y.valor - x.valor,
+}
+
+export interface RepuestosMaquinaProps {
+  maquina: GastoMaquina
+  /** Filtro de stock al abrir (la tarjeta «en cero» abre con `cero`). */
+  inicial?: FiltroStock
+  vidaDe?: (material: string) => LineaDeVida | null
+  /** AAAA-MM-DD: fin del eje de la línea de vida. */
+  hasta: string | null
+}
+
+export function RepuestosMaquina({ maquina: m, inicial = 'todos', vidaDe, hasta }: RepuestosMaquinaProps) {
+  const [orden, setOrden] = useState<OrdenRepuestos>('caro')
+  const [texto, setTexto] = useState('')
+  const [stock, setStock] = useState<FiltroStock>(inicial)
+  const [soloZrep, setSoloZrep] = useState(false)
+  const [clase, setClase] = useState(TODAS)
+  const [abierto, setAbierto] = useState<string | null>(null)
+  const [mostrar, setMostrar] = useState(POR_VEZ)
+  const clases = [...new Set(m.materiales.flatMap((x) => x.clases))].sort()
+  const q = texto.trim().toLowerCase()
+  const filas = m.materiales
+    .filter((x) => !q || x.material.includes(q) || x.descripcion.toLowerCase().includes(q))
+    .filter((x) => stock === 'todos' || (stock === 'cero' ? x.enCero : (x.stock ?? 0) > 0))
+    .filter((x) => !soloZrep || x.tipo === TIPO_REPUESTO)
+    .filter((x) => clase === TODAS || x.clases.includes(clase))
+    .sort((x, y) => ordenaRepuestos[orden](x, y) || x.material.localeCompare(y.material))
+  const cambia = <T,>(f: (v: T) => void) => (v: T) => {
+    f(v)
+    setMostrar(POR_VEZ)
+  }
+  return (
+    <div className="min-w-0 space-y-3">
+      <SegmentedControl<OrdenRepuestos>
+        className="w-fit"
+        ariaLabel="Orden de los repuestos"
+        value={orden}
+        onChange={cambia(setOrden)}
+        segments={[{ value: 'caro', label: 'Más caro' }, { value: 'usado', label: 'Más usado' }, { value: 'reciente', label: 'Más reciente' }]}
+        ajustado
+      />
+      <input
+        type="search"
+        value={texto}
+        onChange={(e) => cambia(setTexto)(e.target.value)}
+        placeholder="Buscar por código o descripción"
+        aria-label="Buscar repuesto por código o descripción"
+        className="min-h-[44px] w-full min-w-0 rounded-ctl bg-muted px-3 text-subhead text-foreground placeholder:text-muted-foreground"
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Chip activo={stock === 'cero'} onClick={() => cambia(setStock)(stock === 'cero' ? 'todos' : 'cero')}>
+          {`En cero · ${cifra(m.enCero)}`}
+        </Chip>
+        <Chip activo={stock === 'stock'} onClick={() => cambia(setStock)(stock === 'stock' ? 'todos' : 'stock')}>Con stock</Chip>
+        <Chip activo={soloZrep} onClick={() => cambia(setSoloZrep)(!soloZrep)}>Solo ZREP</Chip>
+        <select
+          value={clase}
+          onChange={(e) => cambia(setClase)(e.target.value)}
+          aria-label="Clase de orden"
+          className="min-h-[44px] rounded-full bg-muted px-3 text-footnote text-foreground"
+        >
+          <option value={TODAS}>Clase: todas</option>
+          {clases.map((c) => <option key={c} value={c}>{`Clase: ${c || 'sin clase'}`}</option>)}
+        </select>
+      </div>
+      {filas.length === 0 ? (
+        <p className="text-footnote text-muted-foreground">Ningún repuesto con esos filtros.</p>
+      ) : (
+        <ul className="min-w-0 divide-y divide-border">
+          {filas.slice(0, mostrar).map((x) => {
+            const vida = abierto === x.material ? vidaDe?.(x.material) ?? null : null
+            return (
+              <li key={x.material}>
+                <button
+                  type="button"
+                  aria-expanded={abierto === x.material}
+                  onClick={() => setAbierto((a) => (a === x.material ? null : x.material))}
+                  className="flex min-h-11 w-full items-center gap-3 py-3 text-left"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block break-words text-subhead">{x.descripcion || x.material}</span>
+                    <span className="block text-footnote text-muted-foreground">
+                      <span className="tabular-nums">{`${x.material} · usó ${conUnidad(x.cantidad, x.unidad)}`}</span>
+                      {x.ultima && <span className="tabular-nums">{` · ${fechaCorta(x.ultima)}`}</span>}
+                      {x.enCero ? (
+                        <span className="text-warning"> · En cero</span>
+                      ) : (
+                        <span className="tabular-nums">{x.stock === null ? ' · Sin dato de stock' : ` · Stock ${conUnidad(x.stock, '')}`}</span>
+                      )}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-subhead tabular-nums">{cifra(x.valor)}</span>
+                </button>
+                {abierto === x.material && (
+                  <div className="mb-3 rounded-ctl bg-muted p-3">
+                    {vida && hasta ? (
+                      <GraficoVida vida={vida} hasta={hasta} descripcion={x.descripcion || x.material} />
+                    ) : (
+                      <p className="text-footnote text-muted-foreground">Sin movimientos de bodega para dibujar su línea de vida.</p>
+                    )}
+                  </div>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <MasFilas total={filas.length} mostrar={mostrar} onMas={() => setMostrar((n) => n + POR_VEZ)} />
+      <p className="text-footnote text-muted-foreground">El stock es el de la bodega, no uno reservado para esta máquina.</p>
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------- Línea de vida */
+
+const ANCHO = 460
+const ALTO = 170
+const IZQ = 26
+const DER = 10
+const ARRIBA = 20
+const ABAJO = 28
+
+/** Prosa de la línea de vida: entradas, salidas y desde cuándo está en cero. */
+function lecturaVida(v: LineaDeVida): string {
+  const entradas = v.puntos.filter((p) => p.cantidad > 0)
+  const partes = [
+    entradas.length > 0
+      ? `Entraron ${cifra(v.entradas)} (${entradas.map((p) => `+${cifra(p.cantidad)} el ${fechaDiaMes(p.fecha)}`).join(', ')})`
+      : 'No entró en el período',
+    `salieron ${cifra(v.salidas)}`,
+  ]
+  const fin = v.enCeroDesde ? ` En cero desde el ${fechaDiaMes(v.enCeroDesde)}.` : ''
+  return `${partes.join('; ')}.${fin}`
+}
+
+export function GraficoVida({ vida: v, hasta, descripcion }: { vida: LineaDeVida; hasta: string; descripcion: string }) {
+  const anio = hasta.slice(0, 4)
+  const t0 = Date.parse(`${anio}-01-01`)
+  const t1 = Math.max(Date.parse(hasta), t0 + 86_400_000)
+  const x = (f: string) => IZQ + ((Date.parse(f) - t0) / (t1 - t0)) * (ANCHO - IZQ - DER)
+  const maximo = Math.max(1, v.inicial, ...v.puntos.map((p) => p.stock))
+  const y = (n: number) => ARRIBA + (1 - Math.max(0, n) / maximo) * (ALTO - ARRIBA - ABAJO)
+  const puntos: string[] = [`${IZQ},${y(v.inicial)}`]
+  let previo = v.inicial
+  for (const p of v.puntos) {
+    puntos.push(`${x(p.fecha)},${y(previo)}`, `${x(p.fecha)},${y(p.stock)}`)
+    previo = p.stock
+  }
+  puntos.push(`${ANCHO - DER},${y(previo)}`)
+  const color = (p: LineaDeVida['puntos'][number]) =>
+    p.cantidad > 0 ? 'fill-primary' : p.claseOrden === CLASE_CORRECTIVA ? 'fill-destructive' : 'fill-muted-foreground'
+  const marcas = [0, Math.round(maximo / 2), maximo].filter((n, i, a) => a.indexOf(n) === i)
+  return (
+    <div className="min-w-0 space-y-2">
+      <p className="break-words text-subhead font-semibold">{`Línea de vida · ${descripcion}`}</p>
+      <p className="text-footnote text-muted-foreground">{`Stock de bodega en ${anio}. ${lecturaVida(v)}`}</p>
+      <svg viewBox={`0 0 ${ANCHO} ${ALTO}`} className="block h-auto w-full" role="img" aria-label={`Stock del año: ${lecturaVida(v)}`}>
+        {v.enCeroDesde && (
+          <rect
+            x={x(v.enCeroDesde)}
+            y={ARRIBA}
+            width={Math.max(0, ANCHO - DER - x(v.enCeroDesde))}
+            height={ALTO - ARRIBA - ABAJO}
+            className="fill-warning opacity-20"
+          />
+        )}
+        {marcas.map((n) => (
+          <g key={n}>
+            <line x1={IZQ} x2={ANCHO - DER} y1={y(n)} y2={y(n)} className="stroke-border" />
+            <text x={IZQ - 6} y={y(n) + 4} textAnchor="end" className="fill-muted-foreground text-[10px]">{cifra(n)}</text>
+          </g>
+        ))}
+        <polyline points={puntos.join(' ')} fill="none" strokeWidth={2.2} className="stroke-primary" />
+        {v.puntos.map((p, i) => (
+          <g key={`${p.fecha}-${i}`}>
+            <circle cx={x(p.fecha)} cy={y(p.stock)} r={3.5} className={color(p)} />
+            {p.cantidad > 0 && (
+              <text x={x(p.fecha)} y={y(p.stock) - 7} textAnchor="middle" className="fill-primary text-[11px] font-semibold">
+                {`+${cifra(p.cantidad)}`}
+              </text>
+            )}
+          </g>
+        ))}
+        {MESES.map((nombre, i) => (
+          <text
+            key={nombre}
+            x={x(`${anio}-${String(i + 1).padStart(2, '0')}-15`)}
+            y={ALTO - 10}
+            textAnchor="middle"
+            className="fill-muted-foreground text-[10px]"
+          >
+            {nombre}
+          </text>
+        ))}
+      </svg>
+      <ul className="flex flex-wrap gap-x-3 gap-y-1 text-caption text-muted-foreground">
+        <li className="flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-primary" />Entrada a bodega</li>
+        <li className="flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-muted-foreground" />{`Uso en preventiva (${CLASE_PREVENTIVA}) u otra`}</li>
+        <li className="flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-destructive" />{`Uso por falla (${CLASE_CORRECTIVA})`}</li>
+        {v.enCeroDesde && <li className="flex items-center gap-1"><span aria-hidden="true" className="h-2 w-3 bg-warning opacity-40" />En cero</li>}
+      </ul>
+    </div>
+  )
+}

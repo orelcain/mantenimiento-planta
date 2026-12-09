@@ -143,6 +143,18 @@ describe('gasto por mes', () => {
     expect(marzo.materiales.map((x) => [x.material, x.cantidad, x.valor])).toEqual([['m1', 1, 5], ['m2', 1, 5]])
   })
 
+  it('trae cada orden con su clase, monto y materiales, de la más cara a la más barata', () => {
+    expect(m.ordenesDetalle.map((o) => [o.orden, o.clase, o.inicio, o.valor, o.materiales.length])).toEqual([
+      ['o2', 'ZA30', '2030-02-01', 6, 2], ['o1', 'ZA31', '2030-02-01', 5, 2], ['o3', 'ZA30', '2030-02-01', 0, 1],
+    ])
+    expect(m.ordenesDetalle.reduce((s, o) => s + o.valor, 0)).toBe(m.valor)
+  })
+
+  it('cada material sabe su tipo, su última salida y las clases de orden donde se usó', () => {
+    expect(m.materiales.find((x) => x.material === 'm1')).toMatchObject({ tipo: 'ZREP', clases: ['ZA31'] })
+    expect(m.materiales.find((x) => x.material === 'm2')).toMatchObject({ tipo: null, ultima: '2030-03-22', clases: ['ZA30'] })
+  })
+
   it('en un mes con devoluciones ordena por importe absoluto', () => {
     expect(m.meses[2]!.materiales.map((x) => [x.material, x.cantidad, x.valor])).toEqual([['m1', -2, -12], ['m3', 1, 1]])
   })

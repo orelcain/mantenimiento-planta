@@ -13,6 +13,7 @@ import { analizaMb51, type ResultadoMb51 } from '@/services/sap/analisisMb51'
 import { analizaMb52, type ResultadoMb52 } from '@/services/sap/analisisMb52'
 import { cruzaStockConsumo } from '@/services/sap/cruceStockConsumo'
 import { cruzaGastoPorMaquina } from '@/services/sap/gastoPorMaquina'
+import { lineaDeVida } from '@/services/sap/lineaDeVida'
 import { filasEnPeriodo, periodoDe, type Periodo } from '@/services/sap/periodoSap'
 import { correctivosPorMaquina, paradasSinResolver, repuestosCriticosEnCero } from '@/services/sap/preguntasSap'
 import { fechaCorta } from './formatoSap'
@@ -303,6 +304,16 @@ function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foc
     [avisos, ordenes, equipos, datosAlOrdenes],
   )
   const criticosEnCero = useMemo(() => (gasto && equipos ? repuestosCriticosEnCero(gasto, equipos) : []), [gasto, equipos])
+  const stockMb52 = lecturas.MB52.resultado?.ok ? lecturas.MB52.resultado.analisis : null
+  const vidaDe = useMemo(() => {
+    if (!consumo || !ordenes || !stockMb52) return undefined
+    const stockDe = new Map(stockMb52.materiales.map((x) => [x.material, x.cantidad]))
+    return (material: string) => {
+      const movs = consumo.movimientosPorMaterial.get(material)
+      if (!movs || movs.length === 0) return null
+      return lineaDeVida(movs, stockDe.get(material) ?? 0, (o) => ordenes.ordenes.get(o)?.clase)
+    }
+  }, [consumo, ordenes, stockMb52])
 
   const reportes = ['MB52', 'MB51', 'IW39', 'IH08'] as const
   const faltan = reportes.filter((r) => !lecturas[r].carga)
@@ -326,6 +337,7 @@ function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foc
       correctivos={correctivos}
       conAvisos={avisos !== null}
       criticosEnCero={criticosEnCero}
+      vidaDe={vidaDe}
       foco={foco}
     />
   )

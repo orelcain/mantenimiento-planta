@@ -70,8 +70,11 @@ describe('AnalisisSap', () => {
     const detalle = within(screen.getByRole('region', { name: 'Detalle de la máquina' }))
     expect(detalle.getByText('MÁQUINA INVENTADA · Norte')).toBeTruthy()
     expect(detalle.getByText('Marzo 2030 · USD 15')).toBeTruthy() // abre por mes, en el mes de más gasto
-    fireEvent.click(detalle.getByRole('tab', { name: 'Por material' }))
-    expect(detalle.getAllByText('En cero').length).toBe(2) // el filtro y la pieza agotada
+    fireEvent.click(detalle.getByRole('button', { name: /repuestos usados, hoy en cero/ }))
+    expect(detalle.getByRole('button', { name: /^En cero · 1/, pressed: true })).toBeTruthy() // la tarjeta abre Repuestos filtrado
+    expect(detalle.getByText(/· En cero/)).toBeTruthy() // la pieza agotada
+    fireEvent.click(detalle.getByRole('tab', { name: 'Órdenes' }))
+    expect(detalle.getByText(/1 material$/)).toBeTruthy()
   })
 
   it('Global responde el gasto mes a mes de una máquina y lleva a su detalle', () => {

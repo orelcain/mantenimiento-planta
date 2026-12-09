@@ -21,6 +21,24 @@ export interface MaterialMaquina {
   stock: number | null
   /** Repuesto (ZREP) con uso neto y stock en cero. */
   enCero: boolean
+  /** Tipo de material del MB52; null si no está. */
+  tipo: string | null
+  /** Última fecha contable en que la máquina lo movió. */
+  ultima: string | null
+  /** Clases de las órdenes donde se usó, sin repetir. */
+  clases: string[]
+}
+
+/** Una orden de la máquina con lo que consumió. */
+export interface OrdenMaquina {
+  orden: string
+  /** Fe.inic.extrema del IW39. */
+  inicio: string | null
+  clase: string
+  texto: string
+  valor: number
+  /** De mayor a menor importe absoluto. */
+  materiales: MaterialMes[]
 }
 
 /** Consumo neto de un material en un mes: salidas menos devoluciones. */
@@ -59,6 +77,8 @@ export interface GastoMaquina {
   enCero: number
   /** De enero a diciembre; el grupo sin fecha (si lo hay) al final. Suman `valor`. */
   meses: GastoMes[]
+  /** De la más cara a la más barata. */
+  ordenesDetalle: OrdenMaquina[]
 }
 
 export interface GastoUbicacion {
@@ -88,6 +108,9 @@ interface AcumMes {
 
 interface Acum {
   meses: Map<string | null, AcumMes>
+  porOrden: Map<string, AcumMes>
+  clases: Map<string, Set<string>>
+  ultima: Map<string, string>
   valor: number
   ordenes: Set<string>
   equipos: Map<string, number>
@@ -135,6 +158,9 @@ export function cruzaGastoPorMaquina(
     const maestra = ih08.equipos.get(clave)
     const a = maquinas.get(clave) ?? {
       meses: new Map<string | null, AcumMes>(),
+      porOrden: new Map<string, AcumMes>(),
+      clases: new Map<string, Set<string>>(),
+      ultima: new Map<string, string>(),
       valor: 0,
       ordenes: new Set<string>(),
       equipos: new Map<string, number>(),
@@ -154,7 +180,10 @@ export function cruzaGastoPorMaquina(
       valor: 0,
       stock: stock.get(c.material)?.cantidad ?? null,
       enCero: false,
-    }
+      tipo: null,
+      ultima: null,
+      clases: [],
+    } as MaterialMaquina
     m.cantidad += c.cantidad
     m.valor += c.valor
     a.materiales.set(c.material, m)
@@ -166,6 +195,16 @@ export function cruzaGastoPorMaquina(
     mm.valor += c.valor
     am.materiales.set(c.material, mm)
     a.meses.set(c.mes, am)
+    const ao = a.porOrden.get(c.orden) ?? { valor: 0, ordenes: new Set<string>([c.orden]), materiales: new Map<string, MaterialMes>() }
+    ao.valor += c.valor
+    const mo = ao.materiales.get(c.material) ?? { material: c.material, descripcion: c.descripcion, unidad: c.unidad, cantidad: 0, valor: 0 }
+    mo.cantidad += c.cantidad
+    mo.valor += c.valor
+    ao.materiales.set(c.material, mo)
+    a.porOrden.set(c.orden, ao)
+    a.clases.set(c.material, (a.clases.get(c.material) ?? new Set<string>()).add(o.clase))
+    const u = a.ultima.get(c.material)
+    if (c.ultima !== null && (u === undefined || c.ultima > u)) a.ultima.set(c.material, c.ultima)
     maquinas.set(clave, a)
   }
 
@@ -175,7 +214,15 @@ export function cruzaGastoPorMaquina(
       const cantidad = Math.round(m.cantidad * 1e6) / 1e6
       const enCero = cantidad > 0 && m.stock === 0 && stock.get(m.material)?.tipo === TIPO_REPUESTO
       if (enCero) enCeroTotal.add(m.material)
-      return { ...m, cantidad, valor: redondea2(m.valor), enCero }
+      return {
+        ...m,
+        cantidad,
+        valor: redondea2(m.valor),
+        enCero,
+        tipo: stock.get(m.material)?.tipo ?? null,
+        ultima: a.ultima.get(m.material) ?? null,
+        clases: [...(a.clases.get(m.material) ?? [])].sort(),
+      }
     })
     materiales.sort((x, y) => y.valor - x.valor || x.material.localeCompare(y.material))
     return {
@@ -191,6 +238,19 @@ export function cruzaGastoPorMaquina(
       usados: materiales.filter((m) => m.cantidad > 0).length,
       enCero: materiales.filter((m) => m.enCero).length,
       meses: cierraMeses(a.meses, iw39),
+      ordenesDetalle: [...a.porOrden]
+        .map(([orden, x]): OrdenMaquina => {
+          const o = iw39.ordenes.get(orden)
+          return {
+            orden,
+            inicio: o?.inicio ?? null,
+            clase: o?.clase ?? '',
+            texto: o?.texto ?? '',
+            valor: redondea2(x.valor),
+            materiales: cierraMateriales(x.materiales),
+          }
+        })
+        .sort((x, y) => y.valor - x.valor || x.orden.localeCompare(y.orden)),
     }
   })
 
@@ -207,6 +267,12 @@ export function cruzaGastoPorMaquina(
   }
 }
 
+function cierraMateriales(materiales: Map<string, MaterialMes>): MaterialMes[] {
+  return [...materiales.values()]
+    .map((m) => ({ ...m, cantidad: Math.round(m.cantidad * 1e6) / 1e6, valor: redondea2(m.valor) }))
+    .sort((x, y) => Math.abs(y.valor) - Math.abs(x.valor) || x.material.localeCompare(y.material))
+}
+
 function cierraMeses(meses: Map<string | null, AcumMes>, iw39: AnalisisIw39): GastoMes[] {
   return [...meses]
     .map(([mes, a]): GastoMes => {
@@ -220,9 +286,7 @@ function cierraMeses(meses: Map<string | null, AcumMes>, iw39: AnalisisIw39): Ga
         valor: redondea2(a.valor),
         ordenes: [...a.ordenes].sort(),
         clases: [...clases].map(([clase, ordenes]) => ({ clase, ordenes })).sort((x, y) => y.ordenes - x.ordenes || x.clase.localeCompare(y.clase)),
-        materiales: [...a.materiales.values()]
-          .map((m) => ({ ...m, cantidad: Math.round(m.cantidad * 1e6) / 1e6, valor: redondea2(m.valor) }))
-          .sort((x, y) => Math.abs(y.valor) - Math.abs(x.valor) || x.material.localeCompare(y.material)),
+        materiales: cierraMateriales(a.materiales),
       }
     })
     .sort((x, y) => (x.mes === null ? 1 : y.mes === null ? -1 : x.mes.localeCompare(y.mes)))

@@ -27,8 +27,10 @@ import type { GastoMaquina, GastoPorMaquina } from '@/services/sap/gastoPorMaqui
 import type { CifrasEquipo, MaquinaSap, ResumenEquipos } from '@/services/sap/analisisIh08'
 import type { CorrectivosMaquina, ParadasSinResolver, RepuestoCriticoEnCero } from '@/services/sap/preguntasSap'
 import { Cifra } from './AnalisisSapVistas'
-import { cifra, conUnidad, fechaCorta, valorConMoneda } from './formatoSap'
+import { cifra, fechaCorta, valorConMoneda } from './formatoSap'
 import { GastoPorMesMaquina } from './GastoPorMesVista'
+import { OrdenesMaquina, RepuestosMaquina, type FiltroStock } from './PanelMaquina'
+import type { LineaDeVida } from '@/services/sap/lineaDeVida'
 import type { FocoGlobal } from './preguntasQueResponde'
 
 const POR_VEZ = 10
@@ -72,8 +74,30 @@ function areasPrincipales(maquinas: readonly GastoMaquina[]): string[] {
   return [...valor].sort((x, y) => y[1] - x[1]).slice(0, AREAS_CON_BOTON).map(([a]) => a)
 }
 
-function DetalleMaquina({ maquina: m, areas, moneda, hasta }: { maquina: GastoMaquina; areas: Areas; moneda: string | null; hasta: string | null }) {
-  const [vista, setVista] = useState<'mes' | 'material'>(hasta ? 'mes' : 'material')
+type VistaMaquina = 'mes' | 'ordenes' | 'repuestos'
+
+interface DetalleMaquinaProps {
+  maquina: GastoMaquina
+  areas: Areas
+  moneda: string | null
+  hasta: string | null
+  vidaDe?: (material: string) => LineaDeVida | null
+}
+
+function DetalleMaquina({ maquina: m, areas, moneda, hasta, vidaDe }: DetalleMaquinaProps) {
+  const [vista, setVista] = useState<VistaMaquina>(hasta ? 'mes' : 'ordenes')
+  const [filtroInicial, setFiltroInicial] = useState<{ filtro: FiltroStock; vez: number }>({ filtro: 'todos', vez: 0 })
+  const preventivas = m.ordenesDetalle.filter((o) => o.clase === CLASE_PREVENTIVA).length
+  const correctivas = m.ordenesDetalle.filter((o) => o.clase === CLASE_CORRECTIVA).length
+  const verEnCero = () => {
+    setFiltroInicial((f) => ({ filtro: 'cero', vez: f.vez + 1 }))
+    setVista('repuestos')
+  }
+  const segmentos: { value: VistaMaquina; label: string }[] = [
+    ...(hasta ? [{ value: 'mes' as const, label: 'Por mes' }] : []),
+    { value: 'ordenes', label: 'Órdenes' },
+    { value: 'repuestos', label: 'Repuestos' },
+  ]
   return (
     <>
       <div className="space-y-1">
@@ -82,75 +106,55 @@ function DetalleMaquina({ maquina: m, areas, moneda, hasta }: { maquina: GastoMa
           {`${m.equipo} · ${valorConMoneda(m.valor, moneda)} en el período · ${ordenesTexto(m.ordenes)}`}
         </p>
       </div>
-      {hasta && (
-        <div className="flex min-h-11 flex-wrap items-center justify-between gap-3">
-          <p className="text-headline">{`${vista === 'mes' ? 'Gasto por mes' : 'Materiales'}${moneda ? ` (${moneda})` : ''}`}</p>
-          <SegmentedControl<'mes' | 'material'>
-            ariaLabel="Vista del detalle de la máquina"
-            value={vista}
-            onChange={setVista}
-            segments={[{ value: 'material', label: 'Por material' }, { value: 'mes', label: 'Por mes' }]}
-            ajustado
-          />
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-ctl bg-muted p-3">
+          <p className="text-title3 tabular-nums">{cifra(m.ordenes)}</p>
+          <p className="text-caption text-muted-foreground">{`órdenes · ${cifra(preventivas)} preventivas, ${cifra(correctivas)} correctivas`}</p>
         </div>
-      )}
-      {hasta && vista === 'mes' ? (
-        <GastoPorMesMaquina maquina={m} moneda={moneda} hasta={hasta} />
-      ) : (
-        <MaterialesMaquina maquina={m} moneda={moneda} />
-      )}
-    </>
-  )
-}
-
-function MaterialesMaquina({ maquina: m, moneda }: { maquina: GastoMaquina; moneda: string | null }) {
-  const [filtro, setFiltro] = useState<'gasto' | 'cero'>('gasto')
-  const materiales = filtro === 'cero' ? m.materiales.filter((x) => x.enCero) : m.materiales
-  return (
-    <>
-      <p className="text-footnote tabular-nums text-muted-foreground">
-        {`${cifra(m.usados)} materiales usados, ${cifra(m.enCero)} repuestos en cero`}
-      </p>
-      {m.equipos.length > 1 && (
-        <div className="space-y-1 text-footnote">
-          <p className="font-semibold">{`Equipos que suma${moneda ? ` (${moneda})` : ''}`}</p>
-          <ul className="space-y-1">
-            {m.equipos.map((e) => (
-              <li key={e.equipo} className="flex justify-between gap-3">
-                <span className="min-w-0 break-words">{e.nombre || e.equipo}</span>
-                <span className="shrink-0 tabular-nums">{cifra(e.valor)}</span>
-              </li>
-            ))}
-          </ul>
+        <div className="rounded-ctl bg-muted p-3">
+          <p className="text-title3 tabular-nums">{cifra(m.usados)}</p>
+          <p className="text-caption text-muted-foreground">materiales usados</p>
         </div>
-      )}
-      <SegmentedControl<'gasto' | 'cero'>
-        className="w-fit"
-        ariaLabel="Filtro de materiales de la máquina"
-        value={filtro}
-        onChange={setFiltro}
-        segments={[{ value: 'gasto', label: 'Más gasto' }, { value: 'cero', label: 'En cero' }]}
+        <button
+          type="button"
+          onClick={verEnCero}
+          disabled={m.enCero === 0}
+          className="rounded-ctl bg-muted p-3 text-left disabled:cursor-default"
+        >
+          <span className={`block text-title3 tabular-nums ${m.enCero > 0 ? 'text-warning' : ''}`}>{cifra(m.enCero)}</span>
+          <span className="block text-caption text-muted-foreground">{`repuestos usados, hoy en cero${m.enCero > 0 ? ' ›' : ''}`}</span>
+        </button>
+      </div>
+      <SegmentedControl<VistaMaquina>
+        ariaLabel="Vista del detalle de la máquina"
+        value={vista}
+        onChange={setVista}
+        segments={segmentos}
         ajustado
       />
-      <ListaPorPartes key={filtro} filas={materiales} vacio="Ningún repuesto usado está en cero.">
-        {(x) => (
-          <li key={x.material} className="flex items-center gap-3 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="break-words text-subhead">{x.descripcion || x.material}</p>
-              <p className="text-footnote tabular-nums text-muted-foreground">{`${x.material} · usó ${conUnidad(x.cantidad, x.unidad)}`}</p>
+      {vista === 'mes' && hasta && (
+        <>
+          <p className="text-headline">{`Gasto por mes${moneda ? ` (${moneda})` : ''}`}</p>
+          <GastoPorMesMaquina maquina={m} moneda={moneda} hasta={hasta} />
+          {m.equipos.length > 1 && (
+            <div className="space-y-1 text-footnote">
+              <p className="font-semibold">{`Equipos que suma${moneda ? ` (${moneda})` : ''}`}</p>
+              <ul className="space-y-1">
+                {m.equipos.map((e) => (
+                  <li key={e.equipo} className="flex justify-between gap-3">
+                    <span className="min-w-0 break-words">{e.nombre || e.equipo}</span>
+                    <span className="shrink-0 tabular-nums">{cifra(e.valor)}</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-            {x.enCero ? (
-              <Pill tone="warning">En cero</Pill>
-            ) : (
-              <span className="shrink-0 text-footnote tabular-nums text-muted-foreground">
-                {x.stock === null ? 'Sin dato' : `Stock ${conUnidad(x.stock, '')}`}
-              </span>
-            )}
-            <span className="w-16 shrink-0 text-right text-subhead tabular-nums">{cifra(x.valor)}</span>
-          </li>
-        )}
-      </ListaPorPartes>
-      <p className="text-footnote text-muted-foreground">El stock es el de la bodega, no uno reservado para esta máquina.</p>
+          )}
+        </>
+      )}
+      {vista === 'ordenes' && <OrdenesMaquina maquina={m} />}
+      {vista === 'repuestos' && (
+        <RepuestosMaquina key={filtroInicial.vez} maquina={m} inicial={filtroInicial.filtro} vidaDe={vidaDe} hasta={hasta} />
+      )}
     </>
   )
 }
@@ -168,6 +172,8 @@ export interface GastoPorMaquinaVistaProps {
   /** Si el IW29 está: sin él, los correctivos son solo órdenes ZA30. */
   conAvisos?: boolean
   criticosEnCero?: RepuestoCriticoEnCero[]
+  /** Línea de vida de un material (MB51 + MB52); sin ella no se dibuja. */
+  vidaDe?: (material: string) => LineaDeVida | null
   /** Sección a mostrar al llegar desde «Preguntas que responde» o la consulta; `vez` cambia en cada toque. */
   foco?: FocoMaquinas | null
 }
@@ -183,7 +189,7 @@ const SIN_CORRECTIVOS: CorrectivosMaquina = { avisosMc: 0, ordenesCorrectivas: 0
 const totalCorrectivos = (c: CorrectivosMaquina) => c.avisosMc + c.ordenesCorrectivas
 
 export function GastoPorMaquinaVista({
-  gasto: g, areas, moneda, desde, hasta, porActualizar, correctivos = null, conAvisos = false, criticosEnCero = [], foco = null,
+  gasto: g, areas, moneda, desde, hasta, porActualizar, correctivos = null, conAvisos = false, criticosEnCero = [], foco = null, vidaDe,
 }: GastoPorMaquinaVistaProps) {
   const [orden, setOrden] = useState<'gasto' | 'correctivos'>('gasto')
   const [area, setArea] = useState(TODAS)
@@ -331,7 +337,7 @@ export function GastoPorMaquinaVista({
 
         <section ref={detalle} aria-label="Detalle de la máquina" className="min-w-0 scroll-mt-24 space-y-4 rounded-card bg-card p-4">
           {maquina ? (
-            <DetalleMaquina key={maquina.equipo} maquina={maquina} areas={areas} moneda={moneda} hasta={hasta} />
+            <DetalleMaquina key={maquina.equipo} maquina={maquina} areas={areas} moneda={moneda} hasta={hasta} vidaDe={vidaDe} />
           ) : (
             <p className="text-footnote text-muted-foreground">Elige una máquina.</p>
           )}
