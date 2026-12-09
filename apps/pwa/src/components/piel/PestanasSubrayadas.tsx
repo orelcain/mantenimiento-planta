@@ -72,11 +72,11 @@ export function PestanasSubrayadas<T extends string>({ value, onChange, grupos, 
   return (
     <div
       ref={fila}
-      className={cn('flex min-w-0 items-stretch gap-6 overflow-x-auto border-b border-border [scrollbar-width:none] lg:gap-7 [&::-webkit-scrollbar]:hidden', className)}
+      className={cn('flex min-w-0 items-stretch gap-6 overflow-x-auto border-b border-border [scrollbar-width:none] lg:gap-6 min-[1700px]:gap-7 [&::-webkit-scrollbar]:hidden', className)}
     >
-      <div role="tablist" aria-label={ariaLabel} className="flex items-stretch gap-6 lg:gap-7">
+      <div role="tablist" aria-label={ariaLabel} className="flex items-stretch gap-6 lg:gap-6 min-[1700px]:gap-7">
         {grupos.map((grupo, g) => (
-          <div key={g} className="flex items-stretch gap-[18px] lg:gap-[22px]">
+          <div key={g} className="flex items-stretch gap-[18px] min-[1700px]:gap-[22px]">
             {g > 0 && <span aria-hidden="true" className="my-2.5 w-px shrink-0 self-stretch bg-border" />}
             {grupo.map((p) => {
               i += 1

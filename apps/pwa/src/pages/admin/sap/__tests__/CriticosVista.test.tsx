@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CandidatoCritico, FichaCritico, ResumenCriticos } from '@/services/sap/repuestosCriticos'
+import type { CriticoGuardado } from '@/services/sap/criticosSap.service'
 
 vi.mock('@/services/sap/criticosSap.service', () => ({
   PLAZO_MAXIMO: 730,
@@ -33,13 +34,13 @@ const ficha = (material: string): FichaCritico => ({
   usos: [{ orden: '7001', fecha: '2030-03-02', texto: 'CAMBIO INVENTADO', clase: 'ZA30', maquina: 'MÁQUINA INVENTADA', equipo: '51', ubicacion: '', conParada: true, cantidad: 1, saco: 1, devolvio: 0 }],
 })
 
-function Montado({ onSeleccion }: { onSeleccion?: (m: string | null, r?: boolean) => void }) {
-  const [sel, setSel] = useState<string | null>(null)
+function Montado({ onSeleccion, guardados = new Map(), inicial = null }: { onSeleccion?: (m: string | null, r?: boolean) => void; guardados?: Map<string, CriticoGuardado>; inicial?: string | null }) {
+  const [sel, setSel] = useState<string | null>(inicial)
   return (
     <MemoryRouter>
       <CriticosVista
         resumen={RESUMEN}
-        guardados={new Map()}
+        guardados={guardados}
         bodega={[]}
         areas={new Map()}
         hasta="2030-03-05"
@@ -106,5 +107,25 @@ describe('CriticosVista', () => {
     expect(screen.getByText('En cero desde el 02-03-2030')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Pedir 2 UN ›' }).getAttribute('href')).toBe('/repuestos?q=9001')
     expect(screen.getByText('techo(1 × 30 / 365) + 1 = 2')).toBeTruthy()
+  })
+
+  it('las bandejas Críticos y Descartados muestran mínimo y estado, y el enlace directo abre en su bandeja', () => {
+    const g = (material: string, decision: 'critico' | 'descartado', stockMinimo: number | null): CriticoGuardado => ({
+      material, decision, origen: 'candidato', descripcion: '', plazoDias: 30, stockMinimo, decididoEnMs: Date.UTC(2030, 2, 4),
+    })
+    const guardados = new Map([['9001', g('9001', 'critico', null)], ['9003', g('9003', 'critico', 1)], ['9002', g('9002', 'descartado', null)]])
+    render(<Montado guardados={guardados} inicial="9001" />)
+    expect(screen.getByText('Críticos · 1 de 2')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Volver a por confirmar' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Repuestos críticos' }))
+    expect(screen.getByRole('tab', { name: 'Críticos 2' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('1 por pedir')).toBeTruthy()
+    expect(screen.getByRole('columnheader', { name: 'Mínimo' })).toBeTruthy()
+    expect(screen.getByText('Pedir 2 UN')).toBeTruthy()
+    expect(screen.getByText('OK')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Descartados 1' }))
+    expect(filas()).toHaveLength(1)
+    expect(screen.getByText('No crítico')).toBeTruthy()
   })
 })

@@ -8,7 +8,7 @@
  *   columnas, y abajo «Dónde se usó» y «Entradas a bodega».
  * Las cifras salen de `repuestosCriticos.ts` (puro, con tests); aquí solo se presentan.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button, PestanasSubrayadas, clasePestanaSubrayada } from '@/components/piel'
@@ -102,22 +102,27 @@ function EstadoTexto({ estado, unidad }: { estado: ReturnType<typeof estadoStock
 /**
  * Alto que queda desde la superficie hasta el borde de la ventana (solo PC ≥ 1024): la superficie usa todo el
  * alto y su contenido hace scroll dentro. En celular `null`: la página hace scroll normal.
+ * El relleno inferior del `<main>` (deja sitio al botón del chat en las páginas que corren) se descuenta con un
+ * margen negativo: así la superficie termina a 24 px del borde y la ventana no hace scroll.
  */
 function useAltoRestante<T extends HTMLElement>(clave: unknown = null) {
   const ref = useRef<T>(null)
-  const [alto, setAlto] = useState<number | null>(null)
+  const [medida, setMedida] = useState<{ alto: number; estilo: CSSProperties } | null>(null)
   useLayoutEffect(() => {
     const mide = () => {
       const el = ref.current
-      if (!el || !esPC()) return setAlto(null)
+      if (!el || !esPC()) return setMedida(null)
       const arriba = el.getBoundingClientRect().top + window.scrollY
-      setAlto(Math.max(360, Math.round(window.innerHeight - arriba - MARGEN_INFERIOR)))
+      const alto = Math.max(360, Math.floor(window.innerHeight - arriba - MARGEN_INFERIOR))
+      const main = el.closest('main')
+      const relleno = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 0
+      setMedida({ alto, estilo: { height: alto, marginBottom: relleno > MARGEN_INFERIOR ? MARGEN_INFERIOR - relleno : undefined } })
     }
     mide()
     window.addEventListener('resize', mide)
     return () => window.removeEventListener('resize', mide)
   }, [clave])
-  return [ref, alto] as const
+  return [ref, medida?.alto ?? null, medida?.estilo] as const
 }
 
 /* ------------------------------------------------------------------ cifras */
@@ -361,7 +366,7 @@ function Numero({ valor, onCambio, max, etiqueta, sugerido }: { valor: string; o
       value={valor}
       placeholder={sugerido}
       onChange={(e) => onCambio(e.target.value)}
-      className="h-[40px] w-24 rounded-ctl bg-muted-foreground/10 px-3 text-right font-mono text-subhead font-medium tabular-nums placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="h-[44px] w-24 rounded-ctl bg-muted-foreground/10 px-3 text-right font-mono text-subhead font-medium tabular-nums placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     />
   )
 }
@@ -408,7 +413,7 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
   const [ordenVista, setOrdenVista] = useState<string | null>(null)
   const [ancla, setAncla] = useState<Ancla>('s-vida')
   const [recogida, setRecogida] = useState(false)
-  const [superficie, alto] = useAltoRestante<HTMLElement>()
+  const [superficie, alto, estiloSuperficie] = useAltoRestante<HTMLElement>()
   const desplaza = useRef<HTMLDivElement>(null)
   const cabecera = useRef<HTMLElement>(null)
   const usoPorOrden = useMemo(() => new Map(f.usos.map((u) => [u.orden, u])), [f.usos])
@@ -520,7 +525,7 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
     <article
       ref={superficie}
       aria-label={`Ficha ${descripcion || material}`}
-      style={alto !== null ? { height: alto } : undefined}
+      style={estiloSuperficie}
       className="min-w-0 scroll-mt-24 overflow-hidden rounded-card bg-card"
     >
       <div ref={desplaza} onScroll={alto !== null ? alDesplazar : undefined} className={cn('min-w-0', alto !== null && 'h-full overflow-y-auto')}>
@@ -534,10 +539,10 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
               {posicion && !recoge && (
                 <div className="hidden items-center gap-1 text-footnote text-muted-foreground lg:flex">
                   <span className="tabular-nums">{`${posicion.bandeja} · ${cifra(posicion.n)} de ${cifra(posicion.total)}`}</span>
-                  <button type="button" aria-label="Repuesto anterior (←)" disabled={!onAnterior} onClick={() => onAnterior?.()} className="ml-1 grid h-[36px] w-[36px] place-items-center rounded-full hover:bg-muted-foreground/10 disabled:opacity-30">
+                  <button type="button" aria-label="Repuesto anterior (←)" disabled={!onAnterior} onClick={() => onAnterior?.()} className="ml-1 grid h-[44px] w-[44px] place-items-center rounded-full hover:bg-muted-foreground/10 disabled:opacity-30">
                     <ChevronLeft aria-hidden="true" className="h-4 w-4" />
                   </button>
-                  <button type="button" aria-label="Repuesto siguiente (→)" disabled={!onSiguiente} onClick={() => onSiguiente?.()} className="grid h-[36px] w-[36px] place-items-center rounded-full hover:bg-muted-foreground/10 disabled:opacity-30">
+                  <button type="button" aria-label="Repuesto siguiente (→)" disabled={!onSiguiente} onClick={() => onSiguiente?.()} className="grid h-[44px] w-[44px] place-items-center rounded-full hover:bg-muted-foreground/10 disabled:opacity-30">
                     <ChevronRight aria-hidden="true" className="h-4 w-4" />
                   </button>
                 </div>
@@ -722,7 +727,7 @@ function Ficha({ material, descripcion, unidad, stock, candidato: c, origen, fic
           )}
         </section>
 
-        <section id={`s-ent-${material}`} aria-label="Entradas a bodega" className="min-w-0 border-t border-border px-4 pb-7 pt-5 lg:px-7 lg:pt-6">
+        <section id={`s-ent-${material}`} aria-label="Entradas a bodega" className="min-w-0 border-t border-border px-4 pb-7 pt-5 lg:px-7 lg:pb-20 lg:pt-6">
           <h4 className="text-headline">Entradas a bodega</h4>
           {f.entradas.length === 0 ? (
             <p className="mt-1 text-footnote text-muted-foreground">No entró en el período.</p>
@@ -755,7 +760,7 @@ function AgregarSeguro({ bodega, excluir, onElegir, onCerrar }: { bodega: readon
     return bodega.filter((m) => !excluir.has(m.material) && (m.material.includes(t) || sinTildes(m.descripcion).includes(t))).slice(0, 8)
   }, [q, bodega, excluir])
   return (
-    <div className="space-y-2 border-t border-border py-3">
+    <div className="space-y-2 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-subhead font-semibold">Agregar un repuesto de seguro</p>
@@ -806,7 +811,7 @@ export function CriticosVista({ resumen, guardados, bodega, areas, hasta, fichaD
   /** Lista de la que se abrió la ficha: fija «3 de 345» y ‹ › aunque el repuesto cambie de bandeja al guardarlo. */
   const [recorrido, setRecorrido] = useState<{ bandeja: Bandeja; materiales: string[] } | null>(null)
   const [ultimo, setUltimo] = useState<string | null>(seleccionado)
-  const [superficie, alto] = useAltoRestante<HTMLDivElement>(seleccionado === null)
+  const [superficie, alto, estiloSuperficie] = useAltoRestante<HTMLDivElement>(seleccionado === null)
   const porMaterial = useMemo(() => new Map(resumen.candidatos.map((c) => [c.material, c])), [resumen])
   const deBodega = useMemo(() => new Map(bodega.map((m) => [m.material, m])), [bodega])
 
@@ -937,7 +942,7 @@ export function CriticosVista({ resumen, guardados, bodega, areas, hasta, fichaD
         </div>
       </div>
 
-      <div ref={superficie} style={alto !== null ? { height: alto } : undefined} className="flex min-w-0 flex-col overflow-hidden rounded-card bg-card">
+      <div ref={superficie} style={estiloSuperficie} className="flex min-w-0 flex-col overflow-hidden rounded-card bg-card">
         <div className="shrink-0 border-b border-border px-4 lg:px-6">
           <PestanasSubrayadas<Bandeja>
             ariaLabel="Bandeja de críticos"
@@ -957,7 +962,7 @@ export function CriticosVista({ resumen, guardados, bodega, areas, hasta, fichaD
               <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Código o nombre" aria-label="Buscar en la bandeja" className="min-w-0 flex-1 bg-transparent text-subhead outline-none" />
               {q && (
-                <button type="button" aria-label="Borrar búsqueda" onClick={() => setQ('')} className="-mr-2 grid h-[36px] w-[36px] place-items-center text-muted-foreground">
+                <button type="button" aria-label="Borrar búsqueda" onClick={() => setQ('')} className="-mr-3 grid h-[44px] w-[44px] place-items-center text-muted-foreground">
                   <X aria-hidden="true" className="h-4 w-4" />
                 </button>
               )}
@@ -975,21 +980,23 @@ export function CriticosVista({ resumen, guardados, bodega, areas, hasta, fichaD
               Agregar uno de seguro
             </button>
           </div>
-          {agregando && bandeja === 'criticos' && (
-            <AgregarSeguro
-              bodega={bodega}
-              excluir={new Set([...porMaterial.keys(), ...guardados.keys()])}
-              onElegir={(m) => {
-                setAgregando(false)
-                setRecorrido(null)
-                setUltimo(m)
-                onSeleccion(m)
-              }}
-              onCerrar={() => setAgregando(false)}
-            />
-          )}
         </div>
-        <div data-desplaza-lista="" className={cn('min-w-0', alto !== null && 'min-h-0 flex-1 overflow-y-auto')}>
+        <div data-desplaza-lista="" className={cn('min-w-0', alto !== null && 'min-h-0 flex-1 overflow-y-auto pb-14')}>
+          {agregando && bandeja === 'criticos' && (
+            <div className="border-b border-border px-4 lg:px-6">
+              <AgregarSeguro
+                bodega={bodega}
+                excluir={new Set([...porMaterial.keys(), ...guardados.keys()])}
+                onElegir={(m) => {
+                  setAgregando(false)
+                  setRecorrido(null)
+                  setUltimo(m)
+                  onSeleccion(m)
+                }}
+                onCerrar={() => setAgregando(false)}
+              />
+            </div>
+          )}
           <Lista key={`${bandeja}-${filtro}-${t}`} filas={filas} bandeja={bandeja} areas={areas} marcado={ultimo} onAbrir={abrir} porFallaDe={porFallaDe} />
         </div>
       </div>
