@@ -70,6 +70,11 @@ export interface ListCellProps extends Omit<React.HTMLAttributes<HTMLDivElement>
    * NO con una card dentro de otra ni con una línea nueva (§7 y §38).
    */
   variant?: 'default' | 'child'
+  /**
+   * Título, detalle y subtítulo en varias líneas, sin recortar: filas que son una pregunta con su
+   * respuesta (Análisis SAP). Por defecto, el recorte de siempre.
+   */
+  multilinea?: boolean
   onClick?: React.MouseEventHandler<HTMLDivElement>
 }
 
@@ -83,6 +88,7 @@ export function ListCell({
   trailing,
   chevron,
   variant = 'default',
+  multilinea = false,
   onClick,
   className,
   ...props
@@ -137,13 +143,13 @@ export function ListCell({
         además que en móvil la arquitectura cambie, no que solo se encoja.
       */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className={cn('line-clamp-2 text-body leading-tight sm:truncate',
+        <div className={cn('text-body leading-tight', multilinea ? 'break-words' : 'line-clamp-2 sm:truncate',
           esHijo ? 'font-normal' : 'font-semibold [[data-skin=apple]_&]:font-normal')}>{title}</div>
         {detail && (
-          <div className="line-clamp-1 text-footnote leading-tight text-muted-foreground">{detail}</div>
+          <div className={cn('text-footnote leading-tight text-muted-foreground', multilinea ? 'mt-0.5 break-words' : 'line-clamp-1')}>{detail}</div>
         )}
         {subtitle && (
-          <div className="line-clamp-1 text-footnote leading-tight text-muted-foreground">{subtitle}</div>
+          <div className={cn('text-footnote leading-tight text-muted-foreground', multilinea ? 'mt-0.5 break-words' : 'line-clamp-1')}>{subtitle}</div>
         )}
         {(value || valueSub) && (
           <div className="mt-0.5 flex items-baseline gap-1.5 tabular-nums sm:hidden">

@@ -60,13 +60,13 @@ describe('AnalisisSap', () => {
     expect(screen.getByText('PIEZA QUIETA')).toBeTruthy()
   })
 
-  it('Global → Máquinas lee órdenes y equipos, y suma el gasto en la máquina principal', () => {
+  it('Global lee todos los reportes para sus preguntas; Máquinas suma el gasto en la máquina principal', () => {
     datos.cargas = [carga('MB52', COL52), carga('MB51', COL51), carga('IW39', COL39), carga('IH08', COL08)]
     render(<AnalisisSap onIrArchivos={() => {}} />)
     fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
-    expect(datos.pedidas.has('IW39')).toBe(false)
-    fireEvent.click(screen.getByRole('tab', { name: 'Máquinas' }))
     expect([...datos.pedidas].sort()).toEqual(['IH08', 'IW39', 'MB51', 'MB52'])
+    expect(screen.getByText('Preguntas que responde')).toBeTruthy()
+    fireEvent.click(screen.getByRole('tab', { name: 'Máquinas' }))
     expect(screen.getByText('MÁQUINA INVENTADA · Norte')).toBeTruthy()
     expect(screen.getAllByText('En cero').length).toBe(2) // el filtro y la pieza agotada
   })
@@ -76,6 +76,19 @@ describe('AnalisisSap', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
     fireEvent.click(screen.getByRole('tab', { name: 'Máquinas' }))
     expect(screen.getByText('Para ver el gasto por máquina, sube en Archivos: IW39, IH08.')).toBeTruthy()
+  })
+
+  it('una pregunta lleva a su pestaña o a la sección de Global', () => {
+    datos.cargas = [carga('MB52', COL52), carga('MB51', COL51), carga('IW39', COL39), carga('IH08', COL08)]
+    render(<AnalisisSap onIrArchivos={() => {}} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
+    expect(screen.getAllByText('Falta cargar IW29').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByText('¿Cuántas órdenes están atrasadas?'))
+    expect(screen.getByRole('tab', { name: 'IW39 Órdenes' }).getAttribute('aria-selected')).toBe('true')
+    fireEvent.click(screen.getByRole('tab', { name: 'Global' }))
+    fireEvent.click(screen.getByText('¿Qué máquina gasta más?'))
+    expect(screen.getByRole('tab', { name: 'Máquinas' }).getAttribute('aria-selected')).toBe('true')
+    expect(screen.getByText('MÁQUINA INVENTADA · Norte')).toBeTruthy()
   })
 
   it('IW39 muestra la orden atrasada con sus días', () => {

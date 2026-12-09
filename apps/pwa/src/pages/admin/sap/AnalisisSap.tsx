@@ -1,9 +1,10 @@
 /**
  * «Análisis» de SAP: contenedor. Lee las cargas vigentes de Firestore y las filas de cada reporte (pesan varios
- * MB: salvo el MB52, cada uno se lee al abrir la primera vista que lo usa), y decide qué vista pintar. La lógica está en `services/sap/` y la
+ * MB: salvo el MB52, cada uno se lee al abrir la primera vista que lo usa; Global los lee todos, porque sus
+ * «Preguntas que responde» cruzan los cinco), y decide qué vista pintar. La lógica está en `services/sap/` y la
  * presentación en `AnalisisSapVistas.tsx`, que se prueba sin Firestore.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { SegmentedControl } from '@/components/piel'
 import { analizaIh08, resumeEquipos, type ResultadoIh08 } from '@/services/sap/analisisIh08'
 import { analizaIw29, resumeAvisos, type ResultadoIw29 } from '@/services/sap/analisisIw29'
@@ -28,6 +29,8 @@ import {
   type CargadosAnalisis,
 } from './AnalisisSapVistas'
 import { AvisosVista, EquiposVista, GastoPorMaquinaVista, OrdenesVista } from './MaquinasOrdenesVistas'
+import { PreguntasVista } from './PreguntasVista'
+import { preguntasQueResponde, type DestinoPregunta, type FocoGlobal, type Leido } from './preguntasQueResponde'
 
 type Pestana = 'global' | 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
 
@@ -83,7 +86,9 @@ function useAnalisis<R>(
         : null,
     [columnas, filas, analiza, fechaPeriodo, datosAl],
   )
-  return { carga, porActualizar: vigencia.estado === 'por-actualizar', error, resultado }
+  const porActualizar = vigencia.estado === 'por-actualizar'
+  // Objeto estable mientras no cambie nada: las preguntas de Global se memorizan sobre él.
+  return useMemo(() => ({ carga, porActualizar, error, resultado }), [carga, porActualizar, error, resultado])
 }
 
 function Cargando() {
@@ -246,8 +251,26 @@ interface LecturasMaquinas {
   IW29: Lectura<ResultadoIw29>
 }
 
+/** Una lectura como la piden las preguntas: sin carga, leyendo, error o lista. */
+function leido<T>(l: Lectura<{ ok: true; analisis: T } | { ok: false; faltan: string[] }>): Leido<T> {
+  if (!l.carga) return { estado: 'falta' }
+  if (l.error !== null || l.resultado?.ok === false) return { estado: 'error' }
+  if (!l.resultado) return { estado: 'cargando' }
+  return { estado: 'listo', analisis: l.resultado.analisis, datosAl: l.carga.datosAl }
+}
+
+/** Portada de Global: las 23 preguntas con su cifra; cada una lleva a su detalle. */
+function ContenidoPreguntas({ lecturas, onIr }: { lecturas: LecturasMaquinas; onIr: (d: DestinoPregunta) => void }) {
+  const { MB52, MB51, IW29, IW39, IH08 } = lecturas
+  const filas = useMemo(
+    () => preguntasQueResponde({ MB52: leido(MB52), MB51: leido(MB51), IW29: leido(IW29), IW39: leido(IW39), IH08: leido(IH08) }),
+    [MB52, MB51, IW29, IW39, IH08],
+  )
+  return <PreguntasVista filas={filas} onIr={onIr} />
+}
+
 /** Gasto por máquina: necesita los cuatro reportes. */
-function ContenidoMaquinas({ lecturas }: { lecturas: LecturasMaquinas }) {
+function ContenidoMaquinas({ lecturas, foco }: { lecturas: LecturasMaquinas; foco: { seccion: FocoGlobal; vez: number } | null }) {
   const { MB52, MB51, IW39, IH08 } = lecturas
   const stock = MB52.resultado?.ok ? MB52.resultado.analisis : null
   const consumo = MB51.resultado?.ok ? MB51.resultado.analisis : null
@@ -287,6 +310,7 @@ function ContenidoMaquinas({ lecturas }: { lecturas: LecturasMaquinas }) {
       correctivos={correctivos}
       conAvisos={avisos !== null}
       criticosEnCero={criticosEnCero}
+      foco={foco}
     />
   )
 }
@@ -305,6 +329,8 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const [pedirIh08, setPedirIh08] = useState(false)
   const [pedirIw29, setPedirIw29] = useState(false)
   const [vistaGlobal, setVistaGlobal] = useState<VistaGlobal>('bodega')
+  const [foco, setFoco] = useState<{ seccion: FocoGlobal; vez: number } | null>(null)
+  const inicio = useRef<HTMLDivElement>(null)
   const mb52 = useAnalisis(vigente('MB52'), true, analizaMb52)
   const mb51 = useAnalisis(vigente('MB51'), pedirMb51, analizaMb51, FECHA_MB51)
   const iw39 = useAnalisis(vigente('IW39'), pedirIw39, analizaIw39)
@@ -315,7 +341,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
     setPestana(p)
     if (p === 'global' || p === 'MB51') setPedirMb51(true)
     if (p === 'IW39') setPedirIw39(true)
-    if (p === 'IW29' || p === 'IH08') {
+    if (p === 'global' || p === 'IW29' || p === 'IH08') {
       setPedirIw29(true)
       setPedirIh08(true)
       setPedirIw39(true)
@@ -327,6 +353,17 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
     setPedirIw39(true)
     setPedirIh08(true)
     setPedirIw29(true)
+  }
+
+  /** Desde una pregunta: abre la pestaña o la sección de Global con el detalle. */
+  const irA = (d: DestinoPregunta) => {
+    if (d.pestana !== 'global') {
+      cambiaPestana(d.pestana)
+      inicio.current?.scrollIntoView?.({ block: 'start' })
+      return
+    }
+    cambiaVistaGlobal('maquinas')
+    setFoco((f) => ({ seccion: d.foco, vez: (f?.vez ?? 0) + 1 }))
   }
 
   if (cargas === null && error === null) {
@@ -346,7 +383,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   }
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div ref={inicio} className="min-w-0 scroll-mt-24 space-y-6">
       <div className="min-w-0 overflow-x-auto">
         <SegmentedControl<Pestana>
           ariaLabel="Reporte a analizar"
@@ -363,6 +400,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
 
       {pestana === 'global' && (
         <>
+          <ContenidoPreguntas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} onIr={irA} />
           <SegmentedControl<VistaGlobal>
             className="w-fit"
             ariaLabel="Vista global"
@@ -372,7 +410,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
             ajustado
           />
           {vistaGlobal === 'maquinas' ? (
-            <ContenidoMaquinas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} />
+            <ContenidoMaquinas lecturas={{ MB52: mb52, MB51: mb51, IW39: iw39, IH08: ih08, IW29: iw29 }} foco={foco} />
           ) : (
             <>
               <ContenidoCruce mb52={mb52} mb51={mb51} />

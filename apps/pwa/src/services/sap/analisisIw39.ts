@@ -57,6 +57,8 @@ export interface OrdenSap {
   abierta: boolean
   /** Notificación final (NOTI): el trabajo consta como hecho aunque la orden siga abierta. */
   notificada: boolean
+  /** «No ejecutada» (NEJE): se cerró sin hacer el trabajo. */
+  noEjecutada: boolean
 }
 
 export interface AnalisisIw39 {
@@ -125,6 +127,7 @@ export function analizaIw39(columnas: readonly string[], filas: readonly string[
       fin: fechaONull(celda(fila, i.fin)),
       abierta: creadaOLiberada && !NO_ABIERTA.some((s) => status.includes(s)),
       notificada: status.includes('NOTI'),
+      noEjecutada: status.includes('NEJE'),
     })
   }
 
