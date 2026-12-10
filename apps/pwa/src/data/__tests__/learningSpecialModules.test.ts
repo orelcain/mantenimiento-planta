@@ -22,7 +22,7 @@ describe('agruparModulosPorMaquina', () => {
   })
   it('la Baader 142 junta sus 4 recursos y lo transversal queda general', () => {
     const { porMaquina, generales } = agruparModulosPorMaquina(SPECIAL_MODULES, SLUGS)
-    expect(porMaquina['baader-142']?.map(m => m.id)).toEqual(['hmi-knuro', 'perilla-5', 'tarjeta-a3c', 'taller-excavador-a'])
+    expect(porMaquina['baader-142']?.map(m => m.id)).toEqual(['hmi-knuro', 'perilla-5', 'tarjeta-a3c', 'taller-baader-142'])
     expect(generales.map(m => m.id)).toEqual(['hmi-bombeo-s2', 'variadores', 'planos'])
   })
   it('todo recurso tiene tipo', () => {

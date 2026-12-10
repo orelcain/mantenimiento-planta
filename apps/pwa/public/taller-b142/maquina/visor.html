@@ -1,0 +1,677 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taller Baader 142</title>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
+<style>
+  body{margin:0;overflow:hidden;background:#f8f9fb;color:#161b26;font:14px/1.4 system-ui,sans-serif}
+  canvas{display:block;touch-action:none}
+  header{position:fixed;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:10px 14px}
+  header h1{font-size:17px;margin:0 10px 0 0}
+  button,a.btn{font:inherit;border:1px solid #c3cad4;background:#fff;padding:5px 11px;border-radius:6px;cursor:pointer;color:inherit;text-decoration:none}
+  button[aria-pressed=true]{background:#161b26;color:#fff;border-color:#161b26}
+  #pins button{position:fixed;transform:translate(-50%,-50%);width:28px;height:28px;border-radius:50%;padding:0;font-size:12px;font-weight:700;border:1.5px solid #161b26}
+  #pins button.real{background:#2f7de1;color:#fff}
+  aside{position:fixed;right:12px;top:56px;width:270px;max-height:calc(100vh - 110px);overflow:auto;background:#fff;border:1px solid #c3cad4;border-radius:8px;padding:12px}
+  aside h2{font-size:15px;margin:0 0 6px} aside img{width:100%;border:1px solid #d5dae2;margin-top:8px} aside .row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  footer{position:fixed;left:14px;bottom:10px;font-size:12px;color:#4a5363;max-width:60vw}
+  #calco{position:fixed;pointer-events:none;opacity:.45;mix-blend-mode:multiply;display:none}
+  /* Que pellizcar sobre un globo o un botón no agrande la página entera */
+  #pins button,#mover,#moverCaja,footer{touch-action:none}
+  header{touch-action:pan-x;z-index:2} aside{touch-action:pan-y;z-index:3}
+  /* Con el dedo, un gesto que empieza sobre un globo mueve la máquina; el toque se resuelve en el lienzo */
+  @media (pointer:coarse){#pins button{pointer-events:none}}
+  /* Botones para mover la vista sin mouse */
+  #mover{position:fixed;right:8px;bottom:8px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none;z-index:2;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #mover button{pointer-events:auto;min-width:44px;min-height:44px;padding:0 8px;touch-action:none}
+  #moverCaja{display:flex;flex-direction:column;gap:8px;background:rgba(255,255,255,.92);border:1px solid #c3cad4;border-radius:8px;padding:8px;pointer-events:auto}
+  #moverCaja[hidden]{display:none}
+  #moverCaja .cruces{display:flex;gap:14px}
+  #moverCaja .cruz{display:grid;grid-template-columns:repeat(3,44px);gap:3px}
+  #moverCaja .cruz span{grid-column:2;grid-row:2;align-self:center;text-align:center;font-size:11px;color:#4a5363}
+  #moverCaja .fila{display:flex;gap:3px;justify-content:space-between}
+  body:has(#ficha:not([hidden])) #mover{right:306px}
+  @media (max-width:600px){
+    header{flex-wrap:nowrap;overflow-x:auto;padding:8px;background:rgba(248,249,251,.92)}
+    header h1{display:none}
+    header button,aside button,aside a.btn{flex:none;min-height:44px}
+    aside{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:40vh;z-index:3}
+    footer{left:8px;max-width:calc(100vw - 140px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    footer.abierto{white-space:normal;max-width:calc(100vw - 16px);bottom:60px;background:#fff;border:1px solid #c3cad4;border-radius:8px;padding:8px}
+    body:has(aside:not([hidden])) #mover,body:has(aside:not([hidden])) footer{display:none}
+    body:has(#moverCaja:not([hidden])) footer{display:none}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Taller Baader 142</h1>
+  <button id="bTapas" aria-pressed="false">Abrir tapas</button>
+  <button id="bDesp" aria-pressed="false">Sacar partes</button>
+  <button id="bPanel" aria-pressed="false">Panel de control</button>
+  <button id="bAndar" aria-pressed="false">Andar cadena</button>
+  <button id="bCalco" hidden aria-pressed="false">Calcar Fig. 2</button>
+  <button id="bExp" title="Cambia el expulsador">Expulsador: Knuro</button>
+  <button id="bVista">Vista de la Fig. 2</button>
+</header>
+<div id="pins"></div>
+<img id="calco" alt="">
+<aside id="ficha" hidden></aside>
+<footer>Arrastra para girar, rueda para acercar, toca una pieza o un número. Bastidor, capots y paredes en mm (esqueleto.js: dibujo de medidas 2005, catálogo 2014 y estimados). El resto sigue calcado de la Fig. 2. El excavador A con su cadena es el modelo ya hecho, a escala real (posición estimada con las Fig. 81 y 146); el resto de las estaciones interiores son volúmenes esquemáticos.</footer>
+<nav id="mover" aria-label="Mover la vista">
+  <div id="moverCaja" hidden>
+    <div class="cruces">
+      <div class="cruz" role="group" aria-label="Girar">
+        <button data-m="gArr" aria-label="Girar hacia arriba" style="grid-area:1/2">⤒</button>
+        <button data-m="gIzq" aria-label="Girar a la izquierda" style="grid-area:2/1">↶</button>
+        <span>Girar</span>
+        <button data-m="gDer" aria-label="Girar a la derecha" style="grid-area:2/3">↷</button>
+        <button data-m="gAba" aria-label="Girar hacia abajo" style="grid-area:3/2">⤓</button>
+      </div>
+      <div class="cruz" role="group" aria-label="Desplazar">
+        <button data-m="dArr" aria-label="Desplazar arriba" style="grid-area:1/2">↑</button>
+        <button data-m="dIzq" aria-label="Desplazar a la izquierda" style="grid-area:2/1">←</button>
+        <span>Mover</span>
+        <button data-m="dDer" aria-label="Desplazar a la derecha" style="grid-area:2/3">→</button>
+        <button data-m="dAba" aria-label="Desplazar abajo" style="grid-area:3/2">↓</button>
+      </div>
+    </div>
+    <div class="fila">
+      <button data-m="lejos" aria-label="Alejar">−</button>
+      <button data-m="cerca" aria-label="Acercar">+</button>
+      <button data-m="atras" aria-label="Desplazar hacia atrás">Atrás</button>
+      <button data-m="adel" aria-label="Desplazar hacia adelante">Adelante</button>
+      <button id="bCentrar">Centrar</button>
+    </div>
+  </div>
+  <button id="bMover" aria-expanded="false" aria-controls="moverCaja">Mover vista</button>
+</nav>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { makeKit } from '../js/kit.js';
+import mech from './excavador-maquina.js';
+import capGeo from './capot-izq-b142-geo.js';   // capot izquierdo B142 (Fig. 110, 1426703000/B1): gen_capot.py en taller-3d
+import capsGeo from './capots-b142-geo.js';     // capots 31 (Fig. 111) y 25 (Fig. 109): gen_capots.py en taller-3d/capots-b142
+
+import parGeo from './paredes-b142-geo.js';  // paredes pos. 5 y 4 (Fig. 108 hoja 01): gen_paredes.py en taller-3d/paredes-b142
+import { E, TECHO, capots, solidos, CALCE } from './esqueleto.js';   // cotas en mm de bastidor, capots y paredes
+
+// La Fig. 2 es isométrica: un píxel (sx,sy) de la lámina a una profundidad z da el punto 3D exacto.
+const P = (sx, sy, z) => { const x = sx * Math.SQRT2 + z; return new THREE.Vector3(x, ((x + z) * 0.40825 - sy) / 0.8165, z); };
+/** Punto de la lámina a una altura Y (mm) fija: despeja z. Sirve para lo que apoya en el suelo o en un plano. */
+const PY = (sx, sy, Y) => P(sx, sy, ((0.8165 * Y + sy) / 0.40825 - sx * Math.SQRT2) / 2);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf8f9fb);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8d97a8, 2.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.1); sun.position.set(0.4, 1, 0.7); scene.add(sun);
+
+const grupos = {};   // id -> { obj, sacar:Vector3, ... }
+const tapas = [];
+const amortos = [];      // muelles de gas: se estiran con su tapa (ponAmort, en el cuadro de animación)
+let fichaSensor = null;  // sensor magnético abierto en la ficha (su estado se refresca)
+function grupoMM(id, sacar = [0, 0, 0]) {
+  if (!grupos[id]) { const o = new THREE.Group(); o.userData.id = id; scene.add(o); grupos[id] = { obj: o, sacar: new THREE.Vector3(...sacar), t: 0, meta: 0 }; }
+  return grupos[id].obj;
+}
+// Dos marcos dentro de cada grupo: el de mm (esqueleto) y el viejo, calcado de la Fig. 2, que entra entero con UNA
+// escala y traslación (calce por mínimos cuadrados de los puntos de CALCE; el piso queda fijo en Y = −870).
+const K = 252.1 / 830;       // unidades de escena por mm
+const PISO = -870;
+const mm = (a, b, z) => new THREE.Vector3(K * a, PISO + K * z, -K * b);
+const T = (() => {
+  const pts = CALCE.map((c) => ({ o: c.Y === undefined ? P(...c.px, c.z) : PY(...c.px, c.Y), n: mm(...c.mm) }));
+  const prom = (f) => pts.reduce((t, p) => t + f(p), 0) / pts.length;
+  const xo = prom((p) => p.o.x), xn = prom((p) => p.n.x);
+  const num = prom((p) => (p.o.x - xo) * (p.n.x - xn) + (p.o.y - PISO) * (p.n.y - PISO));
+  const s = num / prom((p) => (p.o.x - xo) ** 2 + (p.o.y - PISO) ** 2);
+  return { s, t: new THREE.Vector3(xn - s * xo, PISO * (1 - s), prom((p) => p.n.z - s * p.o.z)) };
+})();
+const aMM = (v) => v.multiplyScalar(T.s).add(T.t);   // punto del marco viejo → escena
+function grupo(id, sacar) {
+  const o = grupoMM(id, sacar);
+  if (!o.userData.viejo) { const v = o.userData.viejo = new THREE.Group(); v.scale.setScalar(T.s); v.position.copy(T.t); o.add(v); }
+  return o.userData.viejo;
+}
+const mat = (c) => new THREE.MeshStandardMaterial({ color: c, roughness: .75, metalness: .05, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+const tinta = new THREE.LineBasicMaterial({ color: 0x161b26 });
+function malla(parent, geo, color, ang = 25) {
+  const m = new THREE.Mesh(geo, mat(color));
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, ang), tinta));
+  parent.add(m); return m;
+}
+/** Sólido: cara (lista de puntos 3D) extruida por el vector d. */
+function solido(parent, cara, d, color) {
+  const n = cara.length, v = [...cara, ...cara.map((p) => p.clone().add(d))];
+  const nor = new THREE.Vector3(); for (let i = 0; i < n; i++) { const a = cara[i], b = cara[(i + 1) % n]; nor.x += (a.y - b.y) * (a.z + b.z); nor.y += (a.z - b.z) * (a.x + b.x); nor.z += (a.x - b.x) * (a.y + b.y); }
+  const ax = Math.abs(nor.x), ay = Math.abs(nor.y), az = Math.abs(nor.z);
+  const plano = cara.map((p) => az >= ax && az >= ay ? new THREE.Vector2(p.x, p.y) : ay >= ax ? new THREE.Vector2(p.x, p.z) : new THREE.Vector2(p.y, p.z));
+  const idx = [];
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(plano, [])) idx.push(a, b, c, a + n, c + n, b + n);
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; idx.push(i, j, j + n, i, j + n, i + n); }
+  const g = new THREE.BufferGeometry(); g.setFromPoints(v); g.setIndex(idx);
+  const nu = g.toNonIndexed(); nu.computeVertexNormals();
+  return malla(parent, nu, color);
+}
+/** Prisma recto: polígono en píxeles de la lámina, cara delantera en z, fondo hacia atrás. */
+const prisma = (parent, px, z, fondo, color) => solido(parent, px.map(([x, y]) => P(x, y, z)), new THREE.Vector3(0, 0, -fondo), color);
+function barra(parent, a, b, r, color, lados = 12) {
+  const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r, r, d.length(), lados);
+  const m = malla(parent, g, color, 40); m.position.copy(a).addScaledVector(d, .5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); return m;
+}
+const tubo = (parent, pts, r, color) => malla(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', .1), 60, r, 14), color, 60);
+/** Asa en U para tomarla: dos patas por la normal n de la cara (hueco para la mano) y el travesaño separado. */
+const asaU = (parent, p, q, n, alto) => tubo(parent, [p, p.clone().addScaledVector(n, alto), q.clone().addScaledVector(n, alto), q], 3.5, 0xd7dce4);
+/** Contorno redondeado en coordenadas (u,v) de una cara: puntos sobre el rectángulo [u0,u1]x[v0,v1] con esquinas de radio r. */
+function rrUV(u0, u1, v0, v1, r, n = 6) {
+  const pts = [], esq = [[u1 - r, v0 + r, -90, 0], [u1 - r, v1 - r, 0, 90], [u0 + r, v1 - r, 90, 180], [u0 + r, v0 + r, 180, 270]];
+  for (const [cu, cv, a0, a1] of esq) for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; pts.push([cu + r * Math.cos(a), cv + r * Math.sin(a)]); }
+  return pts;
+}
+/** Ventana con marco: marco redondeado (d1) y vidrio más saliente (d2) sobre la cara F(u,v). */
+function ventanaRR(parent, F, [u0, u1, v0, v1], r, d1, d2, colMarco, colVidrio) {
+  solido(parent, rrUV(u0 - .04, u1 + .04, v0 - .06, v1 + .06, r + .03).map(([u, v]) => F(u, v)), d1, colMarco);
+  solido(parent, rrUV(u0, u1, v0, v1, r).map(([u, v]) => F(u, v)), d2, colVidrio);
+}
+
+const INOX = 0xe3e7ee, OSC = 0xc4cbd6, NEGRO = 0x555f70, AZUL = 0x8fb4e8, VIDRIO = 0x9fb2c9;
+
+// ── 1 · Bastidor: caja pos. 1, vigas 19/20/21, patas, postes y rueda, en mm desde esqueleto.js (sin tornillería)
+const bas = grupoMM('1', [0, -90, 0]);
+function bloque(parent, [, a0, a1, b0, b1, z0, z1], color) {
+  const m = malla(parent, new THREE.BoxGeometry(K * (a1 - a0), K * (z1 - z0), K * (b1 - b0)), color, 40);
+  m.position.copy(mm((a0 + a1) / 2, (b0 + b1) / 2, (z0 + z1) / 2)); return m;
+}
+for (const s of solidos()) if (s[0] !== 'pared 4') bloque(bas, s, s[0].startsWith('caja') || s[0] === 'armario' ? INOX : OSC);
+// Armario de salida de cables: bisagras en su costado derecho y asa en su frente (posiciones ESTIMADAS, esqueleto.js).
+for (const z of [E.armarioBisagraZ1, E.armarioBisagraZ2]) bloque(bas, ['bisagra', E.armarioA1, E.armarioA1 + 5, E.armarioB0 + 15, E.armarioB0 + 45, z - 25, z + 25], OSC);
+{ const a = (E.armarioA0 + E.armarioA1) / 2, b = E.armarioB0, z = E.armarioAsaZ;
+  tubo(bas, [mm(a - 45, b, z), mm(a - 45, b - 55, z), mm(a + 45, b - 55, z), mm(a + 45, b, z)], 3.5, 0xd7dce4); }
+{
+  const cil = (r, h, c, eje, color) => {
+    const m = malla(bas, new THREE.CylinderGeometry(K * r, K * r, K * h, 28), color, 40); m.position.copy(c);
+    if (eje === 'a') m.rotation.z = Math.PI / 2; if (eje === 'b') m.rotation.x = Math.PI / 2; return m;
+  };
+  for (const [a, pata] of [[E.largo - E.apoyoDesdeDerecha1, E.pataA1], [E.largo - E.apoyoDesdeDerecha2, E.pataA2]]) {
+    for (const b of [E.apoyoB1, E.apoyoB2]) {
+      cil(E.pieD / 2, E.pieAlto, mm(a, b, E.pieAlto / 2), 'z', OSC);
+      cil(E.vastagoD / 2, 130, mm(a, b, E.pieAlto + 65), 'z', OSC);
+      bloque(bas, ['oreja', pata + E.pataAncho / 2, a + 30, b - 35, b + 35, 118, 130], OSC);
+    }
+  }
+  const c = mm(E.ruedaA, E.ruedaB, E.ruedaZ);
+  cil(E.ruedaD / 2, E.ruedaAncho, c, 'a', INOX); cil(28, E.ruedaAncho + 14, c, 'a', OSC);
+  cil(12, E.pataA1 - E.ruedaA, mm((E.pataA1 + E.ruedaA) / 2, E.ruedaB, E.ruedaZ), 'a', OSC);
+}
+
+// ── 67 · Cubiertas y tapas
+const cub = grupo('67', [0, 0, 190]);   // marco viejo: puerta, panel delantero y canal
+const cubMM = grupoMM('67');            // marco mm: capots y paredes laterales
+// Capot izquierdo (Fig. 110, Haube links 1426703000/B1; lista p. 311): modelo medido, sin cambiar su forma.
+// Ejes del modelo: X = b (profundidad, la cara exterior está en b = 0), Y = z (alto), Z = a (largo, 830 mm).
+// Calce con la Fig. 2: escala K px/mm sacada de la arista X de la pared frontal del cuerpo a mano (252 px / 830 mm);
+// a = 0, b = 0, z = 513 cae en el píxel (47, 420) de la lámina, a profundidad z = -20 (cara del cuerpo a mano).
+// v8: los tres capots con ventana son modelos medidos que abren (tapaMedida, más abajo). Mismo K para los tres.
+const CAP_K = K;
+/** Matriz del marco del modelo (X = b, Y = z, Z = a, mm) a la escena: a → +x, z → +y, b → −z; o = dónde cae (0, 0, 0). */
+const capMatriz = (o) => new THREE.Matrix4().set(0, 0, CAP_K, o.x, 0, CAP_K, 0, o.y, -CAP_K, 0, 0, o.z, 0, 0, 0, 1);
+const b64f32 = (s) => { const u8 = Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); return new Float32Array(u8.buffer); };
+/** Malla de un geo.js del taller ({p, n, e} en base64) con sus líneas de tinta precalculadas. */
+function mallaGeo(parent, nd, M, col) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(b64f32(nd.p), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(b64f32(nd.n), 3));
+  g.applyMatrix4(M);
+  const m = malla(parent, g, col, 25);
+  const aristas = new THREE.BufferGeometry();
+  aristas.setAttribute('position', new THREE.BufferAttribute(b64f32(nd.e), 3)); aristas.applyMatrix4(M);
+  m.children.forEach((c) => c.isLineSegments && c.removeFromParent());
+  m.add(new THREE.LineSegments(aristas, tinta));
+  return m;
+}
+// Asa del capot: en el explosionado se corre −246 mm en b (lámina). Aquí queda en su sitio: no se anima por separado.
+prisma(cub, [[703, 880], [962, 1030], [962, 1118], [703, 968]], -8, 12, INOX);          // panel delantero 67
+// Chapaleta central pos. 35 (Fig. 108 hoja 10; en la Fig. 2 es la del asa): gira sobre su canto INFERIOR en los casquillos
+// pos. 16 y cae HACIA AFUERA. Sin muelle: la hoja 10 no lo trae (el muelle 81 es de la puerta pos. 2, hoja 08, no animada).
+// Ángulo ESTIMADO.
+barra(cub, P(348, 790, 8), P(668, 975, 8), 4, OSC, 8);                                  // eje de giro
+tapa([[345, 700], [668, 887]], [[348, 790], [668, 975]], 8, 8, [], .43, -1.3, null, (en, g, cub) => {
+  solido(g, [en(0, .86), en(1, .86), en(1, .97).add(new THREE.Vector3(0, 0, 12)), en(0, .97).add(new THREE.Vector3(0, 0, 12))], new THREE.Vector3(0, 2, 0), INOX);   // pliegue inferior
+  sensorPar(en, g, cub, .5, .04, new THREE.Vector3(0, 8, -12), 'Chapaleta pos. 35');
+});
+// Bandeja pos. 34 (Fig. 108 hoja 10): chapa baja con 4 paredes, las de los extremos más altas atrás. Fija. Contorno de la
+// Fig. 2; profundidad de las paredes ESTIMADA.
+{
+  const borde = [P(342, 790, 8), P(672, 975, 8), P(602, 1007, 83), P(277, 816, 83)];   // atrás-izq, atrás-der, delante-der, delante-izq
+  const medio = borde.reduce((t, p) => t.add(p), new THREE.Vector3()).multiplyScalar(.25);
+  const fondo = borde.map((p, i) => p.clone().lerp(medio.clone().setY(p.y), .07).add(new THREE.Vector3(0, i < 2 ? -20 : -9, 0)));
+  solido(cub, fondo, new THREE.Vector3(0, -2, 0), INOX);
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; solido(cub, [borde[i], borde[j], fondo[j], fondo[i]], new THREE.Vector3(0, -1.5, 0), INOX); }
+  barra(cub, borde[3], borde[2], 2.2, OSC, 8);                                            // canto redondeado delantero
+}
+
+/** Tapa abatible: gira sobre su canto trasero. */
+function tapa(delante, atras, zd, za, ventanas, manilla, ang, retira = null, extra = null) {
+  const piv = new THREE.Group(), a = P(...atras[0], za), b = P(...atras[1], za);
+  piv.position.copy(a); piv.userData.id = '67'; cub.add(piv);
+  const g = new THREE.Group(); g.position.copy(a).negate(); piv.add(g);
+  const cara = [P(...delante[0], zd), a, b, P(...delante[1], zd)];
+  solido(g, cara, new THREE.Vector3(0, -7, 0), INOX);
+  const en = (u, v) => cara[0].clone().lerp(cara[3], u).lerp(cara[1].clone().lerp(cara[2], u), v).add(new THREE.Vector3(0, 2, 0));
+  for (const [u0, u1] of ventanas) ventanaRR(g, en, [u0, u1, .28, .72], .06, new THREE.Vector3(0, 2, 0), new THREE.Vector3(0, 4, 0), OSC, VIDRIO);
+  // Casquillos pos. 16 en los dos extremos del eje de giro (Fig. 108 hoja 08) y asa pos. 75 a media altura.
+  for (const [p, q] of [[a, a.clone().lerp(b, -.025)], [b, a.clone().lerp(b, 1.025)]]) barra(g, p, q, 6, NEGRO, 16);
+  const nor = b.clone().sub(a).cross(cara[0].clone().sub(a)).normalize(); if (nor.z < 0) nor.negate();   // normal exterior de la cara
+  asaU(g, en(manilla, .45), en(manilla + .14, .45), nor, 20);
+  if (extra) extra(en, g, cub);   // detalles de la lámina (tapa, cierres, muelles): en() y g van con la tapa; cub es fijo
+  tapas.push({ piv, eje: b.clone().sub(a).normalize(), ang, t: 0, meta: 0, retira, base: piv.position.clone() });
+}
+// Muelle de gas: cuerpo fijo (55 % de su longitud de reposo) y vástago que se estira. Un extremo va al marco (pt + off,
+// fijo) y el otro a la tapa (pt, que gira con el pivote a). La posición del anclaje en el marco es ESTIMADA.
+// Medidas en mm: [Ø vástago, Ø tubo] del nombre (14-28, 6-15), carrera A; largo del tubo ESTIMADO. u = unidades por mm.
+function amort(parent, piv, pt, off, nombre, parte, [dv, dt, A_, tubo_], u) {
+  const A = pt.clone().add(off);
+  const cuerpo = malla(parent, new THREE.CylinderGeometry(u * dt / 2, u * dt / 2, 1, 14), NEGRO, 40);
+  const vastago = malla(parent, new THREE.CylinderGeometry(u * dv / 2, u * dv / 2, 1, 10), 0xd7dce4, 40);
+  for (const [donde, p] of [[parent, A], [piv.children[0], pt]]) malla(donde, new THREE.SphereGeometry(u * 11, 12, 8), OSC, 60).position.copy(p);   // ojos / rótulas
+  const s = { A, pt: pt.clone(), piv, a: piv.position.clone(), cuerpo, vastago, Lc: u * tubo_, carrera: A_, u, nombre, parte };
+  amortos.push(s); ponAmort(s);
+}
+function ponAmort(s) {
+  const B = s.pt.clone().sub(s.a).applyQuaternion(s.piv.quaternion).add(s.a);   // anclaje en la tapa, con su giro
+  const d = B.clone().sub(s.A), L = d.length(), u = d.normalize();
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), u);
+  const lc = Math.min(s.Lc, L), lv = Math.max(L - lc, .01);
+  s.cuerpo.quaternion.copy(q); s.cuerpo.scale.set(1, lc, 1); s.cuerpo.position.copy(s.A).addScaledVector(u, lc / 2);
+  s.vastago.quaternion.copy(q); s.vastago.scale.set(1, lv, 1); s.vastago.position.copy(s.A).addScaledVector(u, lc + lv / 2);
+}
+// Par de sensores magnéticos de tapa: interruptor 42303080 (fijo en el marco) e imán 42303081 (en la tapa).
+// Catálogo 499, Fig. 126 [24] y [25] (foto). La posición es ESTIMADA: la lámina no dice a qué tapa va.
+function sensorPar(en, g, cub, u, v, off, tapaTxt) {
+  const m = en(u, v), piv = g.parent;
+  const sw = malla(cub, new THREE.BoxGeometry(8, 12, 6), NEGRO, 40);
+  sw.position.copy(m).add(off);
+  sw.userData.sensor = { nombre: 'Interruptor de fin de carrera magnético', parte: '42303080', pos: 24, tipo: 'Magnetgrenztaster MAK-9956-7', tapa: tapaTxt, piv };
+  const im = malla(g, new THREE.BoxGeometry(6, 4, 10), OSC, 40);
+  im.position.copy(m);
+  im.userData.sensor = { nombre: 'Imán de conmutación codificado', parte: '42303081', pos: 25, tipo: 'Schaltmagnet, codiert TK-99-CD', tapa: tapaTxt, piv };
+}
+const estadoSensor = (s) => { const t = tapas.find((x) => x.piv === s.piv); return t && t.t > .5 ? 'abierta' : 'cerrada'; };
+function abrirSensor(s) {
+  fichaSensor = s; ficha.hidden = false;
+  ficha.innerHTML = `<h2>${s.nombre}</h2><div>Nº de parte ${s.parte} · ${s.tipo}<br>Catálogo 499, Fig. 126 [${s.pos}] (foto de la lámina, sin medidas)</div>
+    <div>Tapa: ${s.tapa}</div><div>Estado: <b id="estSens">${estadoSensor(s)}</b></div>
+    <p>Ubicación estimada: la lámina no dice qué tapa lo lleva.</p>
+    <div class="row"><button data-a="cerrar">Cerrar</button></div>`;
+  ficha.querySelector('[data-a=cerrar]').onclick = () => { ficha.hidden = true; fichaSensor = null; };
+}
+// Capots (Fig. 109-111 de la lámina 499). Abren sobre su bisagra trasera (canto atras). Ángulos ESTIMADOS (la lámina no los acota).
+/** Capot medido que abre: mallas del geo en un pivote sobre el canto trasero del techo (bisagra trasera, eje a lo largo).
+ *  techo = [b0, z0, b1, z1]: canto delantero y trasero del techo (mm del modelo); en(u, v) recorre el techo (u a lo largo,
+ *  v de adelante a atrás) para los muelles y sensores, como en tapa(). o = dónde cae (a 0, b 0, z 0) en la escena. */
+function tapaMedida(geo, cols, o, L, [b0, z0, b1, z1], ang, extra) {
+  const M = capMatriz(o), punto = (a, b, z) => new THREE.Vector3(b, z, a).applyMatrix4(M);
+  const piv = new THREE.Group(), a = punto(0, b1, z1), b = punto(L, b1, z1);
+  piv.position.copy(a); piv.userData.id = '67'; cubMM.add(piv);
+  const g = new THREE.Group(); g.position.copy(a).negate(); piv.add(g);
+  for (const [k, col] of Object.entries(cols)) mallaGeo(g, geo[k], M, col);
+  const en = (u, v) => punto(u * L, b0 + (b1 - b0) * v, z0 + (z1 - z0) * v + 2);
+  if (extra) extra(en, g, cubMM);
+  tapas.push({ piv, eje: b.clone().sub(a).normalize(), ang, t: 0, meta: 0, retira: null, base: piv.position.clone(), medida: true });
+}
+/** Bisagras (2 por capot), ojo del muelle dentro de la tapa y escuadra en U en la caja. c = capot del esqueleto. */
+function herrajes(c, g, cub, muelle, parte) {
+  const n = muelle === 82 ? '82' : '80', bB = E.bisagraB + E['ojo' + n + 'B'], bZ = E.bisagraZ + E['ojo' + n + 'Z'], zA = E['escuadraZ' + n];
+  const am = c.a + c.L / 2, mallaMM = (donde, [a0, a1, b0, b1, z0, z1], col) => bloque(donde, ['', a0, a1, b0, b1, z0, z1], col);
+  for (const a of [c.a + E.bisagraEntrada, c.a + c.L - E.bisagraEntrada]) {
+    mallaMM(cub, [a - 14, a + 14, E.cajaB0 - 8, E.cajaB0 + 46, E.alto, E.alto + 12], OSC);          // hoja fija, sobre el techo de la caja
+    mallaMM(cub, [a - 14, a + 14, E.bisagraB, E.cajaB0 - 8, E.alto - 6, E.alto + 6], OSC);
+    barra(cub, mm(a - 24, E.bisagraB, E.bisagraZ), mm(a + 24, E.bisagraB, E.bisagraZ), K * 8, NEGRO, 14);   // eje
+    mallaMM(g, [a - 20, a + 20, E.bisagraB - 48, E.bisagraB - 8, E.alto - 3, E.alto + 8], OSC);      // hoja en la tapa
+  }
+  const techo = E.bisagraZ - (E.bisagraB - bB) * .09;
+  mallaMM(g, [am + 12, am + 18, bB - 14, bB + 14, bZ - 14, techo], OSC);                            // pletina del ojo
+  mallaMM(cub, [am - 22, am - 16, 590 - 14, E.cajaB0, zA - 30, zA + 30], OSC);                      // escuadra en U (dos alas y fondo)
+  mallaMM(cub, [am + 16, am + 22, 590 - 14, E.cajaB0, zA - 30, zA + 30], OSC);
+  mallaMM(cub, [am - 22, am + 22, E.cajaB0 - 4, E.cajaB0, zA - 30, zA + 30], OSC);
+  const pt = mm(am, bB, bZ);
+  amort(cub, g.parent, pt, mm(am, 590, zA).sub(pt), 'Capot ' + c.id, parte, n === '82' ? [14, 28, 250, 300] : [14, 28, 150, 200], K);
+}
+// Capots de la Fig. 108 (pos. 31 y 25 en la hoja 05, pos. 30 en la hoja 04), medidos en SU lámina con el taller
+// (taller-3d/capots-b142 y capot-izq-b142). Abren sobre la bisagra trasera; ángulo ESTIMADO (la lámina no lo acota).
+// Ubicación y bisagra común desde esqueleto.js. Ángulo de apertura sacado del alzado del 498 (alto abierto 2354).
+const PIEL = { INOX, VIDRIO, NEGRO, OSC, ASA: 0xd7dce4 };
+const CAP = capots(), ABRE = E.apertura * Math.PI / 180 / .75;   // el cuadro de animación gira ang × .75
+const CAP_O = (c) => mm(c.a, c.b, c.z);
+// Capot 31 · Haube CFK kpl 1426752001 (Fig. 111): dos ventanas, abertura con reborde, tapa 8 con 12 agujeros M6; muelle 82.
+tapaMedida(capsGeo, { cap31: INOX, reb31: INOX, vid31: VIDRIO, gom31: NEGRO, fil31: OSC, asa31: PIEL.ASA, tap8: INOX },
+  CAP_O(CAP[31]), CAP[31].L, TECHO[31], ABRE, (en, g, cub) => {
+    herrajes(CAP[31], g, cub, 82, '37610323');   // muelle 82 y bisagras (Fig. 108 hojas 05 y 11)
+    sensorPar(en, g, cub, .5, .04, new THREE.Vector3(0, -8, -12), 'Capot 31 (pos. 31, 1426752001)');
+  });
+// Capot 25 · Haube rechts vorm. 1426701000 (Fig. 109): una ventana, asa, extremo derecho escalonado; muelle 80.
+tapaMedida(capsGeo, { cap25: INOX, vid25: VIDRIO, gom25: NEGRO, fil25: OSC, asa25: PIEL.ASA },
+  CAP_O(CAP[25]), CAP[25].L, TECHO[25], ABRE, (en, g, cub) => {
+    herrajes(CAP[25], g, cub, 80, '37610318');   // muelle 80 y bisagras (Fig. 108 hojas 05 y 11)
+    sensorPar(en, g, cub, .5, .04, new THREE.Vector3(0, -8, -12), 'Capot 25 (pos. 25, 1426701000)');
+  });
+// Capot 30 · Haube links vorm. 1426703000 (Fig. 110): el modelo medido que antes iba fijo, ahora abre; muelle 80.
+// Herrajes 6/7 fuera: la lámina no dice dónde van.
+tapaMedida(capGeo, { cap1: INOX, vid2: VIDRIO, gom3: NEGRO, fil4: OSC, asa5: PIEL.ASA },
+  CAP_O(CAP[30]), CAP[30].L, TECHO[30], ABRE, (en, g, cub) => {
+    herrajes(CAP[30], g, cub, 80, '37610318');   // muelle 80 y bisagras (Fig. 108 hojas 04 y 11)
+    sensorPar(en, g, cub, .5, .04, new THREE.Vector3(0, -8, -12), 'Capot 30 (pos. 30, 1426703000)');
+  });
+
+// ── Paredes laterales (Fig. 108 hoja 01): 5 izquierda (1426700012, con 2 ejes pos. 8) y 4 derecha (1426700011)
+{
+  const a5 = CAP[30].a - E.paredFondo, z5 = CAP[30].z, s4 = solidos().find((s) => s[0] === 'pared 4');
+  mallaGeo(cubMM, parGeo.par5, capMatriz(mm(a5, CAP[30].b, z5)), INOX);
+  mallaGeo(cubMM, parGeo.par4, capMatriz(mm(s4[1], s4[3], s4[5])), INOX);
+  for (const z of [E.eje8Z1, E.eje8Z2]) barra(cubMM, mm(a5 + E.paredFondo / 2, 2, z5 + z), mm(a5 + E.paredFondo / 2, E.cajaB0, z5 + z), K * E.eje8D / 2, OSC, 16);
+}
+
+// ── Tapas traseras pos. 23 (atornilladas, no abren) y tirantes pos. 1 (Fig. 108 hojas 02-03). Forma de la lámina, en
+// fracciones del ancho B846; el paso dibujado es 750 (no cierra contra el cuerpo: ver esqueleto.js).
+{
+  const W = E.ancho, P0 = E.tapaCajaPaso, B = P0 - 2, H = E.tapaCajaH, z0 = E.alto - H - 4, z1 = z0 + H, T35 = E.tapaCajaT;
+  for (let i = 0; i < E.tapaCajaN; i++) {
+    const a0 = i * P0 + 1, fx = (f) => a0 + f * B;
+    const cara = new THREE.Shape([[a0, z0], [a0 + B, z0], [a0 + B, z1], [a0, z1]].map((p) => new THREE.Vector2(...p)));
+    for (let k = 0; k < 5; k++) {           // 5 ranuras de ventilación inclinadas
+      const u = .52 + .076 * k;
+      cara.holes.push(new THREE.Path([[fx(u), z1 - 277], [fx(u + .05), z1 - 277], [fx(u + .154), z1 - 434], [fx(u + .104), z1 - 434]].map((p) => new THREE.Vector2(...p))));
+    }
+    for (const f of [.04, .96]) cara.holes.push(new THREE.Path().absarc(fx(f), z1 - 580, 9, 0, Math.PI * 2, true));
+    const m = malla(cubMM, new THREE.ExtrudeGeometry(cara, { depth: 3, bevelEnabled: false }), INOX, 30);
+    m.scale.setScalar(K); m.position.copy(mm(0, W, 0));
+    for (const r of [[a0, a0 + 3, z0, z1], [a0 + B - 3, a0 + B, z0, z1], [a0, a0 + B, z1 - 3, z1], [a0, a0 + B, z0, z0 + 3]])
+      bloque(cubMM, ['ala', r[0], r[1], W - T35, W - 3, r[2], r[3]], INOX);
+    for (const [f, dz] of [[.49, 280], [.97, 440]]) barra(cubMM, mm(fx(.01), W - 4, z1 - dz), mm(fx(f), W - 4, z1 - dz), K * 3, OSC, 6);   // pliegues
+    for (const f of [.1, .9]) bloque(cubMM, ['gancho', fx(f) - 22, fx(f) + 22, W - 20, W - 3, z1 - 18, z1 - 3], NEGRO);
+    barra(cubMM, mm(fx(.14), W - 14, z0 + 16), mm(fx(.9), W - 14, z0 + 16), K * 9, OSC, 12);        // perfil inferior
+  }
+  for (let i = 1; i < E.tapaCajaN; i++) bloque(cubMM, ['tirante', i * P0 - E.tirante / 2, i * P0 + E.tirante / 2, W - T35 - 5, W - T35, z0, z1], OSC);
+}
+// ── Mesa de entrada, cinta y panel de control (70)
+const mesa = grupo('1');
+prisma(mesa, [[878, 868], [962, 918], [968, 1135], [878, 1083]], 0, 150, INOX);          // armario bajo el panel
+solido(mesa, [P(733, 778, -30), P(815, 730, -150), P(965, 815, -150), P(878, 865, -30)], new THREE.Vector3(0, -10, 0), INOX);
+solido(mesa, [P(645, 842, 40), P(725, 800, -35), P(922, 915, -35), P(858, 960, 40)], new THREE.Vector3(0, -9, 0), OSC);
+prisma(mesa, [[645, 842], [858, 960], [858, 1005], [645, 885]], 42, 8, INOX);
+// La mesa es horizontal (tapa en y ≈ −466, borde delantero z = −30): patas sobre la tapa, junto al borde.
+asaU(mesa, new THREE.Vector3(P(785, 818, -25).x, -466, -40), new THREE.Vector3(P(828, 842, -25).x, -466, -40), new THREE.Vector3(0, 1, 0), 18);
+barra(mesa, P(645, 842, 50), P(858, 960, 50), 3, OSC, 8);                               // borde superior de la mesa
+barra(mesa, P(645, 885, 50), P(858, 1005, 50), 3, OSC, 8);                              // borde inferior de la mesa
+// Escalón del armario derecho (lámina ~ (960..1070, 905..1012), estimado)
+prisma(mesa, [[962, 918], [1070, 975], [1070, 1012], [962, 955]], -120, 40, INOX);
+const panel = grupo('70', [60, 60, 90]);
+prisma(panel, [[895, 772], [975, 818], [975, 888], [895, 842]], 6, 40, OSC);
+barra(panel, P(895, 772, 6), P(975, 818, 6), 2.5, NEGRO, 8);                            // reborde superior de la caja
+const perillas = [];
+function perilla(sx, sy, i) {
+  const k = new THREE.Group(); k.position.copy(P(sx, sy, 7)); k.userData = { id: '70', perilla: i, pos: 0 };
+  const c = malla(k, new THREE.CylinderGeometry(6.5, 7.5, 9, 24), NEGRO, 40); c.rotation.x = Math.PI / 2; c.position.z = 5;
+  const marca = malla(k, new THREE.BoxGeometry(2.5, 8, 2), 0xffffff); marca.position.set(0, 3, 11);
+  panel.add(k); perillas.push(k);
+}
+[[907, 802], [920, 810], [933, 817], [946, 825], [960, 833]].forEach(([x, y], i) => perilla(x, y, i + 1));
+for (const [x, y] of [[938, 852], [950, 859], [962, 866]]) { const s = P(x, y, 7); barra(panel, s, s.clone().add(new THREE.Vector3(0, 0, 5)), 4.5, NEGRO); }
+
+// ── 9 y 91 · Excavador A con su cadena y carros: modelo ya hecho (js/mechanisms/excavador-a.js, 1 u = 100 mm).
+// ESCALA: la del esqueleto (100 mm = 1 u del modelo). Posición: cotas cadenaEjeZ y excavadorA de esqueleto.js; en el fondo,
+// la pared de trabajo del modelo cae en la cara de la caja. c0 → c1 (lámina) solo da el sentido de la cadena.
+const cad = grupo('91', [0, 40, 200]);       // el pin 91 conserva su ficha y su taller
+const EXC_PX = 100 * K / T.s;   // unidades del marco viejo por unidad del modelo
+const c0 = P(740, 826, -70), c1 = P(250, 543, -70);
+const dirE = c1.clone().sub(c0).normalize(), upE = new THREE.Vector3(0, 1, 0);
+const zE = new THREE.Vector3().crossVectors(dirE, upE).normalize();
+const exG = new THREE.Group();
+// El pescado entra por la mesa (derecha) y va hacia el expulsador (izquierda), de cola (manual 10.1-10.2, Fig. 2). El modelo
+// ya trae ese avance visto desde su lado del pescado (+Z → frente): sus ejes son −dirE y −zE (girado 180° quedaba al revés).
+exG.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(dirE.clone().negate(), upE, zE.clone().negate()));
+exG.position.z = (mm(0, E.cajaB0, 0).z - T.t.z) / T.s + 0.2 * EXC_PX;     // la pared de trabajo (z local −0,2) en la cara de la caja
+exG.scale.setScalar(EXC_PX);
+grupo('9').add(exG);
+// El kit trae materiales y helpers; su escena se cambia por la de la ficha (exG) antes de construir.
+const kitExc = makeKit(document.createElement('canvas'));
+kitExc.scene = exG;
+const exState = { theta: 175, phi: [175], layers: { wall: false, fish: true }, mech: {}, input: 0.5, rate: 1 };
+const exModel = mech.build(kitExc, { state: exState });
+// Cada carro con su cadena (unidad k de la cadena) abre el pin 91; el resto del excavador abre el 9.
+exModel.root.traverse((o) => { if (o.userData.k !== undefined) o.userData.id = '91'; });
+exModel.setLayer('wall', false);
+exModel.setLayer('motor', false);
+exG.position.x = (K * E.excavadorA - T.t.x) / T.s;
+exG.position.y = (PISO + K * E.cadenaEjeZ - T.t.y) / T.s - exModel.root.userData.ejeCadena * EXC_PX;
+// A esta escala la tinta del taller se empasta: fuera el casco de silueta (con cámara ortográfica mide unos 6 u en cada
+// pieza), aristas desde 45° y en gris translúcido. Solo el excavador y la cadena; el resto de la lámina no cambia.
+{
+  const gris = new THREE.LineBasicMaterial({ color: 0x333c4e, transparent: true, opacity: 0.72 });
+  const cascos = [];
+  exModel.root.traverse((o) => {
+    if (o.isMesh && o.material.isShaderMaterial) cascos.push(o);
+    if (!o.isLineSegments || o.material.isLineDashedMaterial || o.material.color.getHex() === 0xe5482f) return;
+    const base = o.geometry.parameters;
+    if (base?.geometry && base.thresholdAngle < 45) o.geometry = new THREE.EdgesGeometry(base.geometry, 45);
+    o.material = gris;
+  });
+  for (const o of cascos) o.visible = false;
+}
+exModel.pose(exState.theta, 0, exState);
+
+// ── Estaciones interiores (volúmenes esquemáticos en su lugar de la lámina)
+const caja = (id, px, z, fondo, color, sacar) => prisma(grupo(id, sacar), px, z, fondo, color);
+grupo('12', [-60, 110, 150]);   // el expulsador y la cinta exterior van en el modelo del excavador (bExp cambia de expulsador)
+grupo('9', [0, 150, 190]);   // el excavador A (modelo ya hecho) se monta más abajo
+caja('10', [[472, 553], [498, 568], [498, 628], [472, 613]], -150, 30, OSC, [-60, 190, 120]);
+caja('10', [[505, 553], [525, 565], [525, 620], [505, 608]], -150, 30, OSC);
+tubo(grupo('7', [60, 200, 160]), [P(545, 622, -90), P(590, 628, -60), P(630, 615, -80), P(662, 598, -150)], 19, OSC);
+caja('6', [[585, 678], [665, 722], [665, 745], [585, 702]], -60, 55, OSC, [120, 130, 170]);
+caja('6', [[620, 640], [690, 682], [690, 705], [620, 662]], -150, 40, INOX);
+caja('5', [[640, 752], [700, 745], [712, 790], [668, 800]], -55, 55, OSC, [190, 90, 200]);
+caja('4', [[678, 762], [730, 740], [736, 800], [690, 815]], -30, 40, AZUL, [260, 60, 220]);
+caja('3', [[736, 640], [772, 622], [778, 770], [742, 785]], -165, 22, INOX, [150, 190, 80]);
+
+// ── 96 · Toma de vacío
+const vac = grupo('96', [0, 200, 0]);
+// La toma va a su cota del 498 (a y b); la altura la da el calce común (brida ≈ 2330).
+{ const c = aMM(P(716, 400, -170)), d = mm(E.largo - E.vacioDesdeDerecha, E.vacioB, 0); vac.position.x += d.x - c.x; vac.position.z += d.z - c.z; }
+tubo(vac, [P(652, 478, -170), P(652, 392, -170), P(672, 376, -170), P(700, 388, -170), P(716, 405, -170), P(716, 505, -170)], 13, INOX);
+barra(vac, P(716, 400, -170), P(716, 388, -170), 34, INOX, 28);
+barra(vac, P(718, 515, -170), P(718, 465, -170), 22, OSC);
+barra(vac, P(716, 396, -170), P(716, 392, -170), 16, NEGRO, 24);                        // boca de la brida
+// Pernos de la brida: 6 sobre un círculo de radio 26 (estimado en la lámina)
+for (let i = 0; i < 6; i++) { const t = i * Math.PI / 3, q = P(716, 398, -170).add(new THREE.Vector3(Math.cos(t) * 26, 0, Math.sin(t) * 26)); barra(vac, q, q.clone().add(new THREE.Vector3(0, 5, 0)), 2.8, NEGRO, 8); }
+caja('96', [[690, 480], [715, 494], [715, 540], [690, 526]], -145, 30, INOX);
+
+// ── 90 · Plataforma
+const pla = grupo('90', [-120, 0, 160]);
+{
+  // Apoya en el mismo suelo (Y=-870). Tablero plano a Y=-800 (altura de patas estimada en la lámina).
+  // Cada esquina se despeja con PY para que su punto coincida con la lámina (sx,sy).
+  const suelo = -870, y = -800;
+  const a = PY(150, 1078, y), b = PY(273, 1005, y), c = PY(520, 1148, y), d = PY(397, 1222, y);
+  solido(pla, [a, b, c, d], new THREE.Vector3(0, -24, 0), OSC);
+  for (let i = 1; i < 16; i++) barra(pla, a.clone().lerp(d, i / 16).setY(y + 1), b.clone().lerp(c, i / 16).setY(y + 1), 1.2, NEGRO, 4);
+  for (let i = 1; i < 8; i++) barra(pla, a.clone().lerp(b, i / 8).setY(y + 1), d.clone().lerp(c, i / 8).setY(y + 1), 1.2, NEGRO, 4);
+  for (const p of [a, b, c, d]) { const s = new THREE.Vector3(p.x, suelo, p.z); barra(pla, s, p.clone().setY(y - 24), 6, OSC); barra(pla, s, s.clone().setY(suelo + 8), 22, OSC, 24); }
+}
+
+// ── Cámara: la vista inicial coincide píxel a píxel con la lámina
+const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, -20000, 20000);
+const ctl = new OrbitControls(cam, renderer.domElement);
+const LAM = { w: 1289, h: 1386 };            // tamaño real de ../mockups/fig2-hd.png (medido 1289x1386)
+const ISO = new THREE.Vector3(1, 1, 1).normalize();
+let vista = null;                            // animación de cámara
+function marco(cx, cy, alto, dir = ISO) {    // centro en píxeles de lámina
+  const t = P(cx, cy, 0);
+  aMM(t);
+  return { t, pos: t.clone().addScaledVector(dir, 3000), alto: alto * T.s };
+}
+let alto = 1250;
+function encuadrar() {
+  const w = innerWidth, h = innerHeight, asp = w / h;
+  if (!w || !h) return;   // visor oculto dentro de otra página
+  cam.top = alto / 2; cam.bottom = -alto / 2; cam.left = -alto * asp / 2; cam.right = alto * asp / 2;
+  if (w <= 600 && !document.getElementById('moverCaja').hidden) cam.setViewOffset(w, h, 0, Math.round(h * .13), w, h); else cam.clearViewOffset();   // celular: sube la máquina sobre los botones
+  cam.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+const inicial = () => { const t = mm(1800, 500, 1080); return { t, pos: t.clone().addScaledVector(ISO, 3000), alto: Math.max(1250, 1300 * innerHeight / innerWidth) }; };
+function ir(m) { vista = m; cam.zoom = 1; }
+{ const m = inicial(); alto = m.alto; cam.position.copy(m.pos); ctl.target.copy(m.t); }
+encuadrar(); addEventListener('resize', encuadrar);
+
+// ── Rótulos y ficha
+const INFO = {
+  '1': ['Bastidor', '1420100000', 'Fig. 3', [765, 1067, 0]], '3': ['Dispositivo de medición y gatillo (14)', '1420300000', 'Fig. 35 y 99', [755, 700, -165]],
+  '4': ['Centraje', '1420400000', 'Fig. 41', [705, 785, -30]], '5': ['Centraje de cuchilla', '1420500000', 'Fig. 49', [660, 760, -55]],
+  '6': ['Cuchillo de ranurar', '1420600000', 'Fig. 54', [628, 700, -60]], '7': ['Grupo de aspiración', '1420700000', 'Fig. 69', [655, 603, -120]],
+  '9': ['Raspador A (excavador A)', '1420900000', 'Fig. 81 y 103', [605, 541, -80], '../?m=excavador-a'], '10': ['Raspador B', '1421000000', 'Fig. 88', [488, 570, -150]],
+  '12': ['Expulsador', '1425703000', 'Fig. 94', [290, 520, -80]], '67': ['Cubierta y tapas', '1426700000', 'Fig. 108', [860, 1035, -8]],
+  '70': ['Equipo eléctrico y panel', '1427000000', 'Fig. 118', [935, 780, 6]], '90': ['Plataforma de trabajo', '95721612', 'Fig. 145', [316, 1056, 40]],
+  '91': ['Cadena con carros', '1420000129 · carro 1421720000', 'Fig. 146 a 149', [396, 546, -54], '../?m=carro-b142'], '96': ['Toma de vacío', '1420000171', 'Fig. 196', [735, 400, -170]],
+};
+const PIN_MM = { '1': [2900, 614, 800], '67': [1560, 0, 1300], '96': [1830, 840, 2250] };
+const pins = document.getElementById('pins'), ficha = document.getElementById('ficha');
+const marcas = Object.entries(INFO).map(([id, d]) => {
+  const b = document.createElement('button'); b.textContent = id; b.title = d[0]; if (d[4]) b.className = 'real';
+  b.onclick = () => abrir(id); pins.append(b); return { b, id, p: PIN_MM[id] ? mm(...PIN_MM[id]) : aMM(P(...d[3])) };
+});
+function abrir(id) {
+  const [nom, parte, fig, , taller] = INFO[id], g = grupos[id];
+  ficha.hidden = false;
+  ficha.innerHTML = `<h2>${id} · ${nom}</h2><div>Nº de parte ${parte}<br>${fig} del catálogo 499</div>
+    <div class="row"><button data-a="sacar">${g.meta ? 'Volver a poner' : 'Sacar de la máquina'}</button><button data-a="cerrar">Cerrar</button></div>`;
+  ficha.querySelector('[data-a=cerrar]').onclick = () => { ficha.hidden = true; };
+  const s = ficha.querySelector('[data-a=sacar]');
+  if (!g.sacar.lengthSq()) s.remove(); else s.onclick = () => { g.meta = g.meta ? 0 : 1; abrir(id); };
+}
+
+// ── Botones
+const $ = (id) => document.getElementById(id);
+const alterna = (id, fn) => $(id).addEventListener('click', () => { const v = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', v); fn(v); });
+let andando = false, calco = false;
+alterna('bTapas', (v) => { for (const t of tapas) t.meta = v ? 1 : 0; });   // todas; un clic en una tapa mueve solo esa
+alterna('bDesp', (v) => { for (const g of Object.values(grupos)) g.meta = v && g.sacar.lengthSq() ? 1 : 0; });
+alterna('bAndar', (v) => { andando = v; });
+let expulsor = 'knuro';
+$('bExp').onclick = () => {
+  expulsor = expulsor === 'knuro' ? 'original' : 'knuro';
+  exModel.setExpulsor(expulsor);
+  $('bExp').textContent = 'Expulsador: ' + (expulsor === 'knuro' ? 'Knuro' : 'Original BAADER 142');
+};
+alterna('bCalco', (v) => { calco = v; if (v) ir(inicial()); });
+alterna('bPanel', (v) => {
+  ir(v ? marco(935, 828, 190, new THREE.Vector3(.12, .2, 1).normalize()) : inicial());
+  if (v) { ficha.hidden = false; ficha.innerHTML = '<h2>Panel de control</h2><div>Toca una perilla para girarla.</div><p>Todavía no mueven nada en la máquina: falta pasar del manual qué hace cada una.</p>'; } else ficha.hidden = true;
+});
+$('bVista').onclick = () => ir(inicial());
+ctl.addEventListener('start', () => { vista = null; });
+
+// ── Mover la vista con botones (clic o toque; mantener presionado repite)
+const eje = new THREE.Vector3(), lado = new THREE.Vector3(), orbita = new THREE.Spherical();
+function girar(dTheta, dPhi) {
+  orbita.setFromVector3(eje.subVectors(cam.position, ctl.target));
+  orbita.theta += dTheta; orbita.phi = THREE.MathUtils.clamp(orbita.phi + dPhi, .02, Math.PI - .02);
+  cam.position.setFromSpherical(orbita).add(ctl.target);
+}
+function correr(x, y, z, f) {   // derecha, arriba y adelante (por el suelo), en fracción de lo visible
+  const paso = f * alto / cam.zoom * Math.min(1, innerWidth / innerHeight);
+  lado.setFromMatrixColumn(cam.matrix, 0);
+  const d = new THREE.Vector3().crossVectors(cam.up, lado).normalize().multiplyScalar(z).addScaledVector(lado, x);
+  d.y += y; d.multiplyScalar(paso); cam.position.add(d); ctl.target.add(d);
+}
+const acercar = (f) => { cam.zoom = THREE.MathUtils.clamp(cam.zoom * f, .2, 20); cam.updateProjectionMatrix(); };
+const MOVER = {   // n = 1 en el toque; menor al repetir
+  gIzq: (n) => girar(-.17 * n, 0), gDer: (n) => girar(.17 * n, 0), gArr: (n) => girar(0, -.17 * n), gAba: (n) => girar(0, .17 * n),
+  dIzq: (n) => correr(-1, 0, 0, .1 * n), dDer: (n) => correr(1, 0, 0, .1 * n), dArr: (n) => correr(0, 1, 0, .1 * n), dAba: (n) => correr(0, -1, 0, .1 * n),
+  adel: (n) => correr(0, 0, 1, .1 * n), atras: (n) => correr(0, 0, -1, .1 * n),
+  cerca: (n) => acercar(1.2 ** n), lejos: (n) => acercar(1.2 ** -n),
+};
+let espera = 0, repite = 0;
+const soltar = () => { clearTimeout(espera); clearInterval(repite); };
+for (const b of document.querySelectorAll('#mover [data-m]')) {
+  const paso = (n) => { vista = null; MOVER[b.dataset.m](n); ctl.update(); cam.updateMatrixWorld(); };
+  b.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    soltar(); paso(1);
+    espera = setTimeout(() => { repite = setInterval(() => paso(.3), 50); }, 350);
+  });
+  b.addEventListener('click', (e) => { if (!e.detail) paso(1); });   // teclado
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, soltar);
+}
+addEventListener('blur', soltar); addEventListener('pointerup', soltar);
+$('mover').addEventListener('contextmenu', (e) => e.preventDefault());
+$('bCentrar').onclick = () => ir(inicial());
+$('bMover').onclick = () => { const c = $('moverCaja'); c.hidden = !c.hidden; $('bMover').setAttribute('aria-expanded', !c.hidden); encuadrar(); };
+if (innerWidth > 900) $('bMover').click();   // en pantalla chica parte plegado
+document.querySelector('footer').onclick = (e) => e.currentTarget.classList.toggle('abierto');
+
+const ray = new THREE.Raycaster(); let abajo = null;
+renderer.domElement.addEventListener('pointerdown', (e) => { abajo = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (!abajo || Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 5) return;
+  if (renderer.domElement.dataset.senalar) return;   // en modo Señalar el toque solo marca
+  if (e.pointerType === 'touch') {   // globo más cercano al dedo
+    const dist = (m) => Math.hypot(parseFloat(m.b.style.left) - e.clientX, parseFloat(m.b.style.top) - e.clientY);
+    const globo = marcas.filter((m) => !m.b.hidden && dist(m) <= 20).sort((a, b) => dist(a) - dist(b))[0];
+    if (globo) { setTimeout(() => abrir(globo.id), 0); return; }
+  }
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam);
+  let o = ray.intersectObjects(scene.children, true).find((h) => h.object.isMesh)?.object;
+  while (o && o.userData.perilla === undefined && !o.userData.id && !o.userData.sensor) o = o.parent;
+  if (!o) return;
+  if (o.userData.sensor) { abrirSensor(o.userData.sensor); return; }
+  if (o.userData.perilla) { o.userData.pos = (o.userData.pos + 1) % 8; return; }
+  const tp = tapas.find((t) => t.piv === o);
+  if (tp) { tp.meta = tp.meta ? 0 : 1; $('bTapas').setAttribute('aria-pressed', tapas.every((t) => t.meta)); return; }
+  if (INFO[o.userData.id]) abrir(o.userData.id);
+});
+
+let antes = performance.now();
+(await import('./senalar.js')).senalar({ THREE, scene, camara: cam, canvas: renderer.domElement, INFO });
+renderer.setAnimationLoop((ahora) => {
+  const dt = Math.min(.05, (ahora - antes) / 1000); antes = ahora;
+  const k = Math.min(1, dt * 6);
+  for (const g of Object.values(grupos)) { g.t += (g.meta - g.t) * k; g.obj.position.copy(g.sacar).multiplyScalar(g.t); }
+  for (const t of tapas) {
+    t.t += (t.meta - t.t) * k;
+    if (t.retira) t.piv.position.copy(t.base).addScaledVector(t.retira, t.t);
+    else t.piv.quaternion.setFromAxisAngle(t.eje, -t.ang * t.t * .75);
+  }
+  for (const s of amortos) ponAmort(s);   // los muelles siguen a su tapa (se estiran al abrir)
+  if (fichaSensor) { const e = document.getElementById('estSens'); if (e) e.textContent = estadoSensor(fichaSensor); }
+  for (const p of perillas) { const m = -p.userData.pos * Math.PI / 4; p.rotation.z += (m - p.rotation.z) * Math.min(1, dt * 14); }
+  if (andando) exState.phi[0] = (exState.phi[0] + dt * 30) % 360;   // 30°/s de ciclo: ritmo visual, no medido
+  exModel.pose(exState.theta, dt, exState);
+  if (vista) {
+    cam.position.lerp(vista.pos, k); ctl.target.lerp(vista.t, k); alto += (vista.alto - alto) * k; encuadrar();
+    if (cam.position.distanceTo(vista.pos) < .5) vista = null;
+  }
+  ctl.update(); renderer.render(scene, cam);
+  const quieta = !vista && cam.position.clone().sub(ctl.target).normalize().distanceTo(ISO) < .002;
+  const img = $('calco');
+  img.style.display = calco && quieta ? 'block' : 'none';
+  if (calco && quieta) {
+    const a = aMM(P(0, 0, 0)).project(cam), b = aMM(P(LAM.w, LAM.h, 0)).project(cam);
+    const x = (a.x + 1) / 2 * innerWidth, y = (1 - a.y) / 2 * innerHeight;
+    img.style.left = x + 'px'; img.style.top = y + 'px';
+    img.style.width = ((b.x + 1) / 2 * innerWidth - x) + 'px'; img.style.height = ((1 - b.y) / 2 * innerHeight - y) + 'px';
+  }
+  for (const m of marcas) {
+    const q = m.p.clone().add(grupos[m.id].obj.position).project(cam);
+    m.b.style.left = (q.x + 1) / 2 * innerWidth + 'px'; m.b.style.top = (1 - q.y) / 2 * innerHeight + 'px';
+    m.b.hidden = $('bPanel').getAttribute('aria-pressed') === 'true';
+  }
+});
+</script>
+</body>
+</html>

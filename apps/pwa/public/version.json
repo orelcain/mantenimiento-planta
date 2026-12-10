@@ -1,8 +1,9 @@
 {
-  "version": "4.69.0",
-  "buildDate": "2026-12-09",
-  "buildTimestamp": 1796863086765,
+  "version": "4.70.0",
+  "buildDate": "2026-12-10",
+  "buildTimestamp": 1796949486765,
   "features": [
+    "Centro de Aprendizaje: «Taller Baader 142», visor 3D de la máquina y avance del desarrollo por fecha",
     "Monitor: Camino a la meta muestra la misma cascada que «Dónde se fueron las piezas» (las mismas cifras), y su detalle abre con la cascada y debajo las detenciones con sus notas",
     "Monitor: el tablero muestra la misma cascada a la meta que la vista clásica, con su detalle por causa, Baader y hora, y dice de quién es cada pérdida",
     "Monitor: la perilla de cada Baader lleva un motivo opcional («por el Knuro») que se ve en la franja y en la cascada, para que la pérdida no se lea como falla",
