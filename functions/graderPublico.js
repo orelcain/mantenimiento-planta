@@ -7,7 +7,9 @@
  * el código de la causa. Sin peso, lote, calibre ni calidad por pieza; nunca en el documento grande ni en el historial (`conGates`).
  * Segunda excepción (Orel, 09-12-2026): `grader.p0Grader.pp*`, el detalle de SOLO las piezas de P0, hasta 2.000 por turno: segundo,
  * causa y si es de Matrix o estimada, cantidad, gramos, calidad, lote, calibre por peso, producto y conservación de Gate 0, y las gates
- * de destino (número, calibre, calidad, producto y conservación de su programa). Va con `p0Grader` a los tres lugares. Ver
+ * de destino (número, calibre, calidad, producto y conservación de su programa). Desde el 10-12, además: si la pieza estaba a menos de
+ * 60 s de una detención, el contexto de las no leídas (vecinas y rango) y `p0Grader.hist`, una tabla de conteos por grupo (calibre ×
+ * calidad) sin piezas sueltas, para las conjeturas del historial (`p0Historial.ts`). Va con `p0Grader` a los tres lugares. Ver
  * `resumenGraderPublico.ts`.
  * La cuenta es la de la pestaña Grader: `lib/resumenGraderPublico.cjs` es la misma regla empaquetada desde la PWA
  * (`scripts/build-resumen-grader.mjs`).
@@ -176,7 +178,9 @@ async function conGrader(db, ref, live) {
 async function historialConGrader(db, { plantSlug, plantLineId }, history) {
   if (!Array.isArray(history) || !lineaDelEspejo(plantSlug, plantLineId)) return history
   return Promise.all(history.map(async (h, i) => {
-    if (!h?.live || (i > 0 && 'grader' in h.live)) return h
+    // Un turno publicado antes del 10-12 no trae `p0Grader.hist` (conjeturas del historial): se relee una sola vez.
+    const sinHist = h?.live?.grader?.p0Grader != null && h.live.grader.p0Grader.hist == null
+    if (!h?.live || (i > 0 && 'grader' in h.live && !sinHist)) return h
     return { ...h, live: await conGrader(db, { plantSlug, plantLineId, shiftDocId: h.shiftDocId }, h.live) }
   }))
 }

@@ -13,7 +13,7 @@ import { aWallClockMs } from '@/lib/horaDePlanta'
 import { coma1, milesPunto } from '@/services/grader/espejo/alertasGrader'
 import { cn } from '@/lib/utils'
 import { Sheet } from '@/components/piel/Sheet'
-import { SegmentedControl } from '@/components/piel'
+import { Pill, SegmentedControl } from '@/components/piel'
 import { useMovimientoReducido, useSistemaReducido } from './ampliarHooks'
 import { traerALaVista } from './bordeLibre'
 import { BIN_SUPUESTO, altoGates, calibreCorto, calidadLarga, dibujarGates, esAnchoPc, filasTotales, soloFilaTurno, suavizarGates, type ColoresGates } from './gatesCanvas'
@@ -23,9 +23,10 @@ import { tDelCuadro } from './graderReloj'
 import { CON_GATE, CON_GATE_CIERRE, FUERA_CALIBRE, FUERA_CALIDAD, minutoDelTurno, p0DeRango, p0DeTramo, TOPE_PIEZAS_P0, type GateRecibe, type P0Grader, type RangoP0 } from './p0Grader'
 import {
   cuentaDe, DETALLE_SIN_DATOS, duenoDeMotivo, hhmmDe, hhmmssDe, idHora, idMinuto, idPieza, limitesDe, minutosDe, piezaDe, rachaDe, piezasDe, pilaVigente,
-  porHoraDe, vistaDe, type HoraP0, type PiezaP0Publicada,
+  porHoraDe, piezasPublicadasDe, turnoHistDe, vistaDe, type HoraP0, type PiezaP0Publicada,
 } from './p0Detalle'
-import { useP0Local } from './p0Local'
+import { conjetura, detencionAsociada, grupoAsociado, grupoDe, MIN_GRUPO, pctTxt, textoConjetura, unoDeCada, type TurnoHist } from './p0Historial'
+import { useP0Local, type HistorialLocal } from './p0Local'
 import { Capas } from './TarjetaRica'
 import { alternarMovimiento, useMovimientoPedido } from './movimiento'
 import { hhmm, hhmmss, type GraderMinutos } from './tarjetasEvDatos'
@@ -57,7 +58,14 @@ function descripcion({ e, edadS }: Vista): string {
 }
 
 /** El P0 del turno, del mismo resumen que «Ritmo en vivo»: las dos tarjetas dicen lo mismo. */
-export interface P0Turno { g0: number; p0Pct: number | null; mantencionPz: number; seteoPz: number; p0Grader?: P0Grader; min?: GraderMinutos | null }
+export interface P0Turno {
+  g0: number; p0Pct: number | null; mantencionPz: number; seteoPz: number; p0Grader?: P0Grader; min?: GraderMinutos | null
+  /** El turno y los del historial, para las conjeturas de la ficha (`p0Historial.ts`); `historialId` = el de este turno. */
+  historial?: TurnoHist[]
+  historialId?: string
+  /** Solo `?p0local=1`: el historial recalculado del JSON local. */
+  historialLocal?: HistorialLocal[]
+}
 
 const ROTULO = 'text-[15px] font-semibold leading-5 text-foreground'
 function Sub({ titulo, nota, children }: { titulo: string; nota?: string; children: ReactNode }) {
@@ -194,6 +202,8 @@ interface Ctx {
   libre: boolean
   lim: [number, number] | null
   rangoTxt: string
+  hist: TurnoHist[]
+  turnoId: string
 }
 
 /** La raíz de la hoja: el resumen del total, un grupo por motivo con piezas, los motivos en cero y el pie. */
@@ -352,6 +362,7 @@ function VistaPieza({ c, seg, ord }: { c: Ctx; seg: number; ord: number }) {
         <FilaDato k="Origen del motivo" v={p.exacto == null ? null : p.exacto ? 'Puerta 0 de Matrix' : 'Estimado'} />
         {dr && EXPLICA[dr] && <p className="mt-2 text-[15px] text-foreground">{EXPLICA[dr]}</p>}
       </div>
+      <QueLaDistingue c={c} p={p} motivo={mr} />
       <div className={GRUPO}>
         <h3 className={TITULO}>Datos de la pieza</h3>
         <FilaDato k="Hora" v={p.hhmmss} />
@@ -380,6 +391,94 @@ function VistaPieza({ c, seg, ord }: { c: Ctx; seg: number; ord: number }) {
         </div>
       )}
     </>
+  )
+}
+
+/** «Qué la distingue» (opción A, Orel 09-12): rasgos con su cifra, lo que pasó en otros turnos y, en las no leídas, el contexto aparte. */
+function QueLaDistingue({ c, p, motivo }: { c: Ctx; p: PiezaP0Publicada; motivo: string }) {
+  const grupo = grupoDe(p.g ?? 0, p.calidad)
+  const h = useMemo(() => (p.exacto === false ? null : conjetura(grupo, motivo, c.turnoId, c.hist)), [grupo, motivo, c.turnoId, c.hist, p.exacto])
+  const min = Math.floor(p.seg / 60)
+  const enMinuto = useMemo(() => (piezasPublicadasDe(c.d) ?? []).filter((q) => Math.floor(q.seg / 60) === min && q.exacto !== false && q.cod.split('|')[0] === motivo).length, [c.d, min, motivo])
+  if (!grupo) return null
+  if (p.exacto === false) {
+    return <div className={GRUPO}><h3 className={TITULO}>Qué la distingue</h3><p className="text-[13px] leading-[18px] text-muted-foreground">El motivo es estimado: el historial solo cuenta los de Matrix.</p></div>
+  }
+  const racha = enMinuto >= 3
+  const rasgos: Array<[string, string, string]> = []
+  const conTasa = h != null && h.turnos > 0 && h.grupoN >= MIN_GRUPO && h.grupoP0 > 0 && h.restoN > 0
+  const tasa = conTasa ? h.grupoP0 / h.grupoN : 0
+  const resto = conTasa ? h.restoP0 / h.restoN : 0
+  if (conTasa && grupoAsociado(h)) {
+    rasgos.push(['Su grupo', unoDeCada(tasa), `${grupo}: ${milesPunto(h.grupoP0)} de ${milesPunto(h.grupoN)} salieron por esta causa en los ${h.turnos} turnos anteriores. Resto de las piezas: ${pctTxt(resto)}.`])
+  }
+  if (p.det) rasgos.push(['Cerca de una detención', 'a menos de 60 s', 'La línea partió o paró menos de un minuto antes o después.'])
+  if (racha) rasgos.push(['En racha', `${enMinuto} en su minuto`, `Las ${hhmmDe(min)} juntó ${enMinuto} por esta causa.`])
+  const nada: string[] = []
+  if (conTasa && !grupoAsociado(h)) nada.push(`Su grupo (${grupo}): ${pctTxt(tasa)}, ${tasa < resto ? 'menos que' : 'como'} el resto (${pctTxt(resto)}).`)
+  const sin = [p.det === false ? 'detención cerca' : '', racha ? '' : 'racha'].filter(Boolean)
+  if (sin.length > 0) nada.push(`Sin ${sin.join(' ni ')}.`)
+  const ctx = p.ctx
+  return (
+    <div className={GRUPO}>
+      <h3 className={TITULO}>Qué la distingue</h3>
+      {rasgos.length > 0 ? rasgos.map(([k, v, s]) => (
+        <div key={k} className="flex min-h-[44px] items-baseline justify-between gap-3 border-t border-border/60 py-2.5">
+          <span className="shrink-0 text-[15px] text-foreground">{k}</span>
+          <span className="min-w-0 text-right">
+            <Pill tone="info">{v}</Pill>
+            <span className="mt-0.5 block break-words text-[13px] leading-[18px] text-muted-foreground">{s}</span>
+          </span>
+        </div>
+      )) : <p className="flex min-h-[44px] items-center border-t border-border/60 py-2.5 text-[15px] text-foreground">Sin rasgo que la distinga</p>}
+      {nada.length > 0 && <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">{nada.join(' ')}</p>}
+      <div className="mt-3 border-t border-border/60 pt-2.5">
+        <p className="flex items-baseline justify-between gap-2 text-[15px] font-semibold text-foreground">
+          Cuando se repitió<span className="text-[13px] font-normal text-muted-foreground">{h && h.turnos > 0 ? `${h.turnos} ${h.turnos === 1 ? 'turno anterior' : 'turnos anteriores'}` : ''}</span>
+        </p>
+        {!h || h.turnos === 0 ? (
+          <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">Aún no hay turnos anteriores con historial: se completa con los publicados desde el 10-12.</p>
+        ) : (
+          <>
+            <FilaDato k="Su grupo por esta causa" v={`${h.turnosCon} de ${h.turnos} turnos`} nota={[`${milesPunto(h.grupoP0)} ${h.grupoP0 === 1 ? 'pieza' : 'piezas'}`, h.lotes > 0 ? `${h.lotes} ${h.lotes === 1 ? 'lote' : 'lotes'}` : ''].filter(Boolean).join(' · ')} />
+            {h.grupoP0 > 0 && (
+              <FilaDato k="Cerca de una detención" v={pctTxt(h.repDet / h.grupoP0)}
+                nota={`su grupo, ${h.grupoN > 0 ? pctTxt(h.grupoDet / h.grupoN) : 'sin dato'}${detencionAsociada(h) ? `: ${Math.round((h.repDet / h.grupoP0) / (h.grupoDet / h.grupoN))} veces más` : ''}`} />
+            )}
+            {h.conDetalle > 0 && <FilaDato k="En racha" v={`${milesPunto(h.enRacha)} de ${milesPunto(h.conDetalle)}`} nota="patrón, sin tasa" />}
+            <p className="mt-2 rounded-ctl px-3 py-2.5 text-[15px] text-foreground" style={{ background: 'color-mix(in srgb, var(--v2-acento) 14%, transparent)' }}>Conjetura: {textoConjetura(h, p.det)}</p>
+          </>
+        )}
+      </div>
+      {ctx && <ContextoNoLeida p={p} ctx={ctx} />}
+      <p className="mt-2 text-[13px] leading-[18px] text-muted-foreground">«Asociado a» no es causa.</p>
+    </div>
+  )
+}
+
+/** Vecinas y peso en el rango de una no leída: lo que se pregunta en planta; el estudio del 09-12 no halló asociación. */
+function ContextoNoLeida({ p, ctx }: { p: PiezaP0Publicada; ctx: NonNullable<PiezaP0Publicada['ctx']> }) {
+  const vec = (v: typeof ctx.ant, lado: string) => (v ? { v: `${v.g ? kgDe(v.g) : 'sin peso'} · ${v.gate === 0 ? 'también P0' : `Gate ${v.gate}`}`, nota: v.s === 0 ? 'mismo segundo' : `${v.s} s ${lado}` } : { v: null, nota: undefined })
+  const a = vec(ctx.ant, 'antes')
+  const s = vec(ctx.sig, 'después')
+  const gates = (p.destino ?? []).map((g) => g.gate)
+  const pos = ctx.lo > 0 && p.g != null ? Math.min(100, Math.max(0, Math.round(((p.g - ctx.lo) / (ctx.hi - ctx.lo)) * 100))) : null
+  return (
+    <div className="mt-3 border-t border-border/60 pt-2.5">
+      <p className="text-[13px] leading-[18px] text-muted-foreground">Contexto · el estudio no halló asociación</p>
+      <FilaDato k="Anterior" v={a.v} nota={a.nota} />
+      <FilaDato k="Siguiente" v={s.v} nota={s.nota} />
+      {pos != null && (
+        <div className="border-t border-border/60 py-2.5">
+          <span className="text-[15px] text-foreground">Su peso en el rango</span>
+          <div className="relative my-2 h-1.5 rounded-full bg-[var(--v2-reja)]" role="img" aria-label={`${pos} % del rango`}>
+            <i className="absolute -top-1 h-3.5 w-3.5 -translate-x-1/2 rounded-full border-2 border-card" style={{ left: `${pos}%`, background: 'var(--v2-acento)' }} />
+          </div>
+          <div className="flex justify-between text-[13px] tabular-nums text-muted-foreground"><span>{kgDe(ctx.lo)}</span><span>{kgDe(ctx.hi)}</span></div>
+          <p className="text-[13px] leading-[18px] text-muted-foreground">{pos} % del rango de {gates.length === 1 ? 'la Gate' : 'las Gates'} {yLista(gates)}</p>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -456,10 +555,12 @@ interface HojaProps {
   /** Ya recortada a lo que cabe en el rango (`pilaVigente`). */
   pila: string[]
   setPila: (p: string[]) => void
+  hist: TurnoHist[]
+  turnoId: string
 }
 
 /** La hoja del P0 con tramos: arriba el tiempo (turno, tramos u horas elegidas) y debajo la raíz o la vista del camino en `pila`. */
-function HojaGrader({ d, min, cerrado, diezMin, rango, desde, hasta, cambiar, pila, setPila }: HojaProps) {
+function HojaGrader({ d, min, cerrado, diezMin, rango, desde, hasta, cambiar, pila, setPila, hist, turnoId }: HojaProps) {
   const { ultimo, libre, rg, error, lim } = rangoDeHoja(d, min, rango, desde, hasta)
   const setRango = (r: number) => cambiar({ rango: r })
   const x = rg === LIBRE ? (lim && min ? p0DeRango(d, min, lim[0], lim[1]) : null) : p0DeTramo(d, rg === TURNO ? null : rg)
@@ -474,7 +575,7 @@ function HojaGrader({ d, min, cerrado, diezMin, rango, desde, hasta, cambiar, pi
     ...d.tramos.map((t, i) => ({ t, i })).slice(-3).map(({ t, i }) => ({ value: String(i), label: i === ultimo && !cerrado ? `Desde ${t.d}` : `${t.d} a ${t.h}` })),
   ]
   const valor = rg === TURNO ? 'turno' : rg === LIBRE ? 'libre' : String(rg)
-  const ctx: Ctx | null = x ? { d, x, total, ir, rg, ultimo, min, libre, lim, rangoTxt } : null
+  const ctx: Ctx | null = x ? { d, x, total, ir, rg, ultimo, min, libre, lim, rangoTxt, hist, turnoId } : null
   return (
     <>
       {id != null && (
@@ -562,7 +663,7 @@ export function DetalleP0({ p0, cerrado = false, diezMin }: { p0: P0Turno | null
       <Sheet open={abierta} onClose={cerrar} title={titulo} surface="grouped" presentacionPC="compacta">
         <div className="v2-vars v2-piel space-y-3 pb-4 text-[15px] leading-5 tabular-nums text-muted-foreground">
           {p0 && d && (
-            <HojaGrader d={d} min={min} cerrado={cerrado} diezMin={diezMin} rango={rango} desde={desde} hasta={hasta} cambiar={cambiar} pila={pila} setPila={setPila} />
+            <HojaGrader d={d} min={min} cerrado={cerrado} diezMin={diezMin} rango={rango} desde={desde} hasta={hasta} cambiar={cambiar} pila={pila} setPila={setPila} hist={p0.historial ?? []} turnoId={p0.historialId ?? ''} />
           )}
           {p0 && !d && (
             <div className={GRUPO}>
@@ -667,10 +768,18 @@ function GatesCierre({ a, p0 }: { a: GatesAbierto; p0: P0Turno | null }) {
 }
 
 interface Props { gates: GatesPublico | null; turno: string; p0: P0Turno | null }
+/** Los turnos del historial del documento (`history`), de donde salen las conjeturas de la ficha. */
+export type HistoriaMonitor = ReadonlyArray<{ shiftDocId?: string; live?: { grader?: { p0Grader?: P0Grader | null } | null } | null }>
 
-export default function GatesP0({ cerrado, ...resto }: Props & { cerrado: boolean }) {
+export default function GatesP0({ cerrado, historia, ...resto }: Props & { cerrado: boolean; historia?: HistoriaMonitor }) {
   // Solo en `vite dev` con `?p0local=1`: el P0 del JSON local (`scripts/exportar-p0-local.cjs`). En el build es el mismo `p0`.
-  const p = { ...resto, p0: useP0Local(resto.p0, resto.turno) }
+  const local = useP0Local(resto.p0, resto.turno)
+  const historial = useMemo(() => [
+    turnoHistDe(resto.turno, local?.p0Grader),
+    ...(local?.historialLocal ?? (historia ?? []).map((h) => ({ shiftDocId: h.shiftDocId ?? '', p0Grader: h.live?.grader?.p0Grader ?? null })))
+      .filter((h) => h.shiftDocId && h.shiftDocId !== resto.turno).map((h) => turnoHistDe(h.shiftDocId, h.p0Grader)),
+  ], [resto.turno, local, historia])
+  const p = { ...resto, p0: local ? { ...local, historial, historialId: resto.turno } : null }
   const a = useMemo(() => (cerrado ? abrirGates(p.gates) : null), [cerrado, p.gates])
   if (!cerrado) return <GatesEnVivo {...p} />
   return a ? <GatesCierre a={a} p0={p.p0} /> : null
