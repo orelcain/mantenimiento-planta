@@ -96,7 +96,7 @@ export function tablaHistorial(reales: readonly PiezaEspejo[], det: readonly boo
 // ── Lado que lee ────────────────────────────────────────────────────────────
 
 /** Un turno con su tabla (sin la clave, publicado antes del cambio) y, si viene, su `pp` ya leído. */
-export interface TurnoHist { id: string; hist?: HistP0 | null; piezas?: ReadonlyArray<{ seg: number; motivo: string; grupo: string; det?: boolean; lote: string; est: boolean }> }
+export interface TurnoHist { id: string; hist?: HistP0 | null; piezas?: ReadonlyArray<{ seg: number; motivo: string; grupo: string; n?: number; lote: string; est: boolean }> }
 
 export interface Conjetura {
   grupo: string
@@ -144,11 +144,12 @@ export function conjetura(grupo: string, motivo: string, idActual: string, turno
     if (aqui > 0) c.turnosCon++
     const suyas = (t.piezas ?? []).filter((q) => !q.est && q.motivo === motivo)
     const porMin = new Map<number, number>()
-    for (const q of suyas) porMin.set(Math.floor(q.seg / 60), (porMin.get(Math.floor(q.seg / 60)) ?? 0) + 1)
+    // Piezas, no filas: el Grader a veces junta varias en una fila.
+    for (const q of suyas) porMin.set(Math.floor(q.seg / 60), (porMin.get(Math.floor(q.seg / 60)) ?? 0) + (q.n ?? 1))
     for (const q of suyas) {
       if (q.grupo !== grupo) continue
-      c.conDetalle++
-      if ((porMin.get(Math.floor(q.seg / 60)) ?? 0) >= 3) c.enRacha++
+      c.conDetalle += q.n ?? 1
+      if ((porMin.get(Math.floor(q.seg / 60)) ?? 0) >= 3) c.enRacha += q.n ?? 1
       if (q.lote) lotes.add(q.lote)
     }
   }
@@ -174,7 +175,7 @@ export function textoConjetura(h: Conjetura, det: boolean | null): string {
   const g = grupoAsociado(h)
   const dd = detencionAsociada(h)
   if (g && dd) return 'Se asocia a su grupo y a las partidas y paradas de la línea.'
-  if (g) return 'Se asocia a su grupo, no a las detenciones. Para separar la causa falta probar su calibre en otra gate.'
+  if (g) return `Se asocia a su grupo, no a las detenciones.${h.motivo === 'No leído por fotocélula' ? ' Para separar la causa falta probar su calibre en otra gate.' : ''}`
   if (dd) return det === false ? 'Esta no estaba cerca de una detención, pero sus repetidas sí se asocian a las partidas y paradas.' : 'Se asocia a las partidas y paradas de la línea, no a su grupo.'
   return 'Sin conjetura: nada se repite más que en su grupo.'
 }
@@ -192,16 +193,19 @@ const RANGO_MS = 30 * 60_000
 const gramos = (p: PiezaEspejo) => (p.pesoKg != null && p.pesoKg > 0 ? Math.round((p.pesoKg * 1000) / p.cantidad) : 0)
 
 /** `reales` en orden; `i` = la pieza; `destino` = sus gates con el programa de ese momento. */
-export function contextoFoto(reales: readonly PiezaEspejo[], i: number, destino: ReadonlyArray<{ gate: number; calibre: string; calidad: string }>): ContextoFoto {
-  const p = reales[i]!
-  const t = Date.parse(p.ts)
-  const vecina = (q: PiezaEspejo | undefined): Vecina | null => (q ? { s: Math.abs(Math.round((Date.parse(q.ts) - t) / 1000)), g: gramos(q), gate: q.gate } : null)
+export function contextoFoto(reales: readonly PiezaEspejo[], i: number, destino: ReadonlyArray<{ gate: number; calibre: string; calidad: string }>, ms: readonly number[] = reales.map((q) => Date.parse(q.ts))): ContextoFoto {
+  const t = ms[i]!
+  const vecina = (k: number): Vecina | null => (reales[k] ? { s: Math.abs(Math.round((ms[k]! - t) / 1000)), g: gramos(reales[k]!), gate: reales[k]!.gate } : null)
   let lo = Infinity
   let hi = -Infinity
   let n = 0
   if (destino.length > 0) {
-    for (const q of reales) {
-      if (q === p || Math.abs(Date.parse(q.ts) - t) > RANGO_MS) continue
+    // `reales` va en orden: solo la ventana de ±30 min (no todo el turno por cada no leída, Codex 10-12).
+    let a = i
+    while (a > 0 && t - ms[a - 1]! <= RANGO_MS) a--
+    for (let k = a; k < reales.length && ms[k]! - t <= RANGO_MS; k++) {
+      const q = reales[k]!
+      if (k === i) continue
       const g = gramos(q)
       if (!g || !destino.some((x) => x.gate === q.gate && x.calibre === q.calibre && x.calidad === q.calidad)) continue
       n++
@@ -210,7 +214,7 @@ export function contextoFoto(reales: readonly PiezaEspejo[], i: number, destino:
     }
   }
   const ok = n >= 5 && hi > lo
-  return { ant: vecina(reales[i - 1]), sig: vecina(reales[i + 1]), lo: ok ? lo : 0, hi: ok ? hi : 0 }
+  return { ant: vecina(i - 1), sig: vecina(i + 1), lo: ok ? lo : 0, hi: ok ? hi : 0 }
 }
 
 /** `s.g.gate` de la anterior y la siguiente y `lo.hi`, con punto; vacías si no hay. */

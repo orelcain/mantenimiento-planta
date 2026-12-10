@@ -226,6 +226,8 @@ export function p0ComoGrader(piezas: readonly PiezaEspejo[], p0: readonly PiezaP
   const filas: FilaPieza[] = []
   const cerca = cercaDeDetencion(reales)
   const idxDe = new Map(reales.map((p, i) => [p, i]))
+  const msReales = reales.map((p) => Date.parse(p.ts))
+  const corteFilas = p0.filter((q) => q.cantidad > 0).length - TOPE_PIEZAS_P0
   const paraHist: P0ParaHist[] = []
   p0.forEach((q, i) => {
     if (!(q.cantidad > 0)) return
@@ -255,7 +257,8 @@ export function p0ComoGrader(piezas: readonly PiezaEspejo[], p0: readonly PiezaP
     })
     const f = filas[filas.length - 1]!
     // Contexto de las no leídas (vecinas y rango de su destino): el estudio no halló asociación, pero es lo que se pregunta en planta.
-    if (r === FOTO && p && idxDe.has(p)) f.ctx = textoContexto(contextoFoto(reales, idxDe.get(p)!, f.destino ?? []))
+    // Solo las filas que se publican (las `TOPE_PIEZAS_P0` más recientes).
+    if (r === FOTO && p && idxDe.has(p) && filas.length > corteFilas) f.ctx = textoContexto(contextoFoto(reales, idxDe.get(p)!, f.destino ?? [], msReales))
     paraHist.push({ g: f.g, calidad: q.calidad, motivo: r, n: q.cantidad, det: f.det === true, est: !q.motivo })
   })
   const suma = (x: LineaP0) => x.n.reduce((t, n) => t + n, 0)

@@ -322,6 +322,6 @@ export function turnoHistDe(id: string, d: P0Grader | null | undefined): TurnoHi
   return {
     id,
     hist: d?.hist ?? null,
-    piezas: (piezas ?? []).map((p) => ({ seg: p.seg, motivo: p.cod.split('|')[0] ?? '', grupo: grupoDe(p.g ?? 0, p.calidad), lote: p.lote, est: p.exacto === false })),
+    piezas: (piezas ?? []).map((p) => ({ seg: p.seg, motivo: p.cod.split('|')[0] ?? '', grupo: grupoDe(p.g ?? 0, p.calidad), n: p.n, lote: p.lote, est: p.exacto === false })),
   }
 }

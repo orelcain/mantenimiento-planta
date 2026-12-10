@@ -957,16 +957,18 @@ function tablaHistorial(reales, det, p0) {
 }
 var RANGO_MS = 30 * 6e4;
 var gramos3 = (p) => p.pesoKg != null && p.pesoKg > 0 ? Math.round(p.pesoKg * 1e3 / p.cantidad) : 0;
-function contextoFoto(reales, i, destino) {
-  const p = reales[i];
-  const t = Date.parse(p.ts);
-  const vecina = (q) => q ? { s: Math.abs(Math.round((Date.parse(q.ts) - t) / 1e3)), g: gramos3(q), gate: q.gate } : null;
+function contextoFoto(reales, i, destino, ms2 = reales.map((q) => Date.parse(q.ts))) {
+  const t = ms2[i];
+  const vecina = (k) => reales[k] ? { s: Math.abs(Math.round((ms2[k] - t) / 1e3)), g: gramos3(reales[k]), gate: reales[k].gate } : null;
   let lo = Infinity;
   let hi = -Infinity;
   let n = 0;
   if (destino.length > 0) {
-    for (const q of reales) {
-      if (q === p || Math.abs(Date.parse(q.ts) - t) > RANGO_MS) continue;
+    let a = i;
+    while (a > 0 && t - ms2[a - 1] <= RANGO_MS) a--;
+    for (let k = a; k < reales.length && ms2[k] - t <= RANGO_MS; k++) {
+      const q = reales[k];
+      if (k === i) continue;
       const g = gramos3(q);
       if (!g || !destino.some((x) => x.gate === q.gate && x.calibre === q.calibre && x.calidad === q.calidad)) continue;
       n++;
@@ -975,7 +977,7 @@ function contextoFoto(reales, i, destino) {
     }
   }
   const ok = n >= 5 && hi > lo;
-  return { ant: vecina(reales[i - 1]), sig: vecina(reales[i + 1]), lo: ok ? lo : 0, hi: ok ? hi : 0 };
+  return { ant: vecina(i - 1), sig: vecina(i + 1), lo: ok ? lo : 0, hi: ok ? hi : 0 };
 }
 function textoContexto(c) {
   const v = (x) => x ? `${x.s}.${x.g}.${x.gate}` : "..";
@@ -1131,6 +1133,8 @@ function p0ComoGrader(piezas, p0) {
   const filas = [];
   const cerca = cercaDeDetencion(reales);
   const idxDe = new Map(reales.map((p, i) => [p, i]));
+  const msReales = reales.map((p) => Date.parse(p.ts));
+  const corteFilas = p0.filter((q) => q.cantidad > 0).length - TOPE_PIEZAS_P0;
   const paraHist = [];
   p0.forEach((q, i) => {
     if (!(q.cantidad > 0)) return;
@@ -1164,7 +1168,7 @@ function p0ComoGrader(piezas, p0) {
       det: p ? cerca[idxDe.get(p) ?? -1] === true : false
     });
     const f = filas[filas.length - 1];
-    if (r === FOTO && p && idxDe.has(p)) f.ctx = textoContexto(contextoFoto(reales, idxDe.get(p), f.destino ?? []));
+    if (r === FOTO && p && idxDe.has(p) && filas.length > corteFilas) f.ctx = textoContexto(contextoFoto(reales, idxDe.get(p), f.destino ?? [], msReales));
     paraHist.push({ g: f.g, calidad: q.calidad, motivo: r, n: q.cantidad, det: f.det === true, est: !q.motivo });
   });
   const suma = (x) => x.n.reduce((t, n) => t + n, 0);

@@ -122,6 +122,26 @@ describe('Detalle de P0: hora, minuto y pieza', () => {
     expect(texto()).toContain('2 pz sin detalle: el turno pasó el tope de 2.000 piezas de P0 publicadas y se guardaron las más recientes.')
   })
 
+  it('«Qué la distingue»: su grupo con su tasa, lo que pasó en otros turnos y la conjetura como asociación', () => {
+    const base = p0(true, COMPLETO)
+    const historial = [
+      { id: 'hoy', hist: null },
+      { id: 'ayer', hist: { g: ['10-12 lb · Industrial', '6-8 lb · Premium'], n: [200, 10000], d: [4, 100], m: [FUERA], p: '0:0:60:1,1:0:20:0' }, piezas: [] },
+    ]
+    render(<DetalleP0 p0={{ ...base, historial, historialId: 'hoy' }} />)
+    abrirHasta0905()
+    fireEvent.click(screen.getByText('09:05:07').closest('button')!)
+    const t = texto()
+    expect(t).toContain('Qué la distingue')
+    expect(t).toContain('Su grupo1 de cada 310-12 lb · Industrial: 60 de 200 salieron por esta causa en el turno anterior. Resto de las piezas: 0,20 %.')
+    expect(t).toContain('Cuando se repitió1 turno anterior')
+    expect(t).toContain('Su grupo por esta causa1 de 1 turno60 piezas')
+    expect(t).toContain('Conjetura: Se asocia a su grupo, no a las detenciones.')
+    expect(t).not.toMatch(/porque/i)
+    // Fuera de límites: sin bloque de contexto (solo las no leídas).
+    expect(t).not.toContain('Contexto · el estudio')
+  })
+
   it('con los 11 campos: la fila dice calibre y destino, y la ficha muestra todo lo publicado de la pieza', () => {
     render(<DetalleP0 p0={p0(true, COMPLETO)} />)
     abrirHasta0905()

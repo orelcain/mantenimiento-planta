@@ -23,7 +23,7 @@ import { tDelCuadro } from './graderReloj'
 import { CON_GATE, CON_GATE_CIERRE, FUERA_CALIBRE, FUERA_CALIDAD, minutoDelTurno, p0DeRango, p0DeTramo, TOPE_PIEZAS_P0, type GateRecibe, type P0Grader, type RangoP0 } from './p0Grader'
 import {
   cuentaDe, DETALLE_SIN_DATOS, duenoDeMotivo, hhmmDe, hhmmssDe, idHora, idMinuto, idPieza, limitesDe, minutosDe, piezaDe, rachaDe, piezasDe, pilaVigente,
-  porHoraDe, piezasPublicadasDe, turnoHistDe, vistaDe, type HoraP0, type PiezaP0Publicada,
+  porHoraDe, turnoHistDe, vistaDe, type HoraP0, type PiezaP0Publicada,
 } from './p0Detalle'
 import { conjetura, detencionAsociada, grupoAsociado, grupoDe, MIN_GRUPO, pctTxt, textoConjetura, unoDeCada, type TurnoHist } from './p0Historial'
 import { useP0Local, type HistorialLocal } from './p0Local'
@@ -399,7 +399,8 @@ function QueLaDistingue({ c, p, motivo }: { c: Ctx; p: PiezaP0Publicada; motivo:
   const grupo = grupoDe(p.g ?? 0, p.calidad)
   const h = useMemo(() => (p.exacto === false ? null : conjetura(grupo, motivo, c.turnoId, c.hist)), [grupo, motivo, c.turnoId, c.hist, p.exacto])
   const min = Math.floor(p.seg / 60)
-  const enMinuto = useMemo(() => (piezasPublicadasDe(c.d) ?? []).filter((q) => Math.floor(q.seg / 60) === min && q.exacto !== false && q.cod.split('|')[0] === motivo).length, [c.d, min, motivo])
+  // Del `ev` (todas las piezas del minuto, también las que el tope de `pp` dejó fuera), no de las filas publicadas (Codex 10-12).
+  const enMinuto = cuentaDe(c.d, motivo, min, min)
   if (!grupo) return null
   if (p.exacto === false) {
     return <div className={GRUPO}><h3 className={TITULO}>Qué la distingue</h3><p className="text-[13px] leading-[18px] text-muted-foreground">El motivo es estimado: el historial solo cuenta los de Matrix.</p></div>
@@ -410,7 +411,7 @@ function QueLaDistingue({ c, p, motivo }: { c: Ctx; p: PiezaP0Publicada; motivo:
   const tasa = conTasa ? h.grupoP0 / h.grupoN : 0
   const resto = conTasa ? h.restoP0 / h.restoN : 0
   if (conTasa && grupoAsociado(h)) {
-    rasgos.push(['Su grupo', unoDeCada(tasa), `${grupo}: ${milesPunto(h.grupoP0)} de ${milesPunto(h.grupoN)} salieron por esta causa en los ${h.turnos} turnos anteriores. Resto de las piezas: ${pctTxt(resto)}.`])
+    rasgos.push(['Su grupo', unoDeCada(tasa), `${grupo}: ${milesPunto(h.grupoP0)} de ${milesPunto(h.grupoN)} salieron por esta causa en ${h.turnos === 1 ? 'el turno anterior' : `los ${h.turnos} turnos anteriores`}. Resto de las piezas: ${pctTxt(resto)}.`])
   }
   if (p.det) rasgos.push(['Cerca de una detención', 'a menos de 60 s', 'La línea partió o paró menos de un minuto antes o después.'])
   if (racha) rasgos.push(['En racha', `${enMinuto} en su minuto`, `Las ${hhmmDe(min)} juntó ${enMinuto} por esta causa.`])
@@ -440,7 +441,7 @@ function QueLaDistingue({ c, p, motivo }: { c: Ctx; p: PiezaP0Publicada; motivo:
           <p className="mt-1 text-[13px] leading-[18px] text-muted-foreground">Aún no hay turnos anteriores con historial: se completa con los publicados desde el 10-12.</p>
         ) : (
           <>
-            <FilaDato k="Su grupo por esta causa" v={`${h.turnosCon} de ${h.turnos} turnos`} nota={[`${milesPunto(h.grupoP0)} ${h.grupoP0 === 1 ? 'pieza' : 'piezas'}`, h.lotes > 0 ? `${h.lotes} ${h.lotes === 1 ? 'lote' : 'lotes'}` : ''].filter(Boolean).join(' · ')} />
+            <FilaDato k="Su grupo por esta causa" v={`${h.turnosCon} de ${h.turnos} ${h.turnos === 1 ? 'turno' : 'turnos'}`} nota={[`${milesPunto(h.grupoP0)} ${h.grupoP0 === 1 ? 'pieza' : 'piezas'}`, h.lotes > 0 ? `${h.lotes} ${h.lotes === 1 ? 'lote' : 'lotes'}` : ''].filter(Boolean).join(' · ')} />
             {h.grupoP0 > 0 && (
               <FilaDato k="Cerca de una detención" v={pctTxt(h.repDet / h.grupoP0)}
                 nota={`su grupo, ${h.grupoN > 0 ? pctTxt(h.grupoDet / h.grupoN) : 'sin dato'}${detencionAsociada(h) ? `: ${Math.round((h.repDet / h.grupoP0) / (h.grupoDet / h.grupoN))} veces más` : ''}`} />
