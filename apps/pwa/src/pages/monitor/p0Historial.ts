@@ -10,6 +10,7 @@
  * Asociación no es causa: se redacta «1 de cada 5 de su grupo», nunca «porque». La racha se define con el propio resultado: es un
  * patrón y se muestra sin tasa. El lote y la hora no mostraron asociación en el estudio del 09-12: solo se describen.
  */
+import { coma2 } from './formatoGateVivo'
 import type { PiezaEspejo } from '@/services/grader/espejo/espejoFilas'
 import { calibrePorPeso } from '@/services/grader/espejo/pescaVivo'
 import { coma1, milesPunto } from '@/services/grader/espejo/alertasGrader'
@@ -162,7 +163,7 @@ export function unoDeCada(t: number): string {
   return t >= 0.5 ? `${Math.round(t * 10)} de cada 10` : `1 de cada ${milesPunto(Math.round(1 / t))}`
 }
 /** Porcentaje con una decimal; bajo 1 %, con dos (0,29 % y 0,44 % no se confunden). */
-export const pctTxt = (t: number) => (t * 100 < 1 ? `${(t * 100).toFixed(2).replace('.', ',')} %` : `${coma1(t * 100).replace(/,0$/, '')} %`)
+export const pctTxt = (t: number) => (t * 100 < 1 ? `${coma2(t * 100)} %` : `${coma1(t * 100).replace(/,0$/, '')} %`)
 /** Su grupo sale por esta causa al menos el doble que el resto, con piezas para decirlo. */
 export const grupoAsociado = (h: Conjetura) => h.grupoN >= MIN_GRUPO && h.grupoP0 > 0 && h.restoN > 0 && h.grupoP0 / h.grupoN >= 2 * (h.restoP0 / h.restoN)
 /** Sus repetidas estaban cerca de una detención al menos el doble que todo su grupo, con 5 o más. */
