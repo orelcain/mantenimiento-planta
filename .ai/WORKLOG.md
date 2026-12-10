@@ -11,6 +11,17 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Sigue: ...
 ```
 
+## 2026-12-10 · claude · Monitor P0: «Qué la distingue» y conjeturas del historial en la ficha de pieza (v4.69.0)
+- Hecho: la ficha de cada pieza de P0 muestra los rasgos con su cifra (su grupo calibre × calidad, cerca de una detención, racha), «Cuando se repitió» (los turnos del historial: cuántas veces su grupo salió por la misma causa, lotes, detención frente a la base de su grupo, racha) con una conjetura redactada como asociación, y en las no leídas el contexto aparte (vecinas y rango), rotulado «sin asociación». Servidor: `p0Grader.hist` (tabla por turno, ~0,8 KB, fuera del alivio de tamaño), marca de detención y contexto por fila de `pp`; el historial publicado antes se relee una vez.
+- Archivos: pages/monitor/p0Historial.ts (+test), p0Grader.ts, p0Detalle.ts, GatesP0.tsx, p0Local.ts, PublicShiftMonitorPage.tsx, functions/graderPublico.js (+test), functions/lib/resumenGraderPublico.cjs, scripts/exportar-p0-local.cjs.
+- Verificación: tsc, eslint, audit-piel, vitest del monitor; functions graderPublico; cifras con script sobre 10 turnos (reproduce 748/187.767 y 215/1.558) y una cuenta independiente (96 de 523); navegador con `?p0local=1` en oscuro a 375 px.
+- Estado: EN REVISIÓN. Sigue: merge con OK de Orel; después, mirar las conjeturas con los turnos nuevos.
+
+## 2026-12-09 · claude · Monitor: P0 del turno completo con detalle por hora, minuto y pieza (PR #1600)
+- Hecho: tarjeta «P0» con el turno completo; «Detalle de P0» con Turno/tramos/«Otras horas» y navegación motivo → hora → minuto → pieza; ficha de cada pieza (hora, causa, peso, calibre por peso, calidad, lote, salió como, gates de destino). Servidor: `p0Grader.pp` publica solo las piezas de P0 (tope 2.000, ~10 KB por turno) y una guardia quita ese detalle de los turnos más antiguos si el documento pasa 900 KB. Solo desarrollo: `?p0local=1` y `scripts/exportar-p0-local.cjs`.
+- Verificación: tsc, eslint, audit-piel; 1.968 pruebas del monitor y 1.136 de functions; navegador con las 337 piezas reales del 09-12.
+- Estado: EN PROD (mergeado 09-12). Sigue: ficha «Qué la distingue» (esta rama).
+
 ## 2026-12-05 · claude · Lector espejo e1.11 — informe fusionado de Matrix (PR #1530)
 - Hecho: el lector reconoce por columnas el informe «Puerta 0 + Pieza pieza grader + extras», lee una sola tabla y arma los envíos `pieza` y `p0` idénticos a los clásicos; relee últimas horas al ver el fusionado o con «Actualizar causas P0».
 - Archivos: instalarLectorEspejoScript.ts, functions/__tests__/espejoLectorFusion.test.js (13 casos). Verificación: functions 95/95, ci:local verde, Codex 2 hallazgos corregidos.

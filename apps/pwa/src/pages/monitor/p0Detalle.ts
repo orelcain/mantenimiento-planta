@@ -5,6 +5,7 @@
  * por turno de `GraderMinutos`. Los rangos son `[desde, hasta]`, los dos incluidos, en minutos desde 1970.
  * `clave` = un motivo (suma su código pelado y todos sus `motivo|detalle`) o un `motivo|detalle` exacto.
  */
+import { deTextoContexto, grupoDe, type ContextoFoto, type TurnoHist } from './p0Historial'
 import { deTextoGate, minutoDelTurno, type GateRecibe, type P0Grader } from './p0Grader'
 import type { DuenoCausa } from './gatesPublicar'
 import type { GraderMinutos } from './tarjetasEvDatos'
@@ -182,6 +183,10 @@ export interface PiezaP0Publicada {
   producto: string
   /** El motivo vino de Matrix (Puerta 0); false = estimado; null sin dato (publicado antes). */
   exacto: boolean | null
+  /** A menos de 60 s de una detención; null si se publicó antes del 10-12. */
+  det: boolean | null
+  /** Solo no leídas: vecinas y rango de su destino; null sin dato. */
+  ctx: ContextoFoto | null
 }
 
 /** Todas las piezas publicadas, en orden; null si el turno se publicó sin el detalle por pieza. */
@@ -196,7 +201,7 @@ export function piezasPublicadasDe(d: P0Grader): PiezaP0Publicada[] | null {
   const porSeg = new Map<number, number>()
   for (const x of d.pp.split(',')) {
     if (!x) continue
-    const [s, c, n, g, q, l, ca, dest, ot, pr, est] = x.split(':')
+    const [s, c, n, g, q, l, ca, dest, ot, pr, est, det, ctx] = x.split(':')
     const seg = base + Number(s)
     const cod = d.cod[Number(c)]
     if (cod == null || !Number.isFinite(seg)) continue
@@ -217,6 +222,8 @@ export function piezasPublicadasDe(d: P0Grader): PiezaP0Publicada[] | null {
       otras: gates(ot),
       producto: de(d.ppProd, pr),
       exacto: completas ? est !== '1' : null,
+      det: d.hist ? det === '1' : null,
+      ctx: deTextoContexto(ctx),
     })
   }
   return out
@@ -305,4 +312,16 @@ export const RACHA_MIN_PZ = 5
 export function rachaDe(d: P0Grader, clave: string, desde: number, hasta: number): MinutoAlto | null {
   const top = minutosAltosDe(d, clave, desde, hasta, 1)[0]
   return top && top.n >= RACHA_MIN_PZ ? top : null
+}
+
+// ── Conjeturas del historial ────────────────────────────────────────────────
+
+/** Un turno para las conjeturas: su tabla y sus piezas publicadas, con su grupo y motivo. */
+export function turnoHistDe(id: string, d: P0Grader | null | undefined): TurnoHist {
+  const piezas = d ? piezasPublicadasDe(d) : null
+  return {
+    id,
+    hist: d?.hist ?? null,
+    piezas: (piezas ?? []).map((p) => ({ seg: p.seg, motivo: p.cod.split('|')[0] ?? '', grupo: grupoDe(p.g ?? 0, p.calidad), n: p.n, lote: p.lote, est: p.exacto === false })),
+  }
 }

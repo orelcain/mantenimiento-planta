@@ -62,6 +62,13 @@ async function main() {
   const ref = { plantSlug: m.plantSlug, plantLineId: m.plantLineId, shiftDocId: elegido.shiftDocId }
   const g = await resumenGraderDeLive(db, ref, elegido.live)
   if (!g?.p0Grader) throw new Error('El servidor no devolvió p0Grader para ese turno')
+  // Los demás turnos del documento, recalculados igual: de ahí salen las conjeturas del historial de la ficha (`?p0local=1`).
+  const historial = []
+  for (const c of candidatos) {
+    if (!c?.live || c.shiftDocId === elegido.shiftDocId) continue
+    const h = await resumenGraderDeLive(db, { ...ref, shiftDocId: c.shiftDocId }, c.live)
+    historial.push({ shiftDocId: c.shiftDocId, p0Grader: h?.p0Grader ?? null })
+  }
 
   // Inventario: las columnas reales de las piezas de gate 0 y de Puerta 0 en la ventana.
   const v = ventanaDeLive(elegido.live)
@@ -106,7 +113,7 @@ async function main() {
     p0GraderBytes: tamanoFirestore(d),
   }
   fs.mkdirSync(path.dirname(SALIDA), { recursive: true })
-  const salida = { exportadoEn: new Date().toISOString(), token, shiftDocId: elegido.shiftDocId, scheduledStart: elegido.live.scheduledStart, totales, p0Grader: d }
+  const salida = { exportadoEn: new Date().toISOString(), token, shiftDocId: elegido.shiftDocId, scheduledStart: elegido.live.scheduledStart, totales, p0Grader: d, historial }
   const tmp = `${SALIDA}.tmp`
   fs.writeFileSync(tmp, JSON.stringify(salida))
   fs.renameSync(tmp, SALIDA)

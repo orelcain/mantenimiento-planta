@@ -894,6 +894,96 @@ function publicarGates(piezas, p0) {
   };
 }
 
+// apps/pwa/src/pages/monitor/p0Historial.ts
+var DETENCION_S = 60;
+var CERCA_S = 60;
+function grupoDe(gramos4, calidad) {
+  if (!(gramos4 > 0)) return "";
+  return `${calibrePorPeso(gramos4)} \xB7 ${calidad.trim() || "sin calidad"}`;
+}
+function cercaDeDetencion(reales) {
+  const t = reales.map((p) => Math.floor(Date.parse(p.ts) / 1e3));
+  const out = t.map(() => false);
+  if (t.length === 0) return out;
+  let reinicio = t[0];
+  for (let i = 0; i < t.length; i++) {
+    if (i > 0 && t[i] - t[i - 1] > DETENCION_S) reinicio = t[i];
+    if (reinicio !== t[0] && t[i] - reinicio < CERCA_S) out[i] = true;
+  }
+  let antesHueco = Infinity;
+  for (let i = t.length - 1; i >= 0; i--) {
+    if (i < t.length - 1 && t[i + 1] - t[i] > DETENCION_S) antesHueco = t[i];
+    if (antesHueco - t[i] < CERCA_S) out[i] = true;
+  }
+  return out;
+}
+function tablaHistorial(reales, det, p0) {
+  const g = [];
+  const n = [];
+  const d = [];
+  const idx = (k) => {
+    let i = g.indexOf(k);
+    if (i < 0) {
+      i = g.push(k) - 1;
+      n.push(0);
+      d.push(0);
+    }
+    return i;
+  };
+  reales.forEach((p2, i) => {
+    if (p2.pesoKg == null || !(p2.pesoKg > 0)) return;
+    const k = grupoDe(Math.round(p2.pesoKg * 1e3 / p2.cantidad), p2.calidad);
+    const j = idx(k);
+    n[j] += p2.cantidad;
+    if (det[i]) d[j] += p2.cantidad;
+  });
+  const m = [];
+  const filas = /* @__PURE__ */ new Map();
+  for (const q of p0) {
+    const k = grupoDe(q.g, q.calidad);
+    if (!k) continue;
+    if (!m.includes(q.motivo)) m.push(q.motivo);
+    const clave = `${idx(k)}:${m.indexOf(q.motivo)}${q.est ? ":1" : ""}`;
+    const x = filas.get(clave) ?? [0, 0];
+    x[0] += q.n;
+    if (q.det) x[1] += q.n;
+    filas.set(clave, x);
+  }
+  const p = [...filas].map(([k, [a, b]]) => {
+    const [gi, mi, e] = k.split(":");
+    return [gi, mi, a, b, e].filter((x) => x !== void 0).join(":");
+  }).join(",");
+  return { g, n, d, m, p };
+}
+var RANGO_MS = 30 * 6e4;
+var gramos3 = (p) => p.pesoKg != null && p.pesoKg > 0 ? Math.round(p.pesoKg * 1e3 / p.cantidad) : 0;
+function contextoFoto(reales, i, destino, ms2 = reales.map((q) => Date.parse(q.ts))) {
+  const t = ms2[i];
+  const vecina = (k) => reales[k] ? { s: Math.abs(Math.round((ms2[k] - t) / 1e3)), g: gramos3(reales[k]), gate: reales[k].gate } : null;
+  let lo = Infinity;
+  let hi = -Infinity;
+  let n = 0;
+  if (destino.length > 0) {
+    let a = i;
+    while (a > 0 && t - ms2[a - 1] <= RANGO_MS) a--;
+    for (let k = a; k < reales.length && ms2[k] - t <= RANGO_MS; k++) {
+      const q = reales[k];
+      if (k === i) continue;
+      const g = gramos3(q);
+      if (!g || !destino.some((x) => x.gate === q.gate && x.calibre === q.calibre && x.calidad === q.calidad)) continue;
+      n++;
+      if (g < lo) lo = g;
+      if (g > hi) hi = g;
+    }
+  }
+  const ok = n >= 5 && hi > lo;
+  return { ant: vecina(i - 1), sig: vecina(i + 1), lo: ok ? lo : 0, hi: ok ? hi : 0 };
+}
+function textoContexto(c) {
+  const v = (x) => x ? `${x.s}.${x.g}.${x.gate}` : "..";
+  return `${v(c.ant)}.${v(c.sig)}.${c.lo ? `${c.lo}.${c.hi}` : "."}`;
+}
+
 // apps/pwa/src/pages/monitor/p0Grader.ts
 var CORTE_TRAMO_MS = 10 * 6e4;
 var TRAMO_MIN_PZ = 30;
@@ -1041,6 +1131,11 @@ function p0ComoGrader(piezas, p0) {
   for (const r of [FUERA, FOTO, JUNTA, PUERTA]) out.motivos.push({ r, n: ceros() });
   const g0 = piezas.filter((p) => p.gate === 0);
   const filas = [];
+  const cerca = cercaDeDetencion(reales);
+  const idxDe = new Map(reales.map((p, i) => [p, i]));
+  const msReales = reales.map((p) => Date.parse(p.ts));
+  const corteFilas = p0.filter((q) => q.cantidad > 0).length - TOPE_PIEZAS_P0;
+  const paraHist = [];
   p0.forEach((q, i) => {
     if (!(q.cantidad > 0)) return;
     const r = motivoDe(q);
@@ -1069,14 +1164,18 @@ function p0ComoGrader(piezas, p0) {
       producto: p ? [p.producto, p.conservacion].filter(Boolean).join(" \xB7 ") : "",
       // Origen del motivo, publicado en `exacto` (nombre que no cambia): true = el motivo vino de Matrix (Puerta 0), aunque no
       // se haya reconocido al dueño. NO es `q.exacto`, que solo dice si el dueño salió de Matrix.
-      exacto: q.motivo != null
+      exacto: q.motivo != null,
+      det: p ? cerca[idxDe.get(p) ?? -1] === true : false
     });
+    const f = filas[filas.length - 1];
+    if (r === FOTO && p && idxDe.has(p) && filas.length > corteFilas) f.ctx = textoContexto(contextoFoto(reales, idxDe.get(p), f.destino ?? [], msReales));
+    paraHist.push({ g: f.g, calidad: q.calidad, motivo: r, n: q.cantidad, det: f.det === true, est: !q.motivo });
   });
   const suma = (x) => x.n.reduce((t, n) => t + n, 0);
   if (suma(out.motivos[0]) > 0) out.motivos[0].det = det.sort((x, y) => suma(y) - suma(x));
   out.cod = cod;
   out.ev = [...porMin].map(([k, n]) => `${k}:${n}`).join(",");
-  return { ...out, ...piezasPublicadas(filas) };
+  return { ...out, ...piezasPublicadas(filas), hist: tablaHistorial(reales, cerca, paraHist) };
 }
 var CALIBRE_BAJO = "0-2 lb";
 function piezasPublicadas(filas) {
@@ -1105,7 +1204,9 @@ function piezasPublicadas(filas) {
     gates(f.destino, "-"),
     gates(f.otras, ""),
     indice(ppProd, f.producto),
-    f.exacto === false ? "1" : ""
+    f.exacto === false ? "1" : "",
+    f.det ? "1" : "",
+    f.ctx ?? ""
   ].join(":").replace(/:+$/, "")).join(",");
   return { pp, pp0, ppCal, ppLote, ppCalib, ppGate, ppProd, ...corte > 0 ? { ppCorte: corte } : {} };
 }

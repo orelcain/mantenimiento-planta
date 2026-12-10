@@ -9,14 +9,16 @@
 import { useEffect, useState } from 'react'
 import type { P0Grader } from './p0Grader'
 
-interface P0LocalJson { shiftDocId: string; p0Grader: P0Grader }
+/** `historial`: los turnos del `history` recalculados con el mismo empaquetado (para las conjeturas de la ficha). */
+export interface HistorialLocal { shiftDocId: string; p0Grader: P0Grader | null }
+interface P0LocalJson { shiftDocId: string; p0Grader: P0Grader; historial?: HistorialLocal[] }
 /** El turno del último aviso de «JSON de otro turno», para no repetirlo en cada render. */
 let avisado = ''
 
 /** ¿La URL pide el P0 local? Solo en desarrollo. */
 const pedido = (): boolean => import.meta.env.DEV && typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('p0local') === '1'
 
-export function useP0Local<T extends { p0Grader?: P0Grader } | null>(p0: T, turno: string): T {
+export function useP0Local<T extends { p0Grader?: P0Grader; historialLocal?: HistorialLocal[] } | null>(p0: T, turno: string): T {
   const [local, setLocal] = useState<P0LocalJson | null>(null)
   useEffect(() => {
     if (!pedido()) return
@@ -40,5 +42,5 @@ export function useP0Local<T extends { p0Grader?: P0Grader } | null>(p0: T, turn
     avisado = turno
     return p0
   }
-  return { ...p0, p0Grader: local.p0Grader }
+  return { ...p0, p0Grader: local.p0Grader, ...(local.historial ? { historialLocal: local.historial } : {}) }
 }

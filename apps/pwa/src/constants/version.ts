@@ -2,7 +2,7 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.68.0' as const
+export const APP_VERSION = '4.69.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
@@ -13,7 +13,7 @@ export const VERSION_DATE = '2026-12-09' as const
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'SAP: reportes en un desplegable de la barra' as const
+export const VERSION_NAME = 'Monitor: qué distingue a una pieza de P0 y su historial' as const
 
 /**
  * Nota:

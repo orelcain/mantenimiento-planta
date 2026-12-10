@@ -12,6 +12,7 @@ import { MOTIVO_CANONICO, normMotivo, type PiezaP0 } from '@/services/grader/esp
 import { SeteoInferido } from '@/services/grader/espejo/pescaVivo'
 import { esCierre } from './gatesPublicar'
 import type { GraderMinutos } from './tarjetasEvDatos'
+import { cercaDeDetencion, contextoFoto, tablaHistorial, textoContexto, type HistP0, type P0ParaHist } from './p0Historial'
 
 /** Sin piezas por este rato se corta el tramo. Las sueltas (menos que esto) no son un tramo: van con el que sigue, como las cuenta el Grader. */
 export const CORTE_TRAMO_MS = 10 * 60_000
@@ -56,6 +57,11 @@ export interface P0Grader {
   /** Producto · conservación con que la pieza salió por Gate 0 («DESTINO FILETE · CONGELADO»). */
   ppProd?: string[]
   ppCorte?: number
+  /**
+   * Tabla del turno para las conjeturas del historial (`p0Historial.ts`), contada sobre TODAS las piezas (no se corta con `pp`).
+   * Fuera de `CAMPOS_PP`: el alivio de tamaño no la quita. Ausente en lo publicado antes del 10-12.
+   */
+  hist?: HistP0
 }
 /** Cuántas filas de P0 se publican con su detalle por turno (el peso medido está en el test de `p0Piezas`). */
 export const TOPE_PIEZAS_P0 = 2000
@@ -218,6 +224,11 @@ export function p0ComoGrader(piezas: readonly PiezaEspejo[], p0: readonly PiezaP
   // `p0` trae las piezas de gate 0 en su orden (`clasificarP0`): de ahí salen el lote y el peso leído (null = sin peso).
   const g0 = piezas.filter((p) => p.gate === 0)
   const filas: FilaPieza[] = []
+  const cerca = cercaDeDetencion(reales)
+  const idxDe = new Map(reales.map((p, i) => [p, i]))
+  const msReales = reales.map((p) => Date.parse(p.ts))
+  const corteFilas = p0.filter((q) => q.cantidad > 0).length - TOPE_PIEZAS_P0
+  const paraHist: P0ParaHist[] = []
   p0.forEach((q, i) => {
     if (!(q.cantidad > 0)) return
     const r = motivoDe(q)
@@ -242,13 +253,19 @@ export function p0ComoGrader(piezas: readonly PiezaEspejo[], p0: readonly PiezaP
       // Origen del motivo, publicado en `exacto` (nombre que no cambia): true = el motivo vino de Matrix (Puerta 0), aunque no
       // se haya reconocido al dueño. NO es `q.exacto`, que solo dice si el dueño salió de Matrix.
       exacto: q.motivo != null,
+      det: p ? cerca[idxDe.get(p) ?? -1] === true : false,
     })
+    const f = filas[filas.length - 1]!
+    // Contexto de las no leídas (vecinas y rango de su destino): el estudio no halló asociación, pero es lo que se pregunta en planta.
+    // Solo las filas que se publican (las `TOPE_PIEZAS_P0` más recientes).
+    if (r === FOTO && p && idxDe.has(p) && filas.length > corteFilas) f.ctx = textoContexto(contextoFoto(reales, idxDe.get(p)!, f.destino ?? [], msReales))
+    paraHist.push({ g: f.g, calidad: q.calidad, motivo: r, n: q.cantidad, det: f.det === true, est: !q.motivo })
   })
   const suma = (x: LineaP0) => x.n.reduce((t, n) => t + n, 0)
   if (suma(out.motivos[0]!) > 0) out.motivos[0]!.det = det.sort((x, y) => suma(y) - suma(x))
   out.cod = cod
   out.ev = [...porMin].map(([k, n]) => `${k}:${n}`).join(',')
-  return { ...out, ...piezasPublicadas(filas) }
+  return { ...out, ...piezasPublicadas(filas), hist: tablaHistorial(reales, cerca, paraHist) }
 }
 
 /** Bajo 900 g ningún calibre de `RANGO_CALIBRE_G` la recibe: es el «0-2 lb» de `CALIBRES_LB`. */
@@ -262,6 +279,10 @@ export const CALIBRE_BAJO = '0-2 lb'
 export interface FilaPieza {
   seg: number; c: number; n: number; g: number; calidad: string; lote: string
   calibre?: string; destino?: GateRecibe[] | null; otras?: GateRecibe[]; producto?: string; exacto?: boolean
+  /** A menos de 60 s de una detención de la línea (`cercaDeDetencion`). Desde el 10-12. */
+  det?: boolean
+  /** Solo «No leído por fotocélula»: vecinas y rango (`textoContexto`). Desde el 10-12. */
+  ctx?: string
 }
 
 /** Los campos `pp*` de `P0Grader`. */
@@ -269,7 +290,7 @@ export type CamposPp = Pick<P0Grader, 'pp' | 'pp0' | 'ppCal' | 'ppLote' | 'ppCal
 
 /**
  * Los campos `pp*` de `P0Grader`: las `TOPE_PIEZAS_P0` filas más recientes (`filas` en orden). Fila:
- * `seg:cod:cant:gramos:calidad:lote:calibre:destino:otras:producto:estimado`, sin los `:` del final. `calidad`, `lote`, `calibre` y
+ * `seg:cod:cant:gramos:calidad:lote:calibre:destino:otras:producto:estimado:detencion:contexto`, sin los `:` del final. `calidad`, `lote`, `calibre` y
  * `producto` = índices en `ppCal`, `ppLote`, `ppCalib` y `ppProd`; `destino` y `otras` = índices en `ppGate` unidos por `.`
  * (`destino` vacío = sin peso para saberlo, `-` = ninguna); `estimado` = `1` si el motivo no vino de Matrix. Las 6 primeras son las del
  * formato del 09-12 temprano: una fila vieja se sigue leyendo igual.
@@ -292,7 +313,7 @@ export function piezasPublicadas(filas: readonly FilaPieza[]): CamposPp {
     l == null ? '' : l.length === 0 ? vacia : [...l].sort((a, b) => a.gate - b.gate).map((x) => indice(ppGate, aTextoGate(x))).join('.')
   const pp = quedan.map((f) => [
     f.seg - pp0 * 60, f.c, f.n === 1 ? '' : f.n, f.g, indice(ppCal, f.calidad), indice(ppLote, f.lote),
-    indice(ppCalib, f.calibre), gates(f.destino, '-'), gates(f.otras, ''), indice(ppProd, f.producto), f.exacto === false ? '1' : '',
+    indice(ppCalib, f.calibre), gates(f.destino, '-'), gates(f.otras, ''), indice(ppProd, f.producto), f.exacto === false ? '1' : '', f.det ? '1' : '', f.ctx ?? '',
   ].join(':').replace(/:+$/, '')).join(',')
   return { pp, pp0, ppCal, ppLote, ppCalib, ppGate, ppProd, ...(corte > 0 ? { ppCorte: corte } : {}) }
 }

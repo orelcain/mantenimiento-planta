@@ -134,7 +134,7 @@ describe('pp: el detalle por pieza del P0, de ida y vuelta', () => {
   it('una fila de la primera versión (6 campos, sin ppCalib) se lee igual y lo nuevo queda «sin dato»', () => {
     const d: P0Grader = { tramos: [], pz: [], kg: [], motivos: [], est: 0, ev: '', cod: [MOTIVO_SETEO], pp: '7:0::4820:0:0,9:0:2:0::', pp0: M0, ppCal: ['Premium'], ppLote: ['720.260.803'] }
     const [a, b] = piezasPublicadasDe(d)!
-    expect(a).toEqual({ seg: MS0 / 1000 + 7, hhmmss: '09:00:07', cod: MOTIVO_SETEO, n: 1, g: 4820, calidad: 'Premium', lote: '720.260.803', ord: 0, calibre: '', destino: null, otras: [], producto: '', exacto: null })
+    expect(a).toEqual({ seg: MS0 / 1000 + 7, hhmmss: '09:00:07', cod: MOTIVO_SETEO, n: 1, g: 4820, calidad: 'Premium', lote: '720.260.803', ord: 0, calibre: '', destino: null, otras: [], producto: '', exacto: null, det: null, ctx: null })
     expect(b).toMatchObject({ n: 2, g: null, calidad: '', lote: '', destino: null, exacto: null })
   })
 
@@ -225,8 +225,9 @@ describe('pp: el detalle por pieza del P0, de ida y vuelta', () => {
     const { pp, pp0, ppCal, ppLote, ppCalib, ppGate, ppProd, ppCorte } = d
     // Medido el 09-12 con los 11 campos: 205 filas → 6.841 bytes, 256 → 8.158 y 605 → 19.321 (con 6 campos eran 3.750, 4.563 y
     // 10.818). El turno real del 09-12 (Turno 2): 337 filas → 9.811. Unos 30 bytes por fila más ~1,5 KB de diccionarios (`ppGate`).
+    // 10-12, con la marca de detención y el contexto de las no leídas (~30 bytes cada una): 256 → 9.734 y 605 → 23.271.
     const bytes = new TextEncoder().encode(JSON.stringify({ pp, pp0, ppCal, ppLote, ppCalib, ppGate, ppProd, ppCorte })).length
-    expect(bytes).toBeLessThan(todas.length * 32 + 1500)
+    expect(bytes).toBeLessThan(todas.length * 44 + 1500)
   })
 })
 

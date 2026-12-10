@@ -96,6 +96,10 @@ test('historial: agrega el Grader a los turnos que no lo traen, no relee los ya 
   assert.ok(out[1].live.grader.piezas > 0, 'sin la clave: se lee')
   assert.equal(out[2].live.grader, null)
   assert.equal(out[3].live.grader.piezas, 5)
+  /* 10-12: un turno con p0Grader sin `hist` (publicado antes) se relee una vez para traer la tabla del historial; con `hist`, no. */
+  const sinHist = await G.historialConGrader(dbFalso(), ref, [h(null), h({ piezas: 5, p0Grader: { pz: [1] } }), h({ piezas: 7, p0Grader: { pz: [1], hist: { g: [] } } })])
+  assert.ok(sinHist[1].live.grader.p0Grader.hist, 'sin hist: se relee y trae la tabla')
+  assert.equal(sinHist[2].live.grader.piezas, 7, 'con hist: no se relee')
   const db = dbFalso()
   const yal = [h(undefined)]
   assert.equal(await G.historialConGrader(db, { plantSlug: 'yal', plantLineId: 'yal-eviscerado' }, yal), yal)
