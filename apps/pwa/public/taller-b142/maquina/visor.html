@@ -21,6 +21,8 @@
   /* Que pellizcar sobre un globo o un botón no agrande la página entera */
   #pins button,#mover,#moverCaja,footer{touch-action:none}
   header{touch-action:pan-x;z-index:2} aside{touch-action:pan-y;z-index:3}
+  /* Con el dedo, un gesto que empieza sobre un globo mueve la máquina; el toque se resuelve en el lienzo */
+  @media (pointer:coarse){#pins button{pointer-events:none}}
   /* Botones para mover la vista sin mouse */
   #mover{position:fixed;right:8px;bottom:8px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none;z-index:2;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
   #mover button{pointer-events:auto;min-width:44px;min-height:44px;padding:0 8px;touch-action:none}
@@ -516,6 +518,7 @@ function marco(cx, cy, alto, dir = ISO) {    // centro en píxeles de lámina
 let alto = 1250;
 function encuadrar() {
   const w = innerWidth, h = innerHeight, asp = w / h;
+  if (!w || !h) return;   // visor oculto dentro de otra página
   cam.top = alto / 2; cam.bottom = -alto / 2; cam.left = -alto * asp / 2; cam.right = alto * asp / 2;
   if (w <= 600 && !document.getElementById('moverCaja').hidden) cam.setViewOffset(w, h, 0, Math.round(h * .13), w, h); else cam.clearViewOffset();   // celular: sube la máquina sobre los botones
   cam.updateProjectionMatrix();
@@ -611,6 +614,11 @@ renderer.domElement.addEventListener('pointerdown', (e) => { abajo = [e.clientX,
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!abajo || Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 5) return;
   if (renderer.domElement.dataset.senalar) return;   // en modo Señalar el toque solo marca
+  if (e.pointerType === 'touch') {   // globo más cercano al dedo
+    const dist = (m) => Math.hypot(parseFloat(m.b.style.left) - e.clientX, parseFloat(m.b.style.top) - e.clientY);
+    const globo = marcas.filter((m) => !m.b.hidden && dist(m) <= 20).sort((a, b) => dist(a) - dist(b))[0];
+    if (globo) { setTimeout(() => abrir(globo.id), 0); return; }
+  }
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam);
   let o = ray.intersectObjects(scene.children, true).find((h) => h.object.isMesh)?.object;
   while (o && o.userData.perilla === undefined && !o.userData.id && !o.userData.sensor) o = o.parent;
@@ -623,7 +631,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 
 let antes = performance.now();
-
+(await import('./senalar.js')).senalar({ THREE, scene, camara: cam, canvas: renderer.domElement, INFO });
 renderer.setAnimationLoop((ahora) => {
   const dt = Math.min(.05, (ahora - antes) / 1000); antes = ahora;
   const k = Math.min(1, dt * 6);

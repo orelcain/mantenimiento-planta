@@ -7,7 +7,7 @@
  *
  * Sigue los imports desde maquina/index.html, así que solo viaja lo que el visor usa. El HTML sale como
  * `visor.html`: el service worker trata `…/index.html` como la app y lo guardaría encima de ella.
- * No viajan las láminas del catálogo, el botón «Señalar», los respaldos ni las notas. No toca
+ * No viajan las láminas del catálogo, los respaldos ni las notas. No toca
  * `public/taller-b142/capturas/` (las capturas del avance se agregan aparte).
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -30,7 +30,6 @@ function cambiar(html, patron, nuevo, que) {
 }
 
 function adaptar(html) {
-  html = cambiar(html, /^.*import\('\.\/senalar\.js'\).*$/m, '', 'la carga de «Señalar»')
   html = cambiar(html, /<button id="bCalco"/, '<button id="bCalco" hidden', 'el botón «Calcar Fig. 2»')
   html = cambiar(html, / src="\.\.\/mockups\/fig2-hd\.png"/, '', 'la lámina del calco')
   html = cambiar(html, /\s*<img alt="Lámina del grupo [^>]*>/, '', 'la lámina de cada grupo')
