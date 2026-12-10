@@ -20,9 +20,9 @@ describe('agruparModulosPorMaquina', () => {
   it('toda máquina declarada existe en el catálogo', () => {
     for (const m of SPECIAL_MODULES) if (m.maquina) expect(SLUGS).toContain(m.maquina)
   })
-  it('la Baader 142 junta sus 5 recursos y lo transversal queda general', () => {
+  it('la Baader 142 junta sus 4 recursos y lo transversal queda general', () => {
     const { porMaquina, generales } = agruparModulosPorMaquina(SPECIAL_MODULES, SLUGS)
-    expect(porMaquina['baader-142']?.map(m => m.id)).toEqual(['hmi-knuro', 'perilla-5', 'tarjeta-a3c', 'taller-baader-142', 'taller-excavador-a'])
+    expect(porMaquina['baader-142']?.map(m => m.id)).toEqual(['hmi-knuro', 'perilla-5', 'tarjeta-a3c', 'taller-baader-142'])
     expect(generales.map(m => m.id)).toEqual(['hmi-bombeo-s2', 'variadores', 'planos'])
   })
   it('todo recurso tiene tipo', () => {

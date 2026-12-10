@@ -3,7 +3,7 @@
  * Viven aparte para que el hub y el buscador rápido (Ctrl+K) lean la misma lista.
  */
 import type { ElementType } from 'react'
-import { Cpu, Scale, Wind, Gauge, Activity, Waypoints, CircuitBoard, Shovel, Box } from 'lucide-react'
+import { Cpu, Scale, Wind, Gauge, Activity, Waypoints, CircuitBoard, Box } from 'lucide-react'
 
 export interface SpecialModule {
   id: string; title: string; subtitle: string; description: string
@@ -64,14 +64,6 @@ export const SPECIAL_MODULES: SpecialModule[] = [
     icon: Box, maquina: 'baader-142', tipo: 'Taller 3D', tituloCorto: 'Taller Baader 142',
     href: '/aprendizaje/baader-142/taller',
     stats: 'En desarrollo · avance por fecha',
-  },
-  {
-    id: 'taller-excavador-a', title: 'Taller del excavador A · Baader 142', subtitle: 'Mecanismo, globos y supuestos',
-    description: 'El excavador A pieza por pieza, con sus números de parte, y qué es real y qué es supuesto. En preparación: falta una medida de planta.',
-    icon: Shovel, maquina: 'baader-142', tipo: 'Taller 3D', tituloCorto: 'Taller del excavador A',
-    href: '/aprendizaje/baader-142/taller-excavador-a',
-    stats: '12 globos · 9 supuestos a la vista',
-    inDevelopment: true,
   },
   {
     id: 'variadores', title: 'Variadores y partidores', subtitle: 'Catálogo de parámetros',

@@ -15,7 +15,8 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Hecho: ficha nueva `/aprendizaje/baader-142/taller` (visor 3D estático + avance por fecha). Visor copiado con `scripts/actualizar-taller-b142.mjs`; sumar un día = bloque en `data/tallerBaader142.ts` + capturas.
 - Archivos: TallerBaader142Page.tsx, tallerBaader142.ts, learningSpecialModules.ts, App.tsx, rutasHerramienta.ts, public/taller-b142/.
 - Verificación: tsc, eslint, vitest, audit-piel, build + preview con Playwright.
-- Estado: EN REVISIÓN. Ruta y estáticos públicos (sin sesión). Sigue: merge con OK.
+- Se retira del Centro la ficha «Taller del excavador A» (su ruta redirige al taller); los modelos 3D de Repuestos no cambian.
+- Estado: EN PROD. Ruta y estáticos públicos (sin sesión).
 
 ## 2026-12-10 · claude · Monitor P0: «Qué la distingue» y conjeturas del historial en la ficha de pieza (v4.69.0)
 - Hecho: la ficha de cada pieza de P0 muestra los rasgos con su cifra (su grupo calibre × calidad, cerca de una detención, racha), «Cuando se repitió» (los turnos del historial: cuántas veces su grupo salió por la misma causa, lotes, detención frente a la base de su grupo, racha) con una conjetura redactada como asociación, y en las no leídas el contexto aparte (vecinas y rango), rotulado «sin asociación». Servidor: `p0Grader.hist` (tabla por turno, ~0,8 KB, fuera del alivio de tamaño), marca de detención y contexto por fila de `pp`; el historial publicado antes se relee una vez.

@@ -53,6 +53,7 @@
   <button id="bPanel" aria-pressed="false">Panel de control</button>
   <button id="bAndar" aria-pressed="false">Andar cadena</button>
   <button id="bCalco" hidden aria-pressed="false">Calcar Fig. 2</button>
+  <button id="bExp" title="Cambia el expulsador">Expulsador: Knuro</button>
   <button id="bVista">Vista de la Fig. 2</button>
 </header>
 <div id="pins"></div>
@@ -467,8 +468,7 @@ exModel.pose(exState.theta, 0, exState);
 
 // ── Estaciones interiores (volúmenes esquemáticos en su lugar de la lámina)
 const caja = (id, px, z, fondo, color, sacar) => prisma(grupo(id, sacar), px, z, fondo, color);
-caja('12', [[238, 478], [338, 532], [336, 560], [240, 505]], -80, 70, OSC, [-60, 110, 150]);
-caja('12', [[245, 440], [310, 440], [325, 515], [255, 500]], -150, 30, OSC);
+grupo('12', [-60, 110, 150]);   // el expulsador y la cinta exterior van en el modelo del excavador (bExp cambia de expulsador)
 grupo('9', [0, 150, 190]);   // el excavador A (modelo ya hecho) se monta más abajo
 caja('10', [[472, 553], [498, 568], [498, 628], [472, 613]], -150, 30, OSC, [-60, 190, 120]);
 caja('10', [[505, 553], [525, 565], [525, 620], [505, 608]], -150, 30, OSC);
@@ -562,6 +562,12 @@ let andando = false, calco = false;
 alterna('bTapas', (v) => { for (const t of tapas) t.meta = v ? 1 : 0; });   // todas; un clic en una tapa mueve solo esa
 alterna('bDesp', (v) => { for (const g of Object.values(grupos)) g.meta = v && g.sacar.lengthSq() ? 1 : 0; });
 alterna('bAndar', (v) => { andando = v; });
+let expulsor = 'knuro';
+$('bExp').onclick = () => {
+  expulsor = expulsor === 'knuro' ? 'original' : 'knuro';
+  exModel.setExpulsor(expulsor);
+  $('bExp').textContent = 'Expulsador: ' + (expulsor === 'knuro' ? 'Knuro' : 'Original BAADER 142');
+};
 alterna('bCalco', (v) => { calco = v; if (v) ir(inicial()); });
 alterna('bPanel', (v) => {
   ir(v ? marco(935, 828, 190, new THREE.Vector3(.12, .2, 1).normalize()) : inicial());

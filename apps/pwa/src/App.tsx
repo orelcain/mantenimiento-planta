@@ -156,7 +156,6 @@ const MachineLearningPage = lazyWithReload(() => import('@/pages/MachineLearning
 const Baader200TerrenoPage = lazyWithReload(() => import('@/pages/aprendizaje/Baader200TerrenoPage').then((mod) => ({ default: mod.Baader200TerrenoPage })))
 const Baader142A3cPage = lazyWithReload(() => import('@/pages/aprendizaje/Baader142A3cPage').then((mod) => ({ default: mod.Baader142A3cPage })))
 const TallerBaader142Page = lazyWithReload(() => import('@/pages/aprendizaje/TallerBaader142Page').then((mod) => ({ default: mod.TallerBaader142Page })))
-const TallerExcavadorAPage = lazyWithReload(() => import('@/pages/aprendizaje/TallerExcavadorAPage').then((mod) => ({ default: mod.TallerExcavadorAPage })))
 const Baader142A3cPorConfirmarPage = lazyWithReload(() => import('@/pages/aprendizaje/Baader142A3cPorConfirmarPage').then((mod) => ({ default: mod.Baader142A3cPorConfirmarPage })))
 const LearningAdminPage = lazyWithReload(() => import('@/pages/LearningAdminPage').then((mod) => ({ default: mod.LearningAdminPage })))
 const LearningAdminMachinePage = lazyWithReload(() => import('@/pages/LearningAdminMachinePage').then((mod) => ({ default: mod.LearningAdminMachinePage })))
@@ -434,15 +433,8 @@ export function App() {
           </Suspense>
         }
       />
-      {/* Taller interactivo del excavador A (Inkworks): en preparación, con los supuestos a la vista. */}
-      <Route
-        path="/aprendizaje/baader-142/taller-excavador-a"
-        element={
-          <Suspense fallback={<LoadingScreen />}>
-            <TallerExcavadorAPage />
-          </Suspense>
-        }
-      />
+      {/* El taller del excavador A quedó dentro del Taller Baader 142: los enlaces guardados llegan ahí. */}
+      <Route path="/aprendizaje/baader-142/taller-excavador-a" element={<Navigate to="/aprendizaje/baader-142/taller" replace />} />
       {/* Por confirmar en terreno: elementos del plano 888 por prioridad de fallas. */}
       <Route
         path="/aprendizaje/baader-142/tarjeta-a3c/por-confirmar"

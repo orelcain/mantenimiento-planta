@@ -41,24 +41,32 @@ const COTAS = {
   // Toma de vacío (alzados del 498): eje a 1920 del extremo derecho.
   vacioDesdeDerecha: [1920, '498'], vacioB: [840, '498'],
   // Excavador A con su cadena (pos. 9 y 91), en mm reales (1 u del modelo = 100 mm).
-  // cadenaEjeZ: Fig. 146, medido desde el piso de la caja (canto superior del carro ≈ 550 a 585 mm sobre él, menos 60 al eje),
+  // cadenaEjeZ: Fig. 146, medido desde el piso de la caja (canto superior del carro ≈ 550 a 585 mm sobre él, menos 83 al eje
+  // con el carro asentado sobre el eslabón pos. 36),
   // suponiendo la cadena 357 mm delante de la cara (distancia soporte–carro del modelo): ±100. Coincide con la tapa de la mesa.
   // excavadorA: en la caja del medio (su techo es el de la Fig. 81), a la altura de su agujero con brida (50 % del tramo);
   // que ese sea el agujero del soporte (Fig. 81 pos. 5) NO está confirmado.
   // SIN RESOLVER: la Fig. 146 y las tapas pos. 23 (5 x 846) no cuadran con largo 3750 y caja de 1200 de alto (costura 2).
-  cadenaEjeZ: [1110, 'estimado'], excavadorA: [2150, 'estimado'],
+  cadenaEjeZ: [1087, 'estimado'], excavadorA: [2150, 'estimado'],
   // Lazo de la cadena de transporte. Paso 35 x rodillo 19,6 (Fig. 148); 29 eslabones por tramo y 6 tramos (Fig. 147).
   // Ruedas de 25 dientes (Fig. 19 pos. 5 y Fig. 20 pos. 8). El catálogo las llama «12B-1» (paso 19,05), pero en la Fig. 19
   // miden ≈ 280 ± 15 mm (≈ 4,5 veces el anillo de Ø62 del rodamiento 6206): corresponden a paso 35. MEDIR EN PLANTA el diámetro de una rueda.
   // cadenaPasoMm x eslabones x tramos = largo del lazo; la distancia entre ejes sale de ahí (no se anota).
-  // 29 por tramo es DERIVADO: las piezas listadas suman 28 (5+1+1+21); +1 por analogía con la 7 SK (875 mm = 25, suma 24).
+  // 29 por tramo: eslabón pos. 36 del carro (Fig. 149) + 5 (pos. 2) + 1 acodado + 1 (pos. 4) + 21 (pos. 5).
   // ruedaCadenaA: eje motriz (extremo expulsador). Leído de la ranura de la caja en la Fig. 146 respecto del poste izquierdo,
   // ±150: MEDIR EN PLANTA. El eje loco (mesa) no está medido: sale del largo. Vía de deslizamiento pos. 46: lg 2392,5 (Fig. 3),
   // 215 mm menos que la distancia entre ejes que resulta.
-  cadenaPasoMm: [35, 'catálogo'], cadenaEslabonesTramo: [29, 'estimado'], cadenaTramos: [6, 'catálogo'],
+  cadenaPasoMm: [35, 'catálogo'], cadenaEslabonesTramo: [29, 'catálogo'], cadenaTramos: [6, 'catálogo'],
   ruedaCadenaDientes: [25, 'catálogo'], ruedaCadenaA: [445, 'estimado'], viaCadenaLargo: [2392.5, 'catálogo'],
   // Levas pos. 2 y 3 (Fig. 146) en el extremo expulsador, y guías del retorno: radios y separación sin acotar.
-  levaR0: [105, 'estimado'], levaR1: [135, 'estimado'], levaB: [55, 'estimado'], guiaRetornoB: [32, 'estimado'],
+  levaR0: [65, 'estimado'], levaR1: [94, 'estimado'], levaB: [68, 'lámina'], guiaRetornoB: [32, 'estimado'],
+  // Apertura de las mordazas 45/46: rodillos de las levas 21/22 (Fig. 149) sobre las curvas 2/3 (Fig. 146). Recorrido sin acotar.
+  mordazaGiro: [22, 'estimado'], mordazaAbre: [12, 'estimado'],
+  // Expulsador (manual 498, 10.6 y dib. 10): empuja el pescado fuera de los prismas justo antes de la curva motriz.
+  // Knuro: cilindro CRDSNU-32-100 (carrera 100), brida en la cara de la caja. Original (Fig. 94): brazos oscilantes del poste.
+  expulsorCarrera: [100, 'catálogo'], expulsorBrazo: [300, 'estimado'], expulsorGiro: [22, 'estimado'], expulsorLargo: [600, 'estimado'],
+  // Cinta exterior (equipo especial del manual), volumen simple: borde interior desde la cadena, ancho y caída.
+  cintaDesdeCadena: [120, 'estimado'], cintaAncho: [350, 'estimado'], cintaCaida: [320, 'estimado'],
 };
 
 export const FUENTES = Object.fromEntries(Object.entries(COTAS).map(([k, v]) => [k, v[1]]));

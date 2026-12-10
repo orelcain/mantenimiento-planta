@@ -28,6 +28,7 @@ import { excPart, excFrame, excPoint, subKeys } from '../js/piezas/excavador.js'
 import { carroPart, LAYOUT as CARRO_LAYOUT } from '../js/piezas/carro-b142.js';
 import { fichaCarro } from '../js/catalogo.js';
 import { E } from './esqueleto.js';
+import KNURO from './knuro-pusher-geo.js';   // copia de taller-3d/pusher-knuro/out (gen_pusher.py)
 
 // ---------- geometría del mecanismo (plano XY; Z = hacia el lado del pescado) ----------
 const O = [0, 3.0];               // eje del soporte (Fig. 81 pos. 5)
@@ -354,9 +355,10 @@ export default {
     // acodado (pos. 3), el eslabón con orejeta (pos. 4) que lleva el prisma de 40° y la cadena con orejetas (pos. 5),
     // con una orejeta cada 2 pasos (70 mm) y un prisma en cada una. La cadena avanza con el carro.
     const CX = 3.0, CY = CARRO_TOP;
-    const CH_Y = CARRO_TOP - 0.6;                                   // eje de los rodillos (esquema: bajo la placa del carro)
+    const CH_Y = CARRO_TOP - 0.83;                                  // eje de los rodillos: placa del carro (59 + 11 mm bajo su canto) sobre las orejetas (13 mm)
     const sX = (sp) => CX + (2.5 - sp) * PITCH;                     // x de un punto a sp eslabones del inicio del tramo (el cuerpo del pescado queda hacia −x)
-    const LUGS = CHAINS[CHAIN].deg.map((_, j) => (j === 0 ? 6 : 6 + 2 * j));   // eslabones con orejeta: el 6 es la pos. 4 (40°)
+    // Un tramo = eslabón del carro (pos. 36, i = 0) + 5 de la pos. 2 + acodado (6) + pos. 4 (7) + 21 de la pos. 5 (8 a 28).
+    const LUGS = CHAINS[CHAIN].deg.map((_, j) => 7 + 2 * j);          // orejetas con silla: la del 7 es la pos. 4 (40°)
     const LUG_Y = CH_Y + 0.13;                                      // cara superior de las orejetas
     // Una geometría por tipo de eslabón, con el perno de atrás en el origen y el de adelante en (PITCH, 0).
     // outer: mallas exteriores; crank: eslabón acodado (pos. 3), de exterior a interior; lug: orejetas dobladas (ejecución B).
@@ -392,7 +394,7 @@ export default {
     // V simétrica de 40°, 80° o 100°, canal bajo la V, dos ranuras por cara y chaveta inferior; perno 2, bloqueo en S 3,
     // pasador 4, tornillo 5 y arandela 6. La V corre a lo largo de la cadena. Asienta sobre las orejetas (PB).
     // Color: el catálogo no lo da; un solo tono neutro hasta tener una foto de la planta.
-    const PB = LUG_Y + 0.03;                                       // base del prisma, sobre la placa en S
+    const PB = LUG_Y + 0.135;                                      // base del prisma: la placa en S (pos. 3, 13,5 mm bajo ella) asienta en la orejeta
     const PRISM_MAT = toon('#eef0ec');
     const makePrism = (x, deg) => {
       const p = buildPrism(kit, deg, { mats: { body: PRISM_MAT } });
@@ -502,19 +504,30 @@ export default {
       const real = new THREE.Group();
       real.scale.set(-0.01, 0.01, 0.01);      // X (= b) invertida: compensa el espejo de root y el carro queda como en su lámina
       real.rotation.y = -Math.PI / 2;
-      real.position.set(CX + 0.88, CY - 0.59, 0.83);
+      real.position.set(CX + 0.925, CH_Y + 0.24, 0.83);       // cara inferior (y = −11) sobre las orejetas del eslabón 36
       const matC = { acero: M.steel, oscuro: M.dark };
+      const mord = [43.02, 123.04].map((X) => { const m = new THREE.Group(); m.position.set(X, 0, 72.11); real.add(m); return m; });
       for (const p of CARRO_LAYOUT.piezas) {
-        if (p.soloExplosionado || (p.grupo || 'lamina') !== 'lamina') continue;
+        if (p.soloExplosionado || ((p.grupo || 'lamina') !== 'lamina' && ![10, 21, 22, 23, 24, 25, 35].includes(p.pos))) continue;   // bajo la placa: levas 21/22, rodillos y tornillos 35
         const o = carroPart(kit, p.nodo, matC[p.material] || M.steel);
         kit.tag(o, fichaCarro(p.pos, { nombre: p.nombre, nodo: p.nodo }));
         o.position.set(...p.montado);
         o.rotation.set(...(p.rot || [0, 0, 0]).map((g) => (g * Math.PI) / 180), 'XYZ');
         real.add(o);
+        // mordaza de cada lado: 45/46, su excéntrico 20, tornillo 47 y la leva 21/22 con su rodillo giran juntos
+        const [X, , Z] = p.montado;
+        if ([20, 45, 46, 47, 21, 22, 23, 24, 25].includes(p.pos) || (p.pos === 10 && p.grupo === 'recuadro')) {
+          const i = X < 83 ? 0 : 1;
+          o.position.x -= X < 83 ? 43.02 : 123.04; o.position.z -= 72.11;
+          mord[i].add(o);
+        }
       }
       c.add(real);
-      // guías dobladas 10 y 11 de la Fig. 148: unen el carro a la cadena (de esquema)
-      for (const sg of [1, -1]) c.add(at(part(strip([[-0.6, 0], [-0.35, 0], [-0.3, -0.17], [0.3, -0.17], [0.35, 0], [0.6, 0]], 0.025, 0.12), M.steel), CX, LOW_Y, sg * 0.3));
+      c.userData.mord = mord;
+      // guías dobladas 10 y 11 (Fig. 148): atornilladas bajo la placa (tornillos 50, en a = 51 y 120; b = 36 y 130),
+      // bajan a los costados de la cadena sin tocarla. Perfil de esquema: la lámina no lo acota.
+      const xA = CX + 0.925 - 1.2, xB = CX + 0.925 - 0.51, y1 = CH_Y + 0.12, y0 = CH_Y;
+      for (const sg of [1, -1]) c.add(at(part(strip([[xA - 0.08, y1], [xA + 0.08, y1], [xA + 0.2, y0], [xB - 0.2, y0], [xB - 0.08, y1], [xB + 0.08, y1]], 0.02, 0.12), M.steel), 0, 0, sg * 0.47));
       return c;
     };
     const flow = new THREE.Group();
@@ -551,24 +564,27 @@ export default {
     const units = [-2, -1, 0, 1, 2, 3].slice(0, TRAMOS).map((k) => {   // un grupo por tramo: carro, 29 eslabones y 11 prismas
       const g = new THREE.Group();
       const pivot = new THREE.Group(), cart = new THREE.Group();   // pivot sigue la cadena; cart conserva las coordenadas del carro
-      cart.position.set(-CX, -CH_Y, 0);
+      cart.position.set(-(CX + 2 * PITCH), -CH_Y, 0);       // el origen del pivote es el medio del eslabón 36 (x = CX + 0,70)
       const fishG = new THREE.Group();
       fishG.add(new THREE.Mesh(fishGeo, fishMat));
       fishG.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.03), fishMat), 3.0, 0, 0));      // aleta caudal, del color del pescado
       const ring = inkRing(0.07, FISH_R + 0.005, red, 20); ring.position.x = ANUS; fishG.add(ring);            // ano
       fishG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ANUS - 0.08, FISH_R + 0.012, 0), new THREE.Vector3(-0.6, 0.6, 0), new THREE.Vector3(-2.0, 0.6, 0)]), red));   // corte ventral ya
       fishG.position.y = FISH_Y;
-      cart.add(fishG, makeCarro());
+      const carro = makeCarro();
+      cart.add(fishG, carro);
+      const suelto = fishG.clone();                      // el mismo pescado cuando ya salió de las mordazas
+      suelto.visible = false; suelto.userData.suelto = true; flow.add(suelto);
       pivot.add(cart);
       g.add(pivot);
       const links = Array.from({ length: PER_TRAMO }, (_, i) => {
         const lugged = LUGS.includes(i);
-        const o = linkPart(i < 5 ? i % 2 === 0 : i % 2 === 1, i === 5, lugged);
+        const o = linkPart(i < 6 ? i % 2 === 1 : i % 2 === 0, i === 6, lugged || i === 0);   // i = 0: eslabón 36 del carro
         if (lugged) { const pr = makePrism(PITCH / 2, CHAINS[CHAIN].deg[LUGS.indexOf(i)]); pr.position.y -= CH_Y; o.add(pr); }
         g.add(o);
         return o;
       });
-      g.userData = { k, fishG, pivot, cart, links };
+      g.userData = { k, fishG, pivot, cart, links, suelto, mord: carro.userData.mord };
       g.position.z = FISH_Z;
       flow.add(g);
       return g;
@@ -607,6 +623,54 @@ export default {
     for (const s of [1, -1]) lazoG.add(at(part(new THREE.BoxGeometry(CT * PITCH, 0.12, 0.08), M.alloy), (X_MOT + X_LOCA) / 2, CH_Y - 2 * RS, FISH_Z + (s * E.guiaRetornoB) / 100));
     // vía de deslizamiento pos. 46 (Fig. 3), bajo el tramo de trabajo, centrada entre las ruedas
     lazoG.add(at(part(new THREE.BoxGeometry(E.viaCadenaLargo / 100, 0.08, 0.14), M.alloy), (X_MOT + X_LOCA) / 2, CH_Y - 0.17, FISH_Z));
+    // ----- expulsador intercambiable y cinta exterior -----
+    // El pescado sale justo antes de la curva motriz: el eslabón del carro (u = uc + 2) está a medio paso de entrar.
+    const U_SALE = CT - 2.5;                                   // en uc
+    const X_SALE = X_LOCA + (U_SALE + 2) * PITCH - (CX + 2 * PITCH);   // x del pescado al salir
+    const Z_PARED = -0.2;
+    const expG = new THREE.Group(); expG.userData.id = '12'; root.add(expG);
+    // Knuro: marco de su lámina X = b, Y = alto, Z = a (+ hacia la placa). Aquí Z empuja hacia el frente y los 700 van a lo largo.
+    const knuro = new THREE.Group(), knuroMovil = new THREE.Group();
+    {
+      const dec = (t) => { const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Float32Array(u.buffer); };
+      const marco = new THREE.Group();
+      marco.rotation.z = Math.PI / 2; marco.scale.set(-0.01, 0.01, 0.01);
+      const puestas = [['k0566', 0, 0, -33, M.steel], ['f1045', 0, 0, 0, toon('#c9463d')], ['g1016', 0, 0, 0, toon('#d8b93a')], ['c1018', -35, 0, 114, M.dark], ['c1018', 35, 0, 114, M.dark],
+        ['v1017', -35, 0, 15, M.alloy, true], ['v1017', 35, 0, 15, M.alloy, true], ['p9002', 0, 0, 245, toon('#c3c9d2'), true]];
+      const marcoMovil = marco.clone();
+      for (const [n, x, y, z, mat, movil] of puestas) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(dec(KNURO[n].p), 3));
+        geo.setAttribute('normal', new THREE.BufferAttribute(dec(KNURO[n].n), 3));
+        (movil ? marcoMovil : marco).add(at(part(geo, mat, { edges: 35, outline: false }), x, y, z));
+      }
+      marcoMovil.add(at(part(new THREE.CylinderGeometry(6, 6, 110, 16).rotateX(Math.PI / 2), M.steel), 0, 0, 200));   // vástago a la vista al salir
+      knuro.add(marco); knuroMovil.add(marcoMovil); knuro.add(knuroMovil);
+      knuro.position.set(X_SALE, FISH_Y, Z_PARED + 0.45);        // brida (45 mm) apoyada en la cara de la caja
+    }
+    // Original BAADER 142 (Fig. 94, 1425703000): soporte 4, brazos 1 y 2, bastidor 7 y chapaletas 16/30. Medidas de esquema.
+    const orig = new THREE.Group(), osc = new THREE.Group(), chapa = new THREE.Group();
+    {
+      const B = E.expulsorBrazo / 100, L = E.expulsorLargo / 100, ZP = FISH_Z - 0.75;
+      orig.position.set(X_SALE, FISH_Y + B, ZP);
+      for (const sx of [-1.6, 1.6]) {
+        osc.add(at(part(new THREE.BoxGeometry(0.25, B, 0.2), M.alloy), sx, -B / 2, 0));
+        orig.add(at(part(zCyl(0.1, ZP - Z_PARED), M.steel), sx, 0, -(ZP - Z_PARED) / 2));   // ejes 3 hasta la caja
+      }
+      orig.add(at(part(new THREE.BoxGeometry(3.8, 0.55, 0.35), M.steel), 0, 0.1, -0.1));     // soporte 4
+      osc.add(at(part(new THREE.BoxGeometry(3.45, 0.3, 0.25), M.alloy), 0, -B + 0.35, 0));  // bastidor 7
+      chapa.position.set(0, -B + 0.2, 0.12);
+      chapa.add(at(part(new THREE.BoxGeometry(L, 0.9, 0.04), M.steel), 0, -0.25, 0.03));     // chapaleta 16 / 30
+      osc.add(chapa); orig.add(osc);
+    }
+    expG.add(knuro, orig);
+    orig.visible = false;
+    // cinta exterior: volumen simple (sin lámina)
+    const Z_CINTA = FISH_Z + E.cintaDesdeCadena / 100, ANCHO = E.cintaAncho / 100, Y_CINTA = FISH_Y - E.cintaCaida / 100;
+    const cinta = new THREE.Group(); cinta.userData.id = '12';
+    cinta.add(at(part(new THREE.BoxGeometry(9, 0.12, ANCHO), M.dark), X_SALE, Y_CINTA - 0.06, Z_CINTA + ANCHO / 2));
+    for (const s of [0, ANCHO]) cinta.add(at(part(new THREE.BoxGeometry(9, 0.5, 0.08), M.alloy), X_SALE, Y_CINTA - 0.2, Z_CINTA + s));
+    root.add(cinta);
     let pescadoOn = true, vueltas = 0, phiAntes = null;
     const lazo = { NL, CT, RS, X_MOT, X_LOCA, CH_Y, pathAt, units, motriz, loca };
 
@@ -631,19 +695,39 @@ export default {
       amo.rotation.z = Math.atan2(q[1] - k[1], q[0] - k[0]);
       upper.position.x = LK - d;
       spring.scale.x = (BLK - d - 0.12) - 0.48;
-      let u0 = 0;
+      let u0 = 0, carrera = 0;
       for (const u of units) {
         const { k, pivot, links, fishG } = u.userData;
-        const uc = mod((xcOf(phi) - k * TRAVEL + CX - X_LOCA) / PITCH);   // centro del carro (eslabón 2 del tramo)
-        poner(pivot, uc - 2.5, uc + 2.5, 0.5);                             // rígido sobre la cuerda de sus 5 eslabones
+        const uc = mod((xcOf(phi) - k * TRAVEL + CX - X_LOCA) / PITCH);   // avance del tramo (x = CX del carro en recto)
+        poner(pivot, uc + 1.5, uc + 2.5, 0.5);                             // atornillado al eslabón 36: sigue sus dos pernos
         links.forEach((o, i) => poner(o, uc + 1.5 - i, uc + 2.5 - i));
         u.userData.uc = uc;
-        fishG.visible = pescadoOn && uc <= CT;                             // pescado solo en el tramo de trabajo
+        // mordazas: abren al llegar a las curvas de leva y cierran al terminar la media vuelta
+        const uCarro = uc + 2, abre = smooth(CT - 4, CT - 1, uCarro) * (1 - smooth(CT + Z / 2 - 1, CT + Z / 2 + 2, uCarro));
+        u.userData.mord.forEach((m, i) => {
+          const s = i === 0 ? -1 : 1;
+          m.rotation.y = s * abre * E.mordazaGiro * D2R;
+          m.position.x = (i === 0 ? 43.02 : 123.04) + s * abre * E.mordazaAbre;
+        });
+        // pescado: sujeto hasta la salida; después lo empuja el expulsador y cae a la cinta exterior
+        const t = uc - U_SALE, suelto = u.userData.suelto;
+        fishG.visible = pescadoOn && uc < U_SALE;                          // pescado solo en el tramo de trabajo
+        suelto.visible = pescadoOn && t >= 0 && t < 14;
+        if (suelto.visible) {
+          const emp = smooth(0, 3, t), cae = smooth(2.2, 6, t), va = smooth(6, 14, t);
+          suelto.position.set(X_SALE + va * 2.5, FISH_Y + (Y_CINTA + 0.35 - FISH_Y) * cae * cae, FISH_Z + emp * 0.8 + cae * (Z_CINTA + ANCHO / 2 - FISH_Z - 0.8));
+          suelto.rotation.x = cae * Math.PI / 2;                           // cae acostado
+        }
+        const golpe = smooth(-1, 2, t) * (1 - smooth(3.5, 7, t));         // carrera del expulsador
+        if (golpe > carrera) carrera = golpe;
         if (k === -2) u0 = (xcOf(phi) - k * TRAVEL + CX - X_LOCA) / PITCH;
       }
       // las ruedas no vuelven atrás cuando el ciclo reinicia: se cuentan las vueltas
       if (phiAntes !== null && Math.abs(phi - phiAntes) > 180) vueltas += phi < phiAntes ? 1 : -1;
       phiAntes = phi;
+      knuroMovil.position.z = carrera * E.expulsorCarrera / 100;
+      osc.rotation.x = -carrera * E.expulsorGiro * D2R;
+      chapa.rotation.x = -carrera * 0.25;
       const giro = (2 * Math.PI) / Z, pin = u0 + 1.5 + vueltas * PER_TRAMO;   // los huecos de cada rueda caen en los pernos
       motriz.rotation.z = -(pin - CT) * giro;
       loca.rotation.z = -Math.PI - (pin - 2 * CT - Z / 2) * giro;
@@ -654,10 +738,12 @@ export default {
       root,
       pose,
       lazo,
+      setExpulsor(n) { knuro.visible = n === 'knuro'; orig.visible = n === 'original'; },
+      expulsor: { U_SALE, X_SALE, knuro, orig, cinta },
       setLayer(key, on) {
         if (key === 'motor') { root.updateMatrixWorld(true); const bx = new THREE.Box3(); for (const o of [...root.children]) if (o !== drvG && o !== wall && o !== post && bx.setFromObject(o).max.z < -1) drvG.add(o); drvG.visible = on; pulley.visible = on; }
         if (key === 'wall') { wall.visible = on; post.visible = on; }
-        if (key === 'fish') { pescadoOn = on; for (const u of units) u.userData.fishG.visible = on && !(u.userData.uc > CT); }
+        if (key === 'fish') { pescadoOn = on; for (const u of units) { u.userData.fishG.visible = on && !(u.userData.uc >= U_SALE); if (!on) u.userData.suelto.visible = false; } }
       },
       // números = posición en la Fig. 103; letras = piezas de la Fig. 81 y del manual
       callouts: [
