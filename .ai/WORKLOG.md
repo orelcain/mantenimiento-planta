@@ -11,6 +11,12 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Sigue: ...
 ```
 
+## 2026-12-10 · claude · Aprendizaje: «Taller Baader 142», visor 3D y avance diario (v4.70.0)
+- Hecho: ficha nueva `/aprendizaje/baader-142/taller` (visor 3D estático + avance por fecha). Visor copiado con `scripts/actualizar-taller-b142.mjs`; sumar un día = bloque en `data/tallerBaader142.ts` + capturas.
+- Archivos: TallerBaader142Page.tsx, tallerBaader142.ts, learningSpecialModules.ts, App.tsx, rutasHerramienta.ts, public/taller-b142/.
+- Verificación: tsc, eslint, vitest, audit-piel, build + preview con Playwright.
+- Estado: EN REVISIÓN. Ruta y estáticos públicos (sin sesión). Sigue: merge con OK.
+
 ## 2026-12-10 · claude · Monitor P0: «Qué la distingue» y conjeturas del historial en la ficha de pieza (v4.69.0)
 - Hecho: la ficha de cada pieza de P0 muestra los rasgos con su cifra (su grupo calibre × calidad, cerca de una detención, racha), «Cuando se repitió» (los turnos del historial: cuántas veces su grupo salió por la misma causa, lotes, detención frente a la base de su grupo, racha) con una conjetura redactada como asociación, y en las no leídas el contexto aparte (vecinas y rango), rotulado «sin asociación». Servidor: `p0Grader.hist` (tabla por turno, ~0,8 KB, fuera del alivio de tamaño), marca de detención y contexto por fila de `pp`; el historial publicado antes se relee una vez.
 - Archivos: pages/monitor/p0Historial.ts (+test), p0Grader.ts, p0Detalle.ts, GatesP0.tsx, p0Local.ts, PublicShiftMonitorPage.tsx, functions/graderPublico.js (+test), functions/lib/resumenGraderPublico.cjs, scripts/exportar-p0-local.cjs.

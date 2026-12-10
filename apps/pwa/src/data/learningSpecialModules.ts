@@ -3,7 +3,7 @@
  * Viven aparte para que el hub y el buscador rápido (Ctrl+K) lean la misma lista.
  */
 import type { ElementType } from 'react'
-import { Cpu, Scale, Wind, Gauge, Activity, Waypoints, CircuitBoard, Shovel } from 'lucide-react'
+import { Cpu, Scale, Wind, Gauge, Activity, Waypoints, CircuitBoard, Shovel, Box } from 'lucide-react'
 
 export interface SpecialModule {
   id: string; title: string; subtitle: string; description: string
@@ -57,6 +57,13 @@ export const SPECIAL_MODULES: SpecialModule[] = [
     icon: CircuitBoard, maquina: 'baader-142', tipo: 'Tarjeta', tituloCorto: 'Tarjeta A3C',
     href: '/aprendizaje/baader-142/tarjeta-a3c',
     stats: '144 bornes · 111 LED · práctica',
+  },
+  {
+    id: 'taller-baader-142', title: 'Taller Baader 142', subtitle: 'Visor 3D y avance diario',
+    description: 'La BAADER 142 completa en 3D, en construcción: tapas que abren, cadena andando y el avance del desarrollo por fecha.',
+    icon: Box, maquina: 'baader-142', tipo: 'Taller 3D', tituloCorto: 'Taller Baader 142',
+    href: '/aprendizaje/baader-142/taller',
+    stats: 'En desarrollo · avance por fecha',
   },
   {
     id: 'taller-excavador-a', title: 'Taller del excavador A · Baader 142', subtitle: 'Mecanismo, globos y supuestos',

@@ -155,6 +155,7 @@ const Perilla5Page = lazyWithReload(() => import('@/pages/Perilla5Page').then((m
 const MachineLearningPage = lazyWithReload(() => import('@/pages/MachineLearningPage').then((mod) => ({ default: mod.MachineLearningPage })))
 const Baader200TerrenoPage = lazyWithReload(() => import('@/pages/aprendizaje/Baader200TerrenoPage').then((mod) => ({ default: mod.Baader200TerrenoPage })))
 const Baader142A3cPage = lazyWithReload(() => import('@/pages/aprendizaje/Baader142A3cPage').then((mod) => ({ default: mod.Baader142A3cPage })))
+const TallerBaader142Page = lazyWithReload(() => import('@/pages/aprendizaje/TallerBaader142Page').then((mod) => ({ default: mod.TallerBaader142Page })))
 const TallerExcavadorAPage = lazyWithReload(() => import('@/pages/aprendizaje/TallerExcavadorAPage').then((mod) => ({ default: mod.TallerExcavadorAPage })))
 const Baader142A3cPorConfirmarPage = lazyWithReload(() => import('@/pages/aprendizaje/Baader142A3cPorConfirmarPage').then((mod) => ({ default: mod.Baader142A3cPorConfirmarPage })))
 const LearningAdminPage = lazyWithReload(() => import('@/pages/LearningAdminPage').then((mod) => ({ default: mod.LearningAdminPage })))
@@ -421,6 +422,15 @@ export function App() {
         element={
           <Suspense fallback={<LoadingScreen />}>
             <Baader142A3cPage />
+          </Suspense>
+        }
+      />
+      {/* Taller Baader 142: visor 3D de la máquina completa y avance por fecha. */}
+      <Route
+        path="/aprendizaje/baader-142/taller"
+        element={
+          <Suspense fallback={<LoadingScreen />}>
+            <TallerBaader142Page />
           </Suspense>
         }
       />

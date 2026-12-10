@@ -8,7 +8,7 @@ export default tseslint.config(
   {
     // Third-party vendored code: self-host de Firebase SDK y pdf.js worker.
     // No debe ser lintado — es código minificado/UMD que trae sus propios globals (define, module, etc.)
-    ignores: ['dist/**', 'node_modules/**', 'public/vendor/**'],
+    ignores: ['dist/**', 'node_modules/**', 'public/vendor/**', 'public/taller-b142/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

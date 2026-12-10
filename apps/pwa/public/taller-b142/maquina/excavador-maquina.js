@@ -1,0 +1,693 @@
+/* =========================================================================
+   EXCAVADOR «A» (rascador / raspador A) de la BAADER 142.
+   Fuentes (solo documentación de la máquina real):
+     - Catálogo EK14200000001 (2014-12-10), Fig. 81  1420900000_E1 «Raspador A»
+     - Catálogo EK14200000001 (2014-12-10), Fig. 103 1424106000_A2 «Rascador A, HK»
+     - Manual de instrucciones 142 (2005-12-E): 10.5, 11.5, 12.6.3, 12.7.4, 12.8, 12.9, 13.3
+   REAL: piezas, nombres, números de parte, largos de las dos bielas (335 y 408 mm),
+         altura de 220 mm sobre el carro, pescado en posición dorsal y cola adelante,
+         posición cero = la más alta, interruptor 1 (1 raya = 1 % = unos 5 mm).
+   SUPUESTO (no viene acotado en las láminas): largo del brazo, radios de palancas,
+         ubicación del punto fijo de la barra de tracción, ángulos de giro, forma del
+         pescado y la curva de bajada (la real la calcula el controlador A3C por pescado).
+   VIDEO (03-12, tercera ronda; detalle en NOTA.md):
+     - Cuál es el «A»: manual dib. 9 (pos. 9 = hoja del excavador A, pos. 7 = excavador B,
+       pos. 4 = aspirador) y tabla 12.9 (x: aspirador 875, A 1070, B 1120 mm). En Normar
+       mYyE7-nPwGU 2:20 el A es el tubo corto biselado del medio, colgado de su caja; el B,
+       el de la izquierda; el tubo grande que entra tras el disco es el aspirador.
+     - Inclinación: con la máquina en cero (mYyE7-nPwGU 2:20) la punta del A queda corrida
+       hacia aguas arriba (hacia la cabeza del pescado que llega); el B, al revés. Por eso
+       LEAN es negativo desde esta ronda. Los 15° son de la tabla 12.9.
+     - Los brazos de punta curva que van por fuera del pescado son el dispositivo de
+       centraje (dib. 9 pos. 1), no excavadores (cvzaa2lI-jo 0:56-0:58 y 1:33-1:34).
+   1 unidad = 100 mm.
+   ========================================================================= */
+import { HUES, D2R, clamp01, smooth } from '../js/kit.js';
+import { buildPrism } from '../js/piezas/prisma.js';
+import { excPart, excFrame, excPoint, subKeys } from '../js/piezas/excavador.js';
+import { carroPart, LAYOUT as CARRO_LAYOUT } from '../js/piezas/carro-b142.js';
+import { fichaCarro } from '../js/catalogo.js';
+import { E } from './esqueleto.js';
+
+// ---------- geometría del mecanismo (plano XY; Z = hacia el lado del pescado) ----------
+const O = [0, 3.0];               // eje del soporte (Fig. 81 pos. 5)
+const LA = 3.0;                   // largo del brazo oscilante (supuesto)
+const A0 = 0, A1 = -28;            // ángulo del brazo: cero (arriba) y trabajo. En cero la barra de tracción queda horizontal, hacia aguas arriba (video mYyE7-nPwGU 2:20); el giro de 28° es supuesto
+const ROD = 3.35;                 // barra de tracción: 335 mm (manual 12.6.3)
+const RC = 0.9;                   // radio de la cubrejunta (supuesto)
+const LEVER0 = 100;               // ángulo de la cubrejunta con la herramienta a 15°
+const LEAN = -15;                 // inclinación (15°, tabla 12.9); punta hacia aguas arriba (video mYyE7-nPwGU 2:20)
+const TOOL = 2.35;                // del eje de la caja a la punta de la cuchilla (supuesto)
+const AMID = (A0 + A1) / 2;
+const F = [                       // punto fijo de la barra de tracción (supuesto; el video no muestra dónde se ancla la del A)
+  O[0] + RC * Math.cos(LEVER0 * D2R) - (ROD - LA) * Math.cos(AMID * D2R),
+  O[1] + RC * Math.sin(LEVER0 * D2R) - (ROD - LA) * Math.sin(AMID * D2R),
+];
+const LK = 4.08;                  // biela con amortiguador: 408 mm (manual 12.7.4)
+const RL = 1.0;                   // palanca del soporte (supuesto)
+const RP = 0.55;                  // radio del perno en la polea del SM4 (supuesto)
+const DELTA = 0.12;               // cuánto cede el resorte al raspar (ilustrativo)
+const qOf = (a) => [O[0] + RL * Math.cos((a + 180) * D2R), O[1] + RL * Math.sin((a + 180) * D2R)];
+const QM = qOf(AMID);
+const S = [QM[0] - RP, QM[1] - LK];   // centro de la polea del motor paso a paso
+
+// intersección de dos circunferencias; pick elige cuál de las dos soluciones
+function cc(p1, r1, p2, r2, pick) {
+  const dx = p2[0] - p1[0], dy = p2[1] - p1[1], d = Math.hypot(dx, dy);
+  const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, r1 * r1 - a * a));
+  const mx = p1[0] + (a * dx) / d, my = p1[1] + (a * dy) / d;
+  const s1 = [mx - (h * dy) / d, my + (h * dx) / d], s2 = [mx + (h * dy) / d, my - (h * dx) / d];
+  return pick(s1, s2);
+}
+const eOf = (a) => [O[0] + LA * Math.cos(a * D2R), O[1] + LA * Math.sin(a * D2R)];
+const cOf = (a) => cc(eOf(a), RC, F, ROD, (p, q) => (p[1] > q[1] ? p : q));          // perno distanciador
+const tauOf = (a) => { const e = eOf(a), c = cOf(a); return Math.atan2(c[1] - e[1], c[0] - e[0]) / D2R - LEVER0; };
+const tipOf = (a) => { const e = eOf(a), t = (tauOf(a) + LEAN) * D2R; return [e[0] + TOOL * Math.sin(t), e[1] - TOOL * Math.cos(t)]; };
+
+// ---------- pescado y carro ----------
+const TIP0 = tipOf(A0), TIP1 = tipOf(A1);
+const CARRO_TOP = TIP0[1] - 2.2;      // 220 mm de la punta al canto superior del carro (tabla 12.9)
+const FISH_R = 0.5;                   // radio del pescado a la altura del ano (esquema)
+const FISH_Y = TIP1[1] + 0.45 - FISH_R;   // la cuchilla entra 45 mm (ilustrativo)
+const FISH_L = 6.0;                   // pescado de 600 mm (esquema)
+const ANUS = 0.78;                    // ano, medido desde el centro hacia la cola (esquema)
+// Cadena de transporte: un carro por tramo. Hay dos variantes en el catálogo:
+//  - 'estandar' (Fig. 147 y 148, 6 tramos 1421722000): 11 prismas, 40° | 80° ×2 | 100° ×7 | 80°. El tramo suma
+//    29 eslabones de 35 mm = 1015 mm (derivado: el catálogo no da el largo). Es la de los videos (11 prismas por carro).
+//  - '7SK' (Fig. 159 y 160, 7 tramos 1422701000): «Longitud parcial de cadena, 875 mm» = 25 eslabones; 9 prismas, 40° | 80° | 100° ×6 | 80°.
+// Cuál lleva la planta no está confirmado (propuesta 03-12): se cambia aquí y todo lo demás se recalcula.
+const CHAIN = 'estandar';
+const PITCH = E.cadenaPasoMm / 100;   // paso de la cadena de rodillos 35×19,6 (Fig. 148 pos. 2–5)
+const CHAINS = {
+  estandar: { links: E.cadenaEslabonesTramo, deg: [40, 80, 80, 100, 100, 100, 100, 100, 100, 100, 80] },
+  '7SK': { links: 25, deg: [40, 80, 100, 100, 100, 100, 100, 100, 80] },
+};
+const TRAVEL = CHAINS[CHAIN].links * PITCH;   // distancia entre carros: 10,15 (1015 mm) o 8,75 (875 mm)
+// Hasta la sexta ronda TRAVEL era 8 (800 mm, esquema). Para que las fases caigan en los mismos grados, X0 se
+// recalcula desde el valor que tenía con TRAVEL = 8 (−3,18) y el tramo que raspa se escala con TRAVEL (ilustrativo).
+const SCRAPE = 0.9 * TRAVEL / 8;      // tramo que raspa el excavador «A» (ilustrativo)
+const xcOf = (phi) => X0 + (TRAVEL * phi) / 360;
+const rayas = (s) => Math.round((s.input - 0.5) * 20);          // interruptor 1: -10 … +10
+const penMm = (s) => 10 + rayas(s) * 5;                         // mm detrás del ano
+// La penetración se define donde la punta CRUZA la superficie del pescado, no donde termina de bajar.
+const SURF = FISH_Y + FISH_R;                                   // lomo ventral a la altura del ano
+const bisect = (f, lo, hi) => { for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; } return (lo + hi) / 2; };
+const A_CROSS = A0 + (A1 - A0) * bisect((w) => tipOf(A0 + (A1 - A0) * w)[1] - SURF, 0, 1);   // ángulo en que la punta toca el pescado
+const U_CROSS = bisect((u) => (A_CROSS - A0) / (A1 - A0) - u * u * (3 - 2 * u), 0, 1);        // fracción de la bajada en ese instante
+const TIPC = tipOf(A_CROSS);
+const X0 = (TIPC[0] - ANUS + 0.1) - (TIPC[0] - ANUS + 0.1 + 3.18) * TRAVEL / 8 - 4.52;   // v4: −4,52 u (≈ −70 px de lámina en x) = calce con c1→c0 de la Fig. 2, con 3 carros   // origen del carro (esquema): mismo grado de entrada que con TRAVEL = 8
+const DOWN = 20;                                                // grados de avance que dura la bajada (ilustrativo)
+const thC = (s) => ((TIPC[0] - ANUS + penMm(s) / 100 - X0) / TRAVEL) * 360;   // avance en que la punta entra
+const thD = (s) => thC(s) - DOWN * U_CROSS;
+const thP = (s) => thD(s) + DOWN;
+const thE = (s) => thP(s) + (SCRAPE / TRAVEL) * 360;
+const down = (phi, s) => smooth(thD(s), thP(s), phi) * (1 - smooth(thE(s), thE(s) + 22, phi));
+const armOf = (phi, s) => A0 + (A1 - A0) * down(phi, s);
+const squeeze = (phi, s) => smooth(thP(s) - 4, thP(s) + 4, phi) * (1 - smooth(thE(s) - 4, thE(s) + 4, phi));
+const tipMm = (phi, s) => (tipOf(armOf(phi, s))[1] - CARRO_TOP) * 100;
+
+export default {
+  id: 'excavador-a',
+  meta: {
+    pageTitle: 'Excavador A · BAADER 142',
+    fig: 'Fig. 81 + 103',
+    caption: 'BAADER 142 · excavador «A» (rascador A, HK) · catálogo EK14200000001',
+    title: 'Cómo el <em>excavador A</em> baja, raspa y vuelve a cero',
+    lede: 'Un motor paso a paso mueve dos bielas. La de 408 mm fija la altura y la de 335 mm fija la inclinación. El pescado pasa por debajo, de cola y boca arriba.',
+    titleBlock: { title: 'Excavador «A»', dwg: '1420900000', scale: 'ilustrativa' },
+    alt: 'Modelo 3D interactivo del excavador A de la BAADER 142',
+    layout: 'sheet',
+  },
+  cycle: 360,
+  start: 150,
+  phases: [
+    { name: 'Espera en cero', nick: 'arriba', list: 'Cero', short: 'CERO', key: 'En posición cero', color: HUES.grey,
+      text: 'La herramienta espera en su posición cero, que es la más alta. Si un pescado quedó mal medido, pasa por debajo sin que lo toque.' },
+    { name: 'Baja y penetra', nick: 'entra', list: 'Baja', short: 'BAJA', key: 'Bajando', color: HUES.blue,
+      text: 'El motor SM4 gira la polea y el brazo oscilante baja. La cuchilla entra justo detrás del ano y separa el recto. El interruptor 1 corre ese punto: una raya son unos 5 mm.' },
+    { name: 'Raspa', nick: 'raspa', list: 'Raspa', short: 'RASPA', key: 'Raspando', color: HUES.red,
+      text: 'La cuchilla abre los huecos de espinas y el riñón en la parte trasera de la cavidad, y el tubo aspira la sangre. El resorte del amortiguador deja que la herramienta ceda si el pescado empuja.' },
+    { name: 'Sube y vuelve a cero', nick: 'sale', list: 'Sube', short: 'SUBE', key: 'Subiendo', color: HUES.ochre,
+      text: 'Al terminar su tramo, el brazo sube y el excavador «B» sigue desde ahí hacia la cabeza. La herramienta queda arriba hasta el pescado siguiente.' },
+  ],
+  bounds: (s) => [0, thD(s), thP(s), thE(s)],
+  instances: { count: 1, label: 'Excavador «A» · un pescado', short: 'Exc. A', offset: [0] },
+  driver: {
+    inputLabel: 'Interruptor 1',
+    inputHint: 'Corre el punto de penetración. Una raya es el 1 % del largo ano-cabeza, unos 5 mm. A la izquierda entra antes; a la derecha, más tarde.',
+    input: 0.5,
+    target: () => 10,
+    inputFormat: (x) => { const r = Math.round((x - 0.5) * 20); return r === 0 ? '0' : `${r > 0 ? '+' : '−'}${Math.abs(r)} rayas`; },
+    inertia: 2,
+    degPerSec: (rate) => (rate / 60) * 360,
+  },
+  speeds: [4, 2, 1],
+  speed: 2,
+  gauge: { max: 250, minor: 10, major: 50, label: 'PUNTA SOBRE EL CARRO', unit: 'mm', value: (s) => tipMm(s.phi[0], s), readout: (v) => Math.round(v) },
+  plot: { label: 'Altura de la punta según avanza el carro', x: (phi) => phi / 360, y: (phi, s) => tipMm(phi, s), yUnit: 'mm', xTicks: ['entra', 'avance del carro', 'sale'], yMin: 250 },
+  chart: { label: 'Diagrama del ciclo', note: 'Arrastra para recorrer el paso de un pescado. La curva de bajada es ilustrativa: la real la calcula el controlador A3C para cada pescado.', markers: [{ at: (s) => thC(s), kind: 'tick' }] },
+  layers: [{ key: 'wall', label: 'Pared', on: true }, { key: 'fish', label: 'Pescado', on: true }],
+  view: { target: [-0.6, 1.2, 1.4], dir: [-5.5, 3.0, 9], radius: 4.7, radiusFigure: 5.0, radiusCompact: 5.6, minDist: 8, maxDist: 60, box: [[-5.4, -4.1, -2.9], [5.1, 4.8, 4.2]] },
+  compactCallouts: ['1', '2', '8', 'A', 'C'],
+
+  build(kit, { state }) {
+    const { THREE, part, ghost, M, markLine, inkRing, springGeometry, scene, toon } = kit;
+    const root = new THREE.Group();
+    scene.add(root);
+    // Vista del operador: en la máquina real los carros avanzan de derecha a izquierda
+    // (video Normar Trading mYyE7-nPwGU, 1:40). El cálculo sigue en +X; solo se refleja el dibujo.
+    root.scale.x = -1;
+    const zCyl = (r, len, seg = 36) => new THREE.CylinderGeometry(r, r, len, seg).rotateX(Math.PI / 2);
+    const xBar = (len, hy, hz) => new THREE.BoxGeometry(len, hy, hz).translate(len / 2, 0, 0);
+    const tube = (pts, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'catmullrom', 0.25), 48, r, 16);
+    const at = (o, x, y, z) => { o.position.set(x, y, z); return o; };
+    // Pieza del taller (ronda 9: Fig. 103, 105, 82 y 83), armada, en su marco de montaje. org = dónde cae el origen de la pieza
+    // dentro del marco, en mm de su lámina (b, z, a); pos = posición del marco en el grupo; rz = giro alrededor del eje Z del grupo.
+    // orz = giro de la pieza alrededor de su eje a dentro del marco (la P130 se dibuja acostada: −π/2 lleva su eje z a b).
+    const exc = (key, map, mat, pos = [0, 0, 0], org = [0, 0, 0], rz = 0, orz = 0) => {
+      const outer = new THREE.Group(); outer.position.set(...pos); outer.rotation.z = rz;
+      const fr = excFrame(THREE, key, map); outer.add(fr);
+      for (const k of key.includes(':') ? [key] : subKeys(key)) { const o = excPart(kit, k, mat); o.position.set(...org); o.rotation.z = orz; fr.add(o); }
+      return outer;
+    };
+    const TOOL_Z = 2.62, ROD_Z = TOOL_Z - 0.58;
+    // Fig. 103 armada: los ejes a trazos de la lámina unen el agujero de origen de la cubrejunta 5 con el perno 6, y su otro
+    // agujero (14, −86) con el agujero de arriba de la cara de la caja 7. Así el perno queda a 91,4 mm del eje (RC supuesto: 90).
+    // Apilado en b desde la cara de la caja: brida del rascador (4 mm) y cubrejunta (9,1 mm) hacia el pescado; el cuerpo del
+    // perno vuelve hacia el brazo y su espiga pasa por la cubrejunta.
+    const L5 = [-13.6, 105.8];                                        // origen de la cubrejunta en (a, z) respecto del eje, mm de la lámina
+    const BETA = LEVER0 * D2R - Math.atan2(L5[1], -L5[0]);             // giro que deja el perno en LEVER0 (en la lámina queda a 82,7°)
+    const tp = (b, z, a) => { const [x, y, zz] = excPoint('perno6', '103', b, z, a); return [x * Math.cos(BETA) - y * Math.sin(BETA), x * Math.sin(BETA) + y * Math.cos(BETA), zz]; };
+    const red = new THREE.LineBasicMaterial({ color: 0xe5482f });
+    // rótula (cabeza de articulación): ojo en el plano XY con su vástago hacia +X (o -X con dir = -1)
+    const rodEnd = (dir = 1) => {
+      const g = new THREE.Group();
+      g.add(part(new THREE.TorusGeometry(0.12, 0.045, 10, 24), M.steel));
+      g.add(part(xBar(0.22, 0.09, 0.09).translate(dir > 0 ? 0.1 : -0.32, 0, 0), M.steel));
+      return g;
+    };
+    const hexNut = (x, r = 0.085) => at(part(new THREE.CylinderGeometry(r, r, 0.08, 6).rotateZ(Math.PI / 2), M.dark), x, 0, 0);
+    const bolts = (r, n, z, rr = 0.035, a0 = 0) => Array.from({ length: n }, (_, k) => at(part(zCyl(rr, 0.05, 6), M.dark), r * Math.cos(a0 + (k * 2 * Math.PI) / n), r * Math.sin(a0 + (k * 2 * Math.PI) / n), z));
+    // une varias geometrías en una sola (en vendor no viene BufferGeometryUtils); sirve para la cadena
+    const merge = (geos) => {
+      const gs = geos.map((g) => { const n = g.index ? g.toNonIndexed() : g; if (!n.attributes.normal) n.computeVertexNormals(); return n; });
+      const count = gs.reduce((s, g) => s + g.attributes.position.count, 0);
+      const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3);
+      let o = 0;
+      for (const g of gs) { pos.set(g.attributes.position.array, o * 3); nor.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; }
+      const m = new THREE.BufferGeometry();
+      m.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      m.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      return m;
+    };
+    // polea dentada con ventanas, eje Z (video V1 3:22: poleas de correa dentada con aligeramientos)
+    const toothed = (r, teeth, depth, holeR = 0, windows = 0) => {
+      const sh = new THREE.Shape(), th = 0.035;
+      for (let k = 0; k <= teeth * 4; k++) {
+        const a = (k / (teeth * 4)) * Math.PI * 2, rr = (k % 4 < 2) ? r : r - th;
+        k === 0 ? sh.moveTo(rr * Math.cos(a), rr * Math.sin(a)) : sh.lineTo(rr * Math.cos(a), rr * Math.sin(a));
+      }
+      if (holeR) { const h = new THREE.Path(); h.absarc(0, 0, holeR, 0, Math.PI * 2, true); sh.holes.push(h); }
+      for (let k = 0; k < windows; k++) { const a = (k * 2 * Math.PI) / windows + 0.5, h = new THREE.Path(); h.absarc(0.55 * r * Math.cos(a), 0.55 * r * Math.sin(a), 0.2 * r, 0, Math.PI * 2, true); sh.holes.push(h); }
+      return new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false, curveSegments: 12 }).translate(0, 0, -depth / 2);
+    };
+
+    // ----- pared entre el lado del pescado y la caja de accionamiento -----
+    const wall = at(ghost(new THREE.BoxGeometry(7.5, 8.4, 0.1)), 0.6, 1.0, -0.2);
+    root.add(wall);
+
+    // ----- soporte (Fig. 81 pos. 5): fijo a la pared; su eje gira con el brazo -----
+    root.add(at(part(zCyl(0.55, 0.7), M.alloy), O[0], O[1], 0.2));
+    root.add(at(part(zCyl(0.62, 0.1), M.steel), O[0], O[1], -0.1));                                 // brida contra la pared
+    root.add(at(part(new THREE.BoxGeometry(0.5, 0.32, 0.72), M.alloy), O[0], O[1] + 0.62, 0.2));    // bloque superior de la carcasa, a todo el fondo (Fig. 81)
+    root.add(at(part(zCyl(0.44, 0.05), M.steel), O[0], O[1], 0.575));                                 // cara frontal escalonada, anillo del rodamiento (Fig. 81)
+    root.add(at(part(new THREE.CylinderGeometry(0.06, 0.06, 0.12, 6).rotateZ(Math.PI / 2), M.dark), O[0] + 0.58, O[1] + 0.18, 0.3));   // tornillo prisionero de la carcasa (Fig. 81)
+    for (const b of bolts(0.52, 4, -0.03, 0.04, Math.PI / 4)) { b.position.x += O[0]; b.position.y += O[1]; root.add(b); }
+    const shaft = new THREE.Group();          // todo lo que gira con el eje del soporte
+    at(shaft, O[0], O[1], 0);
+    root.add(shaft);
+    shaft.add(at(part(zCyl(0.2, 1.3, 20), M.steel), 0, 0, -0.5));
+    // palanca de apriete 7 del soporte (Fig. 83, con su tornillo 9): brazo hacia atrás; su primer agujero queda a 98,6 mm (RL = 100)
+    shaft.add(exc('soporteB:palanca7', '103', M.steel, [0, 0, -0.75 + 1.046]), exc('soporteB:tornillo9', '103', M.dark, [0, 0, -0.75 + 1.046]));
+
+    // ----- brazo oscilante A (Fig. 82, armado: brazo, casquillo 2 y tornillo 3) -----
+    shaft.add(exc('brazoA', '82', M.valve, [0, 0, 0.6]));
+    // anillo de ajuste (Fig. 103 pos. 4) detrás de la caja, en el muñón de la punta del brazo
+    shaft.add(exc('anillo4', '103', M.steel, [LA, 0, TOOL_Z], [43, 0, 0]));
+
+    // ----- rascador de membrana (Fig. 103 pos. 1): gira en la caja -----
+    const tool = new THREE.Group();
+    root.add(tool);
+    // caja 7 (gira con la herramienta sobre el muñón del brazo: lleva el casquillo de la Fig. 104), cubrejunta 5 y perno 6
+    tool.add(exc('caja7', '103', M.alloy, [0, 0, 0], [0, 0, 0], BETA));
+    tool.add(exc('lasche5', '103', M.steel, [0, 0, 0], [-13.08, L5[1], L5[0]], BETA));
+    tool.add(exc('perno6', '103', M.dark, [0, 0, 0], [68, L5[1], L5[0]], BETA));
+    const lean = new THREE.Group();
+    lean.rotation.z = LEAN * D2R;
+    tool.add(lean);
+    // rascador 1 con la brida contra la cara de la caja; la placa contiene el eje de la caja (unwarp en el plano b, z: ranuras
+    // rectangulares). La cuchilla 2 va plana contra la cara −b del tubo, en la ranura: en la lámina sale explosionada a lo largo
+    // de a (la ranura atraviesa el tubo en a), así que su desplazamiento en la página fija b + a = 38,7 y con b en la ranura da
+    // la cara de arriba en z = −203,6 (la punta a 223 mm del eje; TOOL supone 235). a = centrada en el tubo (supuesto).
+    lean.add(exc('rascador1', '103', M.valve, [0, 0, 0], [-4, 0, 0]));
+    lean.add(exc('cuchilla2', '103', M.copper, [0, 0, 0], [-84.25, -203.6, -6.75]));
+
+    // ----- barra de tracción (Fig. 103 pos. 8, 335 mm) -----
+    const rod = new THREE.Group();
+    rod.add(exc('barra8', '82', M.steel, [0, 0, 0], [0, 0, 30.1]));      // Fig. 105 armada: ojos a 335 mm, rosca 17 mm adentro
+    rod.position.set(F[0], F[1], ROD_Z);
+    root.add(rod);
+    const post = at(ghost(zCyl(0.1, ROD_Z + 0.15, 16)), F[0], F[1], (ROD_Z - 0.15) / 2);   // punto fijo (esquemático)
+    root.add(post);
+
+    // ----- caja de accionamiento (ronda 10): placa SM del SM4 (Fig. 27, pos. 40, columna del medio), soporte 10, palanca 14,
+    // polea P130, motor 9, piñón P26, tensor 7, sensor B4 y encoder (Fig. 18 hoja 3). Todo en mm de la lámina (b, z, a) con el
+    // origen en el agujero de arriba de la columna 2 (eje de la polea, = S). b = 0 es la cara del motor de la placa (mira al
+    // pescado, +Z); las poleas van del otro lado (+b, −Z). Apilado: palanca b −114,5…−94,5 (Z −1,0…−1,2, delante del ojo de la
+    // biela en −0,9); correa centrada en b = 34; P28/P42 del encoder en b 47,6…59,6.
+    const ZM_OFF = 0;   // v4: placa de motores detrás de la pared de trabajo (z = -0.2). Con FISH_Z > 0, el lado del pescado es +z; ZM_OFF = 5 la ponía delante de la pared (Fig. 2, sin acotar).
+    const Zm = -2.14 + ZM_OFF;                                                                 // cara del motor de la placa
+    const pl = (a, z) => [S[0] - a * 0.01, S[1] + z * 0.01];                          // punto (a, z) de la placa en la raíz (+a → −X)
+    const spin = (a, z) => { const g = new THREE.Group(); const [x, y] = pl(a, z); g.position.set(x, y, 0); root.add(g); return g; };
+    const DRV = [S[0], S[1], Zm];
+    const drvG = new THREE.Group(); root.add(drvG);   // accionamiento: dentro del cuerpo, oculto en la vista montada
+    drvG.add(exc('placaSM', '103', M.steel, DRV));
+    drvG.add(exc('lager10', '103', M.alloy, DRV));
+    drvG.add(exc('motor9', '103', M.dark, DRV, [0, -183.2, 0]));
+    drvG.add(exc('sensor21', '103', M.valve, DRV, [20.7, -61.0, 61.1]));               // punta a 0,8 mm del casquillo 20 de la P130
+    drvG.add(exc('encoder:soporte70', '103', M.steel, DRV, [47.6, -183.2, 0]));
+    drvG.add(exc('encoder:transductor78', '103', M.dark, DRV, [47.6, -183.2, 0]));
+    // eje de la polea: palanca 14 (agujero de 61,3 mm; la cinemática sigue con RP = 55) y P130 con el alma hacia la placa
+    const pulley = spin(0, 0);
+    pulley.add(exc('palanca14', '103', M.steel, [0, 0, Zm], [-114.5, 0, 0]));
+    pulley.add(exc('polea130', '103', M.alloy, [0, 0, Zm], [46.5, 0, 0], 0, -Math.PI / 2));
+    pulley.add(at(part(zCyl(0.09, 0.3, 16), M.dark), -RP, 0, -0.95));                // perno de la biela (en el radio RP)
+    // piñón P26 en el eje del motor y la P28 del encoder atornillada a su cara de afuera
+    const pinion = spin(0, -183.2);
+    pinion.add(exc('pinon8', '103', M.dark, [0, 0, Zm], [6.0, 0, 0]));
+    pinion.add(exc('encoder:p28_72', '103', M.alloy, [0, 0, Zm], [47.6, 0, 0]));
+    pinion.add(exc('encoder:tornillos73', '103', M.dark, [0, 0, Zm], [47.6, 0, 0]));
+    const encP = spin(0, -183.2 - 137.4);                                              // soporte 70: encoder 137,4 mm bajo el piñón
+    encP.add(exc('encoder:p42_75', '103', M.alloy, [0, 0, Zm], [47.6, 137.4, 0]));
+    encP.add(exc('encoder:cubo76', '103', M.steel, [0, 0, Zm], [47.6, 137.4, 0]));
+    // correa cerrada sobre varias poleas (línea primitiva), recorrida en sentido antihorario: largo, punto a distancia s y sólido.
+    // Radio negativo = polea que apoya por el lomo, por fuera del lazo (el rodillo del tensor), y la correa la rodea al revés.
+    const beltLoop = (cs) => {
+      const m = cs.reduce((p, c) => [p[0] + c[0][0] / cs.length, p[1] + c[0][1] / cs.length], [0, 0]);
+      cs = [...cs].sort((u, v) => Math.atan2(u[0][1] - m[1], u[0][0] - m[0]) - Math.atan2(v[0][1] - m[1], v[0][0] - m[0]));
+      const n = cs.length, psi = [];
+      for (let i = 0; i < n; i++) {                                                     // tangente exterior de i a i+1 (normal hacia afuera)
+        const [c1, r1] = cs[i], [c2, r2] = cs[(i + 1) % n], dx = c2[0] - c1[0], dy = c2[1] - c1[1];
+        psi.push(Math.atan2(dy, dx) - Math.acos(Math.max(-1, Math.min(1, (r1 - r2) / Math.hypot(dx, dy)))));
+      }
+      const segs = [];
+      for (let i = 0; i < n; i++) {
+        const [c, r] = cs[i], a0 = psi[(i + n - 1) % n], sg = Math.sign(r), da = ((((psi[i] - a0) * sg) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+        segs.push({ len: Math.abs(r) * da, p: (s) => [c[0] + r * Math.cos(a0 + s / r), c[1] + r * Math.sin(a0 + s / r)] });
+        const [c2, r2] = cs[(i + 1) % n], A = [c[0] + r * Math.cos(psi[i]), c[1] + r * Math.sin(psi[i])], B = [c2[0] + r2 * Math.cos(psi[i]), c2[1] + r2 * Math.sin(psi[i])], T = Math.hypot(B[0] - A[0], B[1] - A[1]);
+        segs.push({ len: T, p: (s) => [A[0] + ((B[0] - A[0]) * s) / T, A[1] + ((B[1] - A[1]) * s) / T] });
+      }
+      const L = segs.reduce((t, g) => t + g.len, 0);
+      const at_ = (s) => { s = ((s % L) + L) % L; for (const g of segs) { if (s <= g.len) return g.p(s); s -= g.len; } return segs[0].p(0); };
+      const shape = (off) => { const sh = new THREE.Shape(); for (let k = 0; k <= 240; k++) { const q = at_((k / 240) * L), nq = at_((k / 240) * L + 0.001), tx = nq[0] - q[0], ty = nq[1] - q[1], tl = Math.hypot(tx, ty); const x = q[0] + (ty / tl) * off, y = q[1] - (tx / tl) * off; k ? sh.lineTo(x, y) : sh.moveTo(x, y); } return sh; };
+      return { L, at: at_, geo: (t, w) => { const sh = shape(t); sh.holes.push(new THREE.Path(shape(0).getPoints())); return new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2); } };
+    };
+    const RPUL = 130 * 0.05 / (2 * Math.PI), RPIN = 26 * 0.05 / (2 * Math.PI), RE28 = 28 * 0.05 / (2 * Math.PI), RENC = 42 * 0.05 / (2 * Math.PI), RROL = -0.177;   // rodillo Ø32 por el lomo (+1,7 mm del lomo a la línea primitiva)
+    // tensor 7: pivote en (78,4; −229,9) de la placa; su rodillo (3 × 6201) aprieta la correa por fuera, sobre el lomo, y se gira
+    // hasta que la correa mida 800 mm (queda a −3,6° en la lámina, dentro de la ranura del bloqueo)
+    const PIV = pl(78.4, -229.9), ROL0 = [0.336, 1.068];
+    const rolAt = (t) => [PIV[0] + ROL0[0] * Math.cos(t) - ROL0[1] * Math.sin(t), PIV[1] + ROL0[0] * Math.sin(t) + ROL0[1] * Math.cos(t)];
+    const PINC = pl(0, -183.2), ENCC = pl(0, -183.2 - 137.4);
+    const loopT = (t) => beltLoop([[S, RPUL], [PINC, RPIN], [rolAt(t), RROL]]);
+    let TT = 0;
+    { let lo = -0.3, hi = 0.3, best = 1e9;                                              // el giro más chico que da 8,00 (800 mm)
+      for (let k = 0; k <= 240; k++) { const t = lo + ((hi - lo) * k) / 240, e = Math.abs(loopT(t).L - 8.0); if (e < 0.004 && Math.abs(t) < Math.abs(best)) best = t; }
+      TT = best < 1e8 ? best : 0; }
+    const tens = spin(78.4, -229.9); tens.rotation.z = TT;
+    tens.add(exc('tensor7', '103', M.steel, [0, 0, Zm], [6.0, 0, 0]));
+    const belt = loopT(TT);
+    root.add(at(part(belt.geo(0.04, 0.25), M.rubber, { edges: false }), 0, 0, Zm - 0.34));          // correa HTD 800-5M-25 (Fig. 18 pos. 44)
+    const ebelt = beltLoop([[PINC, RE28], [ENCC, RENC]]);
+    root.add(at(part(ebelt.geo(0.03, 0.09), M.rubber, { edges: false }), 0, 0, Zm - 0.535));         // correa HTD 450-5M-09 del encoder (Fig. 18 pos. 81)
+    const DRIVE = { belt: belt.L * 100, ebelt: ebelt.L * 100, tensor: TT / D2R, roller: rolAt(TT) };
+    const beltMarks = [0, 1, 2].map(() => { const m = part(new THREE.BoxGeometry(0.06, 0.06, 0.26), M.dark, { outline: false }); root.add(m); return m; });
+    const amo = new THREE.Group();            // origen en el perno de la polea, eje X hacia la palanca
+    root.add(amo);
+    const BLK = 1.5;                          // bloque de la varilla, medido desde la rótula inferior (esquema)
+    amo.add(rodEnd(1), hexNut(0.36));                                               // rótula inferior (pos. 16)
+    amo.add(part(new THREE.CylinderGeometry(0.05, 0.05, BLK + 0.2, 12).rotateZ(Math.PI / 2).translate(0.32 + (BLK + 0.2) / 2, 0, 0), M.dark));   // varilla roscada inferior
+    amo.add(at(part(new THREE.CylinderGeometry(0.15, 0.15, 0.05, 20).rotateZ(Math.PI / 2), M.steel), 0.46, 0, 0));   // arandela de apoyo
+    const upper = new THREE.Group();          // varilla superior con su bloque: se desliza sobre la inferior
+    amo.add(upper);
+    upper.add(part(new THREE.CylinderGeometry(0.04, 0.04, LK - BLK - 0.45, 12).rotateZ(Math.PI / 2).translate(-(LK - BLK) / 2 - 0.12, 0, 0), M.steel));
+    upper.add(rodEnd(-1));                                                          // rótula superior, a la palanca del soporte
+    upper.add(at(part(new THREE.BoxGeometry(0.24, 0.34, 0.3), M.alloy), -(LK - BLK), 0, 0));   // bloque (Fig. 81; en el video, la pletina blanca)
+    upper.add(at(part(new THREE.BoxGeometry(0.1, 0.16, 0.42), M.alloy), -(LK - BLK), 0.2, 0.06));
+    const spring = part(springGeometry(0.13, 9, 0.022).rotateZ(-Math.PI / 2), M.copper, { edges: false });
+    spring.position.x = 0.48;
+    amo.add(spring);
+
+    // ----- carro, cadena de transporte, prismas y pescado -----
+    // Tramo de cadena (Fig. 148 estándar o Fig. 160 «7 SK»), contado en eslabones de 35 mm desde el inicio del tramo:
+    // la cadena de 5 eslabones (pos. 2) va bajo el carro, sujeta por las guías dobladas 10 y 11; sigue el eslabón
+    // acodado (pos. 3), el eslabón con orejeta (pos. 4) que lleva el prisma de 40° y la cadena con orejetas (pos. 5),
+    // con una orejeta cada 2 pasos (70 mm) y un prisma en cada una. La cadena avanza con el carro.
+    const CX = 3.0, CY = CARRO_TOP;
+    const CH_Y = CARRO_TOP - 0.6;                                   // eje de los rodillos (esquema: bajo la placa del carro)
+    const sX = (sp) => CX + (2.5 - sp) * PITCH;                     // x de un punto a sp eslabones del inicio del tramo (el cuerpo del pescado queda hacia −x)
+    const LUGS = CHAINS[CHAIN].deg.map((_, j) => (j === 0 ? 6 : 6 + 2 * j));   // eslabones con orejeta: el 6 es la pos. 4 (40°)
+    const LUG_Y = CH_Y + 0.13;                                      // cara superior de las orejetas
+    // Una geometría por tipo de eslabón, con el perno de atrás en el origen y el de adelante en (PITCH, 0).
+    // outer: mallas exteriores; crank: eslabón acodado (pos. 3), de exterior a interior; lug: orejetas dobladas (ejecución B).
+    const linkProto = {};
+    const linkPart = (outer, crank, lugged) => {
+      const key = `${outer}${crank}${lugged}`;
+      if (!linkProto[key]) {
+        const ls = new THREE.Shape(), pr = 0.115, wr = 0.075;      // malla en 8 (35 mm de paso, rodillo de 19,6 mm)
+        ls.absarc(0, 0, pr, Math.PI / 2, (3 * Math.PI) / 2, false); ls.lineTo(PITCH / 2, -wr);
+        ls.absarc(PITCH, 0, pr, -Math.PI / 2, Math.PI / 2, false); ls.lineTo(PITCH / 2, wr); ls.lineTo(0, pr);
+        const plateG = new THREE.ExtrudeGeometry(ls, { depth: 0.03, bevelEnabled: false, curveSegments: 8 });
+        const geos = [], zo = outer ? 0.165 : 0.125;
+        if (crank) {
+          for (const s of [1, -1]) { const g = plateG.clone(); g.translate(0, 0, -0.015); const p = g.attributes.position; for (let k = 0; k < p.count; k++) p.setZ(k, p.getZ(k) + s * (0.165 - 0.04 * (p.getX(k) / PITCH))); g.computeVertexNormals(); geos.push(g); }
+        } else for (const s of [1, -1]) geos.push(plateG.clone().translate(0, 0, s * zo - 0.015));
+        geos.push(new THREE.CylinderGeometry(0.098, 0.098, 0.22, 14).rotateX(Math.PI / 2));   // rodillo
+        geos.push(new THREE.CylinderGeometry(0.035, 0.035, 0.39, 8).rotateX(Math.PI / 2));    // perno
+        geos.push(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 6).rotateX(Math.PI / 2).translate(0, 0, 0.21));  // cabeza del perno
+        if (lugged) for (const s of [1, -1]) {                       // orejeta con su agujero, a los dos lados
+          const xm = PITCH / 2, y0 = LUG_Y - CH_Y;
+          geos.push(new THREE.BoxGeometry(0.03, 0.1, PITCH * 0.7).rotateY(Math.PI / 2).translate(xm, 0.08, s * 0.205));
+          const lug = new THREE.Shape(); lug.moveTo(-0.12, 0); lug.lineTo(0.12, 0); lug.lineTo(0.12, 0.13); lug.quadraticCurveTo(0.12, 0.17, 0.08, 0.17); lug.lineTo(-0.08, 0.17); lug.quadraticCurveTo(-0.12, 0.17, -0.12, 0.13); lug.lineTo(-0.12, 0);
+          const h = new THREE.Path(); h.absarc(0, 0.095, 0.03, 0, Math.PI * 2, true); lug.holes.push(h);
+          geos.push(new THREE.ExtrudeGeometry(lug, { depth: 0.025, bevelEnabled: false, curveSegments: 6 }).rotateX(s > 0 ? Math.PI / 2 : -Math.PI / 2).translate(xm, s > 0 ? y0 : y0 - 0.025, s * 0.19));
+        }
+        linkProto[key] = part(merge(geos), M.steel);
+      }
+      return linkProto[key].clone();
+    };
+    const prof = [[0.02, -3.0], [0.35, -2.8], [0.55, -2.2], [0.62, -1.2], [0.58, 0], [FISH_R, ANUS], [0.36, 1.6], [0.2, 2.3], [0.12, 2.7], [0.02, 2.75]];
+    // Prisma montado (Fig. 139–141, ronda 8): pieza construida aparte y comparada con su lámina en la misma
+    // isométrica (ficha/pieza.html, taller/gen_prisma.py y taller/comparar.py). Cuerpo de 166 × 45 × 80 mm con alas,
+    // V simétrica de 40°, 80° o 100°, canal bajo la V, dos ranuras por cara y chaveta inferior; perno 2, bloqueo en S 3,
+    // pasador 4, tornillo 5 y arandela 6. La V corre a lo largo de la cadena. Asienta sobre las orejetas (PB).
+    // Color: el catálogo no lo da; un solo tono neutro hasta tener una foto de la planta.
+    const PB = LUG_Y + 0.03;                                       // base del prisma, sobre la placa en S
+    const PRISM_MAT = toon('#eef0ec');
+    const makePrism = (x, deg) => {
+      const p = buildPrism(kit, deg, { mats: { body: PRISM_MAT } });
+      p.scale.set(-0.01, 0.01, 0.01);                              // mm → unidades de la ficha; X invertida compensa el espejo de root
+      p.rotation.y = Math.PI / 2;                                  // a (largo del prisma) a lo largo de la cadena, b de través
+      p.position.set(x + 0.225, PB, -0.83);                        // centro del prisma (a = −22,5; b = 83) sobre la orejeta
+      return p;
+    };
+    // Carro (Fig. 149; armado en la Fig. 148 pos. 1). Placa inferior (pos. 1) con 4 cajas de rodamiento que llevan los
+    // 2 ejes (pos. 2) a lo largo de la cadena. En el extremo hacia los prismas, las grapas 15 (paleta) y 16 (gancho) cuelgan
+    // de los ejes; en el otro, los segmentos dentados 4 y 5 engranan entre sí (los dos ejes giran juntos, en sentidos
+    // opuestos) con sus resortes de brazos 7 y 8, y la placa 9 con el rodillo 10 que sigue la leva. Entre las dos placas,
+    // las 4 guías en C (pos. 40 y 43) con la ranura hacia afuera. Arriba, la parte superior (pos. 42) con sus 4 tornillos
+    // largos, sus ventanas y las grapas de cola 45 (mordaza dentada) y 46 (bloque con estrías), apretadas por los tornillos 47.
+    // Bajo la placa: las palancas 21 y 22 con sus rodillos 10 y la palanca 30. Las guías dobladas 10 y 11 de la
+    // Fig. 148 la unen a la cadena. Medidas de esquema; el carro ocupa los 5 eslabones de la pos. 2 (175 mm).
+    const PL_X = 1.5, PL_Z = 1.1, LOW_Y = CY - 0.4, AY = CY - 0.25, AZ = 0.2;
+    const topShape = new THREE.Shape();     // parte superior (pos. 42), en (x, z)
+    topShape.moveTo(-0.7, -0.5); topShape.lineTo(0.7, -0.5); topShape.lineTo(0.7, 0.5); topShape.lineTo(-0.7, 0.5); topShape.lineTo(-0.7, -0.5);
+    for (const [x0, x1, z0, z1] of [[-0.5, -0.06, -0.36, 0.04], [0.06, 0.52, -0.36, -0.06], [0.06, 0.52, 0.08, 0.36]]) {
+      const h = new THREE.Path(); h.moveTo(x0 + 0.04, z0); h.lineTo(x1 - 0.04, z0); h.quadraticCurveTo(x1, z0, x1, z0 + 0.04); h.lineTo(x1, z1 - 0.04); h.quadraticCurveTo(x1, z1, x1 - 0.04, z1);
+      h.lineTo(x0 + 0.04, z1); h.quadraticCurveTo(x0, z1, x0, z1 - 0.04); h.lineTo(x0, z0 + 0.04); h.quadraticCurveTo(x0, z0, x0 + 0.04, z0); topShape.holes.push(h);
+    }
+    const topGeo = new THREE.ExtrudeGeometry(topShape, { depth: 0.06, bevelEnabled: false, curveSegments: 6 }).rotateX(Math.PI / 2);
+    const guideShape = new THREE.Shape();   // guía en C (pos. 40 y 43), perfil en (z, y), ranura hacia afuera
+    guideShape.moveTo(0, 0); guideShape.lineTo(0.2, 0); guideShape.lineTo(0.2, 0.07); guideShape.lineTo(0.1, 0.09); guideShape.lineTo(0.1, 0.17);
+    guideShape.lineTo(0.2, 0.19); guideShape.lineTo(0.2, 0.26); guideShape.lineTo(0, 0.26); guideShape.lineTo(0, 0);
+    const guideGeo = new THREE.ExtrudeGeometry(guideShape, { depth: 0.34, bevelEnabled: false }).translate(0, 0, -0.17).rotateY(-Math.PI / 2);
+    const clampGeo = (hook) => {          // grapas 15 (paleta) y 16 (gancho): perfil en (z, y) desde el eje, colgando hacia afuera
+      const c = new THREE.Shape();
+      c.moveTo(-0.09, 0.08); c.lineTo(0.09, 0.08);
+      if (hook) { c.quadraticCurveTo(0.2, 0.06, 0.26, -0.12); c.quadraticCurveTo(0.36, -0.34, 0.24, -0.5); c.lineTo(0.12, -0.46); c.quadraticCurveTo(0.2, -0.3, 0.1, -0.14); c.quadraticCurveTo(0.02, -0.06, -0.09, -0.06); }
+      else { c.lineTo(0.12, -0.04); c.lineTo(0.3, -0.36); c.quadraticCurveTo(0.32, -0.46, 0.22, -0.48); c.lineTo(0.06, -0.48); c.lineTo(0.02, -0.12); c.lineTo(-0.09, -0.06); }
+      c.lineTo(-0.09, 0.08);
+      const h = new THREE.Path(); h.absarc(0, 0, 0.04, 0, Math.PI * 2, true); c.holes.push(h);
+      const h2 = new THREE.Path(); h2.absarc(hook ? 0.2 : 0.18, hook ? -0.3 : -0.3, 0.025, 0, Math.PI * 2, true); c.holes.push(h2);   // agujero del excéntrico 13
+      return new THREE.ExtrudeGeometry(c, { depth: 0.14, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -0.07).rotateY(-Math.PI / 2);
+    };
+    const sector = (r, teeth, phi) => {   // segmento dentado (pos. 4 y 5): un tercio de rueda con dientes, en el plano (z, y), mirando hacia phi
+      const s = new THREE.Shape(); s.moveTo(0, 0);
+      for (let k = 0; k <= teeth * 4; k++) { const a = phi - Math.PI / 3 + (k / (teeth * 4)) * (2 * Math.PI / 3), rr = k % 4 < 2 ? r : r - 0.035; s.lineTo(rr * Math.sin(a), rr * Math.cos(a)); }
+      s.lineTo(0, 0); const h = new THREE.Path(); h.absarc(0, 0, 0.04, 0, Math.PI * 2, true); s.holes.push(h);
+      return new THREE.ExtrudeGeometry(s, { depth: 0.07, bevelEnabled: false }).translate(0, 0, -0.035).rotateY(-Math.PI / 2);
+    };
+    const strip = (pts, t, w) => {         // chapa doblada: polilínea (x, y) con espesor t, ancho w en z
+      const up = [], dn = [];
+      pts.forEach((p, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy); up.push([p[0] - (dy / l) * t / 2, p[1] + (dx / l) * t / 2]); dn.push([p[0] + (dy / l) * t / 2, p[1] - (dx / l) * t / 2]); });
+      const s = new THREE.Shape(); s.moveTo(...up[0]); up.slice(1).forEach((p) => s.lineTo(...p)); dn.reverse().forEach((p) => s.lineTo(...p)); s.lineTo(...up[0]);
+      return new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2);
+    };
+    const tailR = 0.62 * prof[8][0], JX = 2.72, JH = FISH_Y + 0.14 - CY;
+    const makeCarroEsquema = () => {   // carro de esquema anterior (sin uso: queda de referencia)
+      const c = new THREE.Group();
+      const plate = new THREE.Shape(); plate.moveTo(-PL_X / 2, -PL_Z / 2); plate.lineTo(PL_X / 2, -PL_Z / 2); plate.lineTo(PL_X / 2, PL_Z / 2); plate.lineTo(-PL_X / 2, PL_Z / 2); plate.lineTo(-PL_X / 2, -PL_Z / 2);
+      const ph = new THREE.Path(); ph.absarc(0.1, 0, 0.1, 0, Math.PI * 2, true); plate.holes.push(ph);                          // agujero central de la placa (Fig. 149)
+      c.add(at(part(new THREE.ExtrudeGeometry(plate, { depth: 0.08, bevelEnabled: false }).rotateX(Math.PI / 2), M.steel), CX, LOW_Y + 0.08, 0));   // placa inferior (pos. 1)
+      for (const z of [-AZ, AZ]) {
+        for (const bx of [-0.4, 0.3]) {   // cajas de rodamiento sobre la placa, con su rodillo
+          c.add(at(part(new THREE.BoxGeometry(0.2, 0.17, 0.2), M.alloy), CX + bx, LOW_Y + 0.085 + 0.08 - 0.02, z));
+          c.add(at(part(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 20).rotateZ(Math.PI / 2), M.steel), CX + bx, AY, z));
+        }
+        c.add(at(part(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 12).rotateZ(Math.PI / 2), M.steel), CX + 0.13, AY, z));   // eje (pos. 2), de punta a punta
+        c.add(at(part(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 20).rotateZ(Math.PI / 2), M.steel), CX - 0.78, AY, z));   // collar del eje
+        c.add(at(part(sector(0.2, 7, z > 0 ? -Math.PI / 2 : Math.PI / 2), M.dark), CX + 0.95, AY, z));                          // segmentos dentados (pos. 4 y 5)
+        const sp = part(springGeometry(0.07, 5, 0.014).rotateZ(-Math.PI / 2), M.copper, { edges: false }); sp.position.set(CX + 0.76, AY, z); sp.scale.x = 0.12; c.add(sp);   // resortes de brazos (pos. 7 y 8)
+        c.add(at(part(clampGeo(z < 0).scale(1, 1, z > 0 ? 1 : -1), M.steel), CX - 0.88, AY, z));                          // grapas 15 (paleta, +z) y 16 (gancho, −z)
+        c.add(at(part(new THREE.CylinderGeometry(0.035, 0.035, 0.06, 6).rotateZ(Math.PI / 2), M.dark), CX - 0.96, AY - 0.3, z + Math.sign(z) * 0.18));   // excéntrico 13
+      }
+      c.add(at(part(new THREE.BoxGeometry(0.14, 0.06, 0.14), M.steel), CX + 1.15, AY + 0.07, AZ));                              // placa 9 sobre el eje
+      c.add(at(part(new THREE.CylinderGeometry(0.11, 0.11, 0.1, 20), M.steel), CX + 1.15, AY + 0.15, AZ));                       // rodillo 10x22 (pos. 10) que sigue la leva
+      c.add(at(part(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 6), M.dark), CX + 1.15, AY + 0.22, AZ));                        // perno con collar (pos. 12)
+      for (const gx of [-0.5, 0.5]) for (const sg of [1, -1]) c.add(at(part(sg > 0 ? guideGeo : guideGeo.clone().rotateY(Math.PI), M.alloy), CX + gx, LOW_Y + 0.08, sg * (PL_Z / 2 - 0.2)));   // guías (pos. 40 y 43)
+      c.add(at(part(topGeo, M.alloy), CX, CY, 0));                                                                               // parte superior (pos. 42)
+      c.add(at(part(new THREE.BoxGeometry(1.0, 0.03, 0.1), M.alloy), CX, CY - 0.015, -0.02));                                    // nervio entre ventanas
+      for (const bx of [-0.62, 0.62]) for (const bz of [-0.42, 0.42]) c.add(at(part(new THREE.CylinderGeometry(0.055, 0.055, 0.06, 6), M.dark), CX + bx, CY + 0.03, bz));   // 4 tornillos largos de la parte superior
+      for (const [bx, bz] of [[-0.28, 0.2], [0.29, 0.22]]) c.add(at(part(new THREE.TorusGeometry(0.07, 0.02, 8, 20).rotateX(Math.PI / 2), M.steel), CX + bx, CY + 0.005, bz));   // casquillos de los excéntricos 20
+      // grapas de cola (pos. 45 y 46): bloques sobre la parte superior, con su tornillo 47; aprietan la cola por los dos lados
+      for (const sg of [1, -1]) {
+        const zj = sg * (tailR + 0.13);
+        c.add(at(part(new THREE.BoxGeometry(0.26, 0.16, 0.2), M.alloy), JX, CY + 0.08, zj));
+        c.add(at(part(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 6), M.dark), JX, CY + 0.2, zj + sg * 0.04));
+        c.add(at(part(new THREE.CylinderGeometry(0.055, 0.055, 0.05, 20), M.steel), JX, CY + 0.18, zj + sg * 0.04));
+        if (sg > 0) {     // 45: mordaza de chapa que sube desde el bloque, con dientes en el canto superior
+          const j = new THREE.Shape(); j.moveTo(-0.11, 0); j.lineTo(0.11, 0); j.lineTo(0.11, JH - 0.1);
+          for (let k = 0; k < 5; k++) { const x0 = 0.11 - k * 0.044; j.lineTo(x0 - 0.022, JH); j.lineTo(x0 - 0.044, JH - 0.04); }
+          j.lineTo(-0.11, 0);
+          c.add(at(part(new THREE.ExtrudeGeometry(j, { depth: 0.03, bevelEnabled: false }).translate(0, 0, -0.015), M.steel), JX, CY, sg * (tailR + 0.03)));
+        } else {          // 46: bloque en L con la cara de apriete estriada
+          c.add(at(part(new THREE.BoxGeometry(0.24, JH - 0.04, 0.09), M.alloy), JX, CY + (JH - 0.04) / 2, sg * (tailR + 0.06)));
+          for (let k = -2; k <= 2; k++) c.add(at(part(new THREE.BoxGeometry(0.022, JH - 0.14, 0.03), M.steel), JX + k * 0.045, CY + 0.06 + (JH - 0.14) / 2, sg * tailR));
+        }
+      }
+      // bajo la placa: palancas 21 y 22 con rodillos 10 (eje vertical), palanca completa 30 y el eslabón del carro (pos. 36)
+      for (const [bx, bz] of [[0.45, 0.44], [-0.45, -0.44]]) {
+        c.add(at(part(new THREE.BoxGeometry(0.22, 0.03, 0.14), M.steel), CX + bx, LOW_Y - 0.015, bz));
+        c.add(at(part(new THREE.CylinderGeometry(0.11, 0.11, 0.1, 20), M.steel), CX + bx + 0.06, LOW_Y - 0.09, bz));
+      }
+      c.add(at(part(strip([[-0.55, 0], [0.1, 0], [0.22, -0.04], [0.6, -0.04]], 0.025, 0.12), M.steel), CX, LOW_Y - 0.015, 0.02));   // palanca completa (pos. 30)
+      for (const sg of [1, -1]) c.add(at(part(strip([[-0.6, 0], [-0.35, 0], [-0.3, -0.17], [0.3, -0.17], [0.35, 0], [0.6, 0]], 0.025, 0.12), M.steel), CX, LOW_Y, sg * 0.3));   // guías dobladas 10 y 11 (Fig. 148)
+      return c;
+    };
+    // Carro real (Fig. 149, taller-3d/carro-b142, cada pieza ≥ 95 % contra la lámina), montado como en la lámina.
+    // Marco del carro en mm: X = b (de través), Y = altura, Z = a (a lo largo). Aquí a va hacia −x (las palancas 15 y 16
+    // cuelgan hacia los prismas), b hacia +z, y el canto superior de la parte superior 42 (59 mm) queda en CARRO_TOP.
+    const makeCarro = () => {
+      const c = new THREE.Group();
+      const real = new THREE.Group();
+      real.scale.set(-0.01, 0.01, 0.01);      // X (= b) invertida: compensa el espejo de root y el carro queda como en su lámina
+      real.rotation.y = -Math.PI / 2;
+      real.position.set(CX + 0.88, CY - 0.59, 0.83);
+      const matC = { acero: M.steel, oscuro: M.dark };
+      for (const p of CARRO_LAYOUT.piezas) {
+        if (p.soloExplosionado || (p.grupo || 'lamina') !== 'lamina') continue;
+        const o = carroPart(kit, p.nodo, matC[p.material] || M.steel);
+        kit.tag(o, fichaCarro(p.pos, { nombre: p.nombre, nodo: p.nodo }));
+        o.position.set(...p.montado);
+        o.rotation.set(...(p.rot || [0, 0, 0]).map((g) => (g * Math.PI) / 180), 'XYZ');
+        real.add(o);
+      }
+      c.add(real);
+      // guías dobladas 10 y 11 de la Fig. 148: unen el carro a la cadena (de esquema)
+      for (const sg of [1, -1]) c.add(at(part(strip([[-0.6, 0], [-0.35, 0], [-0.3, -0.17], [0.3, -0.17], [0.35, 0], [0.6, 0]], 0.025, 0.12), M.steel), CX, LOW_Y, sg * 0.3));
+      return c;
+    };
+    const flow = new THREE.Group();
+    root.add(flow);
+    const fishMat = toon('#f0b9a4', { transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: false });
+
+    const fishGeo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 28).rotateZ(-Math.PI / 2).scale(1, 1, 0.62);
+    const FISH_Z = TOOL_Z + 0.75;
+    root.userData.ejeCadena = CH_Y;   // altura del eje de los rodillos, para anclarlo en mm
+    // ----- lazo cerrado de la cadena -----
+    // Estadio: tramo de trabajo arriba (+x, de la mesa al expulsador), media vuelta en la rueda motriz, retorno abajo y
+    // media vuelta en la rueda loca. u = recorrido en ESLABONES: tramo recto = C, media vuelta = Z/2, total = 6 x 29.
+    const Z = E.ruedaCadenaDientes, PER_TRAMO = CHAINS[CHAIN].links, TRAMOS = E.cadenaTramos;
+    const NL = PER_TRAMO * TRAMOS;                     // eslabones del lazo
+    const CT = (NL - Z) / 2;                           // tramo recto, en eslabones
+    const RS = (Z * PITCH) / (2 * Math.PI);            // radio primitivo
+    const X_MOT = (E.excavadorA - E.ruedaCadenaA) / 100;   // x del modelo (root reflejado): a = excavadorA − 100·x
+    const X_LOCA = X_MOT - CT * PITCH;
+    const mod = (v) => ((v % NL) + NL) % NL;
+    const pathAt = (u) => {
+      u = mod(u);
+      if (u <= CT) return [X_LOCA + u * PITCH, CH_Y];
+      if (u <= CT + Z / 2) { const t = Math.PI / 2 - ((u - CT) * 2 * Math.PI) / Z; return [X_MOT + RS * Math.cos(t), CH_Y - RS + RS * Math.sin(t)]; }
+      if (u <= 2 * CT + Z / 2) return [X_MOT - (u - CT - Z / 2) * PITCH, CH_Y - 2 * RS];
+      const t = -Math.PI / 2 - ((u - 2 * CT - Z / 2) * 2 * Math.PI) / Z;
+      return [X_LOCA + RS * Math.cos(t), CH_Y - RS + RS * Math.sin(t)];
+    };
+    // coloca o sobre la cuerda entre dos puntos del lazo; t = fracción de la cuerda donde va su origen
+    const poner = (o, u0, u1, t = 0) => {
+      const p = pathAt(u0), q = pathAt(u1);
+      o.position.set(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, 0);
+      o.rotation.z = Math.atan2(q[1] - p[1], q[0] - p[0]);
+    };
+    const units = [-2, -1, 0, 1, 2, 3].slice(0, TRAMOS).map((k) => {   // un grupo por tramo: carro, 29 eslabones y 11 prismas
+      const g = new THREE.Group();
+      const pivot = new THREE.Group(), cart = new THREE.Group();   // pivot sigue la cadena; cart conserva las coordenadas del carro
+      cart.position.set(-CX, -CH_Y, 0);
+      const fishG = new THREE.Group();
+      fishG.add(new THREE.Mesh(fishGeo, fishMat));
+      fishG.add(at(new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.9, 0.03), fishMat), 3.0, 0, 0));      // aleta caudal, del color del pescado
+      const ring = inkRing(0.07, FISH_R + 0.005, red, 20); ring.position.x = ANUS; fishG.add(ring);            // ano
+      fishG.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(ANUS - 0.08, FISH_R + 0.012, 0), new THREE.Vector3(-0.6, 0.6, 0), new THREE.Vector3(-2.0, 0.6, 0)]), red));   // corte ventral ya
+      fishG.position.y = FISH_Y;
+      cart.add(fishG, makeCarro());
+      pivot.add(cart);
+      g.add(pivot);
+      const links = Array.from({ length: PER_TRAMO }, (_, i) => {
+        const lugged = LUGS.includes(i);
+        const o = linkPart(i < 5 ? i % 2 === 0 : i % 2 === 1, i === 5, lugged);
+        if (lugged) { const pr = makePrism(PITCH / 2, CHAINS[CHAIN].deg[LUGS.indexOf(i)]); pr.position.y -= CH_Y; o.add(pr); }
+        g.add(o);
+        return o;
+      });
+      g.userData = { k, fishG, pivot, cart, links };
+      g.position.z = FISH_Z;
+      flow.add(g);
+      return g;
+    });
+
+    // ----- ruedas, eje motriz, levas del extremo y guías del retorno -----
+    const lazoG = new THREE.Group();
+    lazoG.userData.id = '91';
+    root.add(lazoG);
+    const rueda = () => {
+      const sh = new THREE.Shape(), paso = (2 * Math.PI) / Z, rr = 0.1;
+      for (let i = 0; i <= Z * 12; i++) {
+        const a = Math.PI / 2 + (i / (Z * 12)) * 2 * Math.PI;
+        let d = ((a - Math.PI / 2) % paso + paso) % paso; if (d > paso / 2) d = paso - d;   // distancia angular al hueco
+        const l = d * RS, r = l < rr ? RS - Math.sqrt(rr * rr - l * l) : Math.min(RS + 0.065, RS + (l - rr) * 2);
+        if (i === 0) sh.moveTo(r * Math.cos(a), r * Math.sin(a)); else sh.lineTo(r * Math.cos(a), r * Math.sin(a));
+      }
+      for (const [x, y, r] of [[0, 0, 0.31], [0.52, 0, 0.055], [-0.52, 0, 0.055], [0, 0.52, 0.055], [0, -0.52, 0.055]]) { const h = new THREE.Path(); h.absarc(x, y, r, 0, Math.PI * 2, true); sh.holes.push(h); }
+      const w = new THREE.Group();
+      w.add(part(new THREE.ExtrudeGeometry(sh, { depth: 0.18, bevelEnabled: false }).translate(0, 0, -0.09), M.alloy, { edges: 45 }));
+      w.add(part(zCyl(0.32, 0.5), M.steel));
+      return w;
+    };
+    const ejeY = CH_Y - RS;
+    const motriz = at(rueda(), X_MOT, ejeY, FISH_Z), loca = at(rueda(), X_LOCA, ejeY, FISH_Z);
+    lazoG.add(motriz, loca);
+    const zPared = -0.2;                               // cara de la caja
+    lazoG.add(at(part(zCyl(0.2, FISH_Z - zPared), M.steel), X_MOT, ejeY, (FISH_Z + zPared) / 2));   // eje motriz hacia la caja
+    lazoG.add(at(part(zCyl(0.15, 1.1), M.steel), X_LOCA, ejeY, FISH_Z));                            // eje loco (soporte sin modelar)
+    // levas pos. 2 y 3 (Fig. 146): chapas en C por fuera de la rueda motriz, a cada lado
+    const leva = new THREE.Shape(), L0 = E.levaR0 / 100, L1 = E.levaR1 / 100;
+    leva.absarc(0, 0, L1, -Math.PI / 2, Math.PI / 2, false); leva.absarc(0, 0, L0, Math.PI / 2, -Math.PI / 2, true);
+    const levaGeo = new THREE.ExtrudeGeometry(leva, { depth: 0.12, bevelEnabled: false, curveSegments: 24 }).translate(0, 0, -0.06);
+    for (const s of [1, -1]) lazoG.add(at(part(levaGeo, M.dark), X_MOT, ejeY, FISH_Z + (s * E.levaB) / 100));
+    // guías del retorno (Fig. 3 hoja 02): dos barras a los lados de la cadena de abajo
+    for (const s of [1, -1]) lazoG.add(at(part(new THREE.BoxGeometry(CT * PITCH, 0.12, 0.08), M.alloy), (X_MOT + X_LOCA) / 2, CH_Y - 2 * RS, FISH_Z + (s * E.guiaRetornoB) / 100));
+    // vía de deslizamiento pos. 46 (Fig. 3), bajo el tramo de trabajo, centrada entre las ruedas
+    lazoG.add(at(part(new THREE.BoxGeometry(E.viaCadenaLargo / 100, 0.08, 0.14), M.alloy), (X_MOT + X_LOCA) / 2, CH_Y - 0.17, FISH_Z));
+    let pescadoOn = true, vueltas = 0, phiAntes = null;
+    const lazo = { NL, CT, RS, X_MOT, X_LOCA, CH_Y, pathAt, units, motriz, loca };
+
+    // ----- pose: todo sale de un solo ángulo (avance del carro) -----
+    const cur = { a: A0, d: 0 };
+    function pose(theta, dt, st) {
+      const phi = st.phi[0];
+      const a = armOf(phi, st), d = DELTA * squeeze(phi, st);
+      cur.a = a; cur.d = d;
+      shaft.rotation.z = a * D2R;
+      const e = eOf(a), c = cOf(a);
+      tool.position.set(e[0], e[1], TOOL_Z);
+      tool.rotation.z = tauOf(a) * D2R;
+      rod.rotation.z = Math.atan2(c[1] - F[1], c[0] - F[0]);
+      const q = qOf(a);
+      const k = cc(S, RP, q, LK - d, (p1, p2) => (p1[0] > p2[0] ? p1 : p2));      // perno de la polea
+      pulley.rotation.z = Math.atan2(k[1] - S[1], k[0] - S[0]) + Math.PI;   // la palanca 14 apunta a +a (−X del grupo)
+      pinion.rotation.z = pulley.rotation.z * (130 / 26);          // misma correa: el piñón P26 gira 130/26 veces lo que la polea, en el mismo sentido
+      encP.rotation.z = pinion.rotation.z * (28 / 42);              // encoder: 28/42 del piñón
+      beltMarks.forEach((m, i) => { const q = belt.at(pulley.rotation.z * RPUL + (i * belt.L) / 3); m.position.set(q[0], q[1], Zm - 0.34); });
+      amo.position.set(k[0], k[1], -0.9);
+      amo.rotation.z = Math.atan2(q[1] - k[1], q[0] - k[0]);
+      upper.position.x = LK - d;
+      spring.scale.x = (BLK - d - 0.12) - 0.48;
+      let u0 = 0;
+      for (const u of units) {
+        const { k, pivot, links, fishG } = u.userData;
+        const uc = mod((xcOf(phi) - k * TRAVEL + CX - X_LOCA) / PITCH);   // centro del carro (eslabón 2 del tramo)
+        poner(pivot, uc - 2.5, uc + 2.5, 0.5);                             // rígido sobre la cuerda de sus 5 eslabones
+        links.forEach((o, i) => poner(o, uc + 1.5 - i, uc + 2.5 - i));
+        u.userData.uc = uc;
+        fishG.visible = pescadoOn && uc <= CT;                             // pescado solo en el tramo de trabajo
+        if (k === -2) u0 = (xcOf(phi) - k * TRAVEL + CX - X_LOCA) / PITCH;
+      }
+      // las ruedas no vuelven atrás cuando el ciclo reinicia: se cuentan las vueltas
+      if (phiAntes !== null && Math.abs(phi - phiAntes) > 180) vueltas += phi < phiAntes ? 1 : -1;
+      phiAntes = phi;
+      const giro = (2 * Math.PI) / Z, pin = u0 + 1.5 + vueltas * PER_TRAMO;   // los huecos de cada rueda caen en los pernos
+      motriz.rotation.z = -(pin - CT) * giro;
+      loca.rotation.z = -Math.PI - (pin - 2 * CT - Z / 2) * giro;
+    }
+
+    const P = (n, name, at) => ({ n, name, at });
+    return {
+      root,
+      pose,
+      lazo,
+      setLayer(key, on) {
+        if (key === 'motor') { root.updateMatrixWorld(true); const bx = new THREE.Box3(); for (const o of [...root.children]) if (o !== drvG && o !== wall && o !== post && bx.setFromObject(o).max.z < -1) drvG.add(o); drvG.visible = on; pulley.visible = on; }
+        if (key === 'wall') { wall.visible = on; post.visible = on; }
+        if (key === 'fish') { pescadoOn = on; for (const u of units) u.userData.fishG.visible = on && !(u.userData.uc > CT); }
+      },
+      // números = posición en la Fig. 103; letras = piezas de la Fig. 81 y del manual
+      callouts: [
+        P('1', 'Rascador de membrana · 1424102036', (v) => lean.localToWorld(v.set(...excPoint('rascador1', '103', -62.5, -160, 0)))),
+        P('2', 'Cuchilla de rascador · 1424102001', (v) => lean.localToWorld(v.set(...excPoint('cuchilla2', '103', -81.5, -236, 0)))),
+        P('4', 'Anillo de ajuste · 1420901036', (v) => shaft.localToWorld(v.set(...excPoint('anillo4', '103', 57, 45.5, 0)).add(new THREE.Vector3(LA, 0, TOOL_Z)))),
+        P('5', 'Cubrejunta · 1420901037', (v) => tool.localToWorld(v.set(...tp(-8.5, 45, -5)))),
+        P('6', 'Perno distanciador · 1420901038', (v) => tool.localToWorld(v.set(...tp(30, L5[1] + 12, L5[0])))),
+        P('7', 'Caja completa · 1420901049', (v) => tool.localToWorld(v.set(...tp(21.5, -34.5, 0)))),
+        P('8', 'Barra de tracción, 335 ±5 mm · 1420906000', (v) => rod.localToWorld(v.set(ROD * 0.45, 0.05, 0))),
+        P('A', 'Brazo oscilante A · 1420911000', (v) => shaft.localToWorld(v.set(...excPoint('brazoA', '82', 46.5, 14, 150)).add(new THREE.Vector3(0, 0, 0.6)))),
+        P('B', 'Soporte · 1420902000', (v) => v.set(-(O[0] - 0.3), O[1] + 0.45, 0.5)),
+        P('C', 'Amortiguador de presión, 408 ±3 mm · 1420903000', (v) => amo.localToWorld(v.set(0.9, 0.15, 0))),
+        P('D', 'Polea P130 y palanca 14 del SM4 · Fig. 25 y 27', (v) => v.set(-(S[0] + 0.75), S[1] + 0.7, Zm - 0.34)),
+        P('F', 'Placa SM del SM4: motor, piñón P26, correa 800, tensor 7, sensor y encoder · Fig. 27 y 18', (v) => v.set(-PINC[0], PINC[1] - 0.3, Zm + 0.1)),
+        P('E', 'Carro con abrazadera de cola', (v) => units[1].userData.cart.localToWorld(v.set(3.0, CARRO_TOP - 0.36, 0.55))),
+      ],
+      readouts: [
+        { label: 'Punta sobre el carro', value: ({ phi, s }) => `${Math.round(tipMm(phi, s))} mm` },
+        { label: 'Giro del brazo', value: ({ phi, s }) => `${Math.abs(armOf(phi, s) - A0).toFixed(1)}° bajo cero` },
+        { label: 'Entra', value: ({ s }) => { const mm = penMm(s); return mm >= 0 ? `${mm} mm detrás del ano` : { text: `${-mm} mm antes del ano`, cls: 'hot' }; } },
+        { label: 'Resorte', value: ({ phi, s }) => (squeeze(phi, s) > 0.5 ? { text: 'cediendo', cls: 'on' } : 'libre') },
+        { label: 'Ano respecto de la punta', value: ({ phi, s }) => { const mm = Math.round((xcOf(phi) + ANUS - tipOf(armOf(phi, s))[0]) * 100); return mm >= 0 ? `pasó ${mm} mm` : `faltan ${-mm} mm`; } },
+      ],
+      // para la verificación: distancias que deben quedar constantes
+      check: () => {
+        const e = eOf(cur.a), c = cOf(cur.a), q = qOf(cur.a);
+        const k = cc(S, RP, q, LK - cur.d, (p1, p2) => (p1[0] > p2[0] ? p1 : p2));
+        return { drive: DRIVE, rod: Math.hypot(c[0] - F[0], c[1] - F[1]), lever: Math.hypot(c[0] - e[0], c[1] - e[1]), link: Math.hypot(q[0] - k[0], q[1] - k[1]) + cur.d, pin: Math.hypot(k[0] - S[0], k[1] - S[1]), tip: tipOf(cur.a), tau: tauOf(cur.a) + LEAN, surf: SURF, anusX: xcOf(state.phi[0]) + ANUS, fishR: FISH_R, fishY: FISH_Y };
+      },
+    };
+  },
+};
