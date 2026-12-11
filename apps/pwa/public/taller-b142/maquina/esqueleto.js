@@ -9,13 +9,20 @@ const COTAS = {
   apoyoDesdeDerecha1: [2970, '498'], apoyoDesdeDerecha2: [293, '498'],
   apoyoB1: [98, '498'], apoyoB2: [912, '498'],
   // Caja pos. 1 (Fig. 3): tramos separados por las costuras; piso 610 (alzado 498 y pared pos. 5).
-  cajaZ0: [610, '498'], cajaB0: [614, 'estimado'], cajaCorte1: [1733, '498'], cajaCorte2: [2566, '498'],
+  cajaZ0: [610, '498'], cajaB0: [614, 'estimado'], cajaCorte1: [1500, 'estimado'], cajaCorte2: [2750, 'estimado'],
+  // Tres cajas (Fig. 4: pos. 7 accionamiento · 6 herramientas · 5 eléctrica); las cinco estaciones van en la de herramientas
+  // (barras pos. 3 y 6, Fig. 3 hoja 06). Largos ≈ 1,38 : 1,16 : 1,0 veces el alto en los isométricos. Los 1733 y 2566 del
+  // dibujo de medidas del 498 no se atribuyen a las cajas: cortaban la columna del aspirador.
   chapa: [3, 'estimado'],
   // Tapas traseras pos. 23 (1426700101): B846 x H1186 x T35, 5 u., con 4 tirantes pos. 1 (Fig. 108 hojas 02-03: de esquina a
   // esquina de la caja, canto con canto). NO CIERRA: 5 x 846 = 4230 y el cuerpo mide 3750. Se dibujan 5 iguales con paso 750
   // (ESTIMADO). Medir en planta el ancho de una tapa y el largo de la caja.
   tapaCajaB: [846, 'catálogo'], tapaCajaH: [1186, 'catálogo'], tapaCajaT: [35, 'catálogo'], tapaCajaN: [5, 'catálogo'],
   tapaCajaPaso: [750, 'estimado'], tirante: [54, 'lámina'],
+  // Cara trasera (trasera-b142.js). traPlacaB: b del cero del marco del excavador (la placa SM queda 214 mm más atrás).
+  // Columnas: la del excavador A sale de su modelo; las demás, con paso 225 (video: poleas casi tocándose). Placa 41 y conjunto
+  // motriz: lugar estimado. Medir en planta la distancia de cada eje de polea al extremo.
+  traPlacaB: [624, 'estimado'], traPaso: [225, 'estimado'], traPlaca41: [1180, 'estimado'], traPar: [2680, 'estimado'], traParDz: [230, 'estimado'],
   // Bisagras y muelles de gas de los capots (Fig. 108 hojas 04/05/11). b, z del anclaje en la tapa RELATIVOS a la bisagra,
   // elegidos para que el recorrido quepa en la carrera A (150 y 250): la lámina no los acota.
   bisagraEntrada: [70, 'estimado'], escuadraZ80: [1480, 'estimado'], escuadraZ82: [1400, 'estimado'],
@@ -47,7 +54,7 @@ const COTAS = {
   // excavadorA: en la caja del medio (su techo es el de la Fig. 81), a la altura de su agujero con brida (50 % del tramo);
   // que ese sea el agujero del soporte (Fig. 81 pos. 5) NO está confirmado.
   // SIN RESOLVER: la Fig. 146 y las tapas pos. 23 (5 x 846) no cuadran con largo 3750 y caja de 1200 de alto (costura 2).
-  cadenaEjeZ: [1087, 'estimado'], excavadorA: [2150, 'estimado'],
+  cadenaEjeZ: [1087, 'estimado'], excavadorA: [1765, 'estimado'],
   // Lazo de la cadena de transporte. Paso 35 x rodillo 19,6 (Fig. 148); 29 eslabones por tramo y 6 tramos (Fig. 147).
   // Ruedas de 25 dientes (Fig. 19 pos. 5 y Fig. 20 pos. 8). El catálogo las llama «12B-1» (paso 19,05), pero en la Fig. 19
   // miden ≈ 280 ± 15 mm (≈ 4,5 veces el anillo de Ø62 del rodamiento 6206): corresponden a paso 35. MEDIR EN PLANTA el diámetro de una rueda.
@@ -57,7 +64,7 @@ const COTAS = {
   // ±150: MEDIR EN PLANTA. El eje loco (mesa) no está medido: sale del largo. Vía de deslizamiento pos. 46: lg 2392,5 (Fig. 3),
   // 215 mm menos que la distancia entre ejes que resulta.
   cadenaPasoMm: [35, 'catálogo'], cadenaEslabonesTramo: [29, 'catálogo'], cadenaTramos: [6, 'catálogo'],
-  ruedaCadenaDientes: [25, 'catálogo'], ruedaCadenaA: [445, 'estimado'], viaCadenaLargo: [2392.5, 'catálogo'],
+  ruedaCadenaDientes: [25, 'catálogo'], ruedaCadenaA: [417, 'estimado'], viaCadenaLargo: [2392.5, 'catálogo'],
   // Levas pos. 2 y 3 (Fig. 146) en el extremo expulsador, y guías del retorno: radios y separación sin acotar.
   levaR0: [65, 'estimado'], levaR1: [94, 'estimado'], levaB: [68, 'lámina'], guiaRetornoB: [32, 'estimado'],
   // Apertura de las grapas de cola 45/46 (Fig. 149): giran con su excéntrico 20 alrededor del eje vertical de este, movidas por
@@ -81,9 +88,9 @@ const COTAS = {
   // chapaletaSobreEje (Original): canto bajo de las chapaletas sobre el eje del pescado. Golpe: de 0 a golpeEmpuje eslabones
   // después de soltar el pescado, vuelve entre golpeVuelta0 y golpeVuelta1.
   expulsorCarrera: [200, 'estimado'], expulsorBrazo: [300, 'estimado'], expulsorGiro: [22, 'estimado'], expulsorLargo: [450, 'lámina'],
-  paletaLargo: [440, 'estimado'], paletaAlto: [180, 'estimado'], paletaBorde: [12, 'estimado'], paletaFrente: [245, 'estimado'],
+  paletaLargo: [440, 'estimado'], paletaAlto: [130, 'estimado'], paletaBorde: [12, 'estimado'], paletaFrente: [245, 'estimado'],
   paletaBajo: [-43, 'estimado'], horquillaLargo: [205, 'estimado'],
-  knuroAlto: [42, 'estimado'], knuroCorrido: [-50, 'estimado'], chapaletaSobreEje: [-10, 'estimado'],
+  knuroAlto: [12, 'estimado'], knuroCorrido: [-50, 'estimado'], chapaletaSobreEje: [-10, 'estimado'],
   golpeEmpuje: [2, 'estimado'], golpeVuelta0: [3, 'estimado'], golpeVuelta1: [5.5, 'estimado'],
   // inclinación de reposo de la paleta del Knuro (grados; borde superior hacia la pared). Video: expulsor_camara_lenta.jpg.
   expulsorInclina: [20, 'estimado'],
