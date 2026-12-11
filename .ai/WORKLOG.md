@@ -11,6 +11,13 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Sigue: ...
 ```
 
+## 2026-12-11 · Claude · Taller Baader 142: expulsador Knuro
+- Hecho: base de pared, soporte de guías, varillas y paleta rehechos según la lámina y videos de planta; tamaños estimados.
+- Archivos: `apps/pwa/public/taller-b142/maquina/`.
+- Verificación: comparación visual en local; se revisa en producción.
+- Estado: HECHO
+- Sigue: paleta algo arqueada; movimientos del resto de herramientas (falta video de test 12 con cámara fija).
+
 ## 2026-12-11 · Claude · Taller Baader 142: visor v19
 - Hecho: mordazas en tijera (60°) y expulsador Knuro a escala 0,83 en `/aprendizaje/baader-142/taller`.
 - Archivos: `apps/pwa/public/taller-b142/maquina/` (copia con `scripts/actualizar-taller-b142.mjs`).
