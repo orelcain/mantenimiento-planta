@@ -50,8 +50,18 @@ function dbVivo(monitores) {
   const pedidos = []
   return {
     escritos, pedidos,
-    doc: (ruta) => ({ ruta, set: async (datos, op) => { escritos.push({ ruta, datos, op }) } }),
-    collection: () => { const q = { where: () => q, select: () => q, get: async () => ({ docs: monitores.map((m, i) => ({ id: `t${i}`, data: () => m })) }) }; return q },
+    doc: (ruta) => ({
+      ruta,
+      set: async (datos, op) => { escritos.push({ ruta, datos, op }) },
+      get: async () => { const e = [...escritos].reverse().find((x) => x.ruta === ruta); return { exists: Boolean(e), data: () => e?.datos } },
+    }),
+    collection: (nombre) => {
+      // `graderDailySummaries/{id}/meta`: sin Excel de Puerta 0 (turno cerrado).
+      const vacia = { where: () => vacia, get: async () => ({ docs: [] }) }
+      if (nombre === 'graderDailySummaries') return { doc: () => ({ collection: () => vacia }) }
+      const q = { where: () => q, select: () => q, get: async () => ({ docs: monitores.map((m, i) => ({ id: `t${i}`, data: () => m })) }) }
+      return q
+    },
     getAll: async (...refs) => {
       pedidos.push(...refs.map((r) => r.ruta))
       return refs.map((r) => ({ exists: r.ruta.endsWith('/10'), data: () => ({ filas: r.ruta.includes('/horas/') ? fx.filasPiezas : fx.filasP0 }) }))
@@ -110,5 +120,21 @@ test('sin piezas nuevas solo renueva la hora de lectura; sin latido, con error o
   assert.equal(await G.publicarGraderVivo(db, antes, { ...despues, ultimoLatido: ts(1) }, op()), 0)
   assert.equal(await G.publicarGraderVivo(db, antes, { ...despues, estado: { error: 'sin-matrix' } }, op()), 0)
   assert.equal(await G.publicarGraderVivo(dbVivo([monitor({ expiresAt: '2020' })]), antes, despues, op()), 0)
-  assert.equal(await G.publicarGraderVivo(dbVivo([monitor({ live: { shiftClosed: true } })]), antes, despues, op()), 0)
+  assert.equal(await G.publicarGraderVivo(dbVivo([monitor({ live: { shiftClosed: true } })]), antes, despues, op()), 0) // sin ventana: nada que publicar
+})
+const cerrado = () => monitor({ live: { ...monitor().live, shiftClosed: true, finGrader: `${FECHA}T16:15:00.000Z` } })
+test('turno cerrado: publica lo que llegó después del cierre, una vez por cambio de total (09-12)', async () => {
+  const db = dbVivo([cerrado()])
+  assert.equal(await G.publicarGraderVivo(db, antes, despues, op()), 1)
+  assert.equal(db.escritos[0].datos.graderTurno, `${FECHA}_Turno 2`)
+  assert.equal(db.escritos[0].datos.grader.gates.g.length, 13)
+  assert.equal(db.escritos[0].op, undefined)
+  // Otra lectura con el mismo total no reescribe: entre turnos el lector lee cada ~50 s.
+  assert.equal(await G.publicarGraderVivo(db, antes, { ...despues, ultimoLatido: ts(3) }, op()), 0)
+  assert.equal(db.escritos.length, 1)
+})
+test('turno cerrado: sin piezas leídas no escribe nada, ni la hora de lectura', async () => {
+  const db = dbVivo([cerrado()])
+  assert.equal(await G.publicarGraderVivo(db, antes, { ...despues, estado: { leidas: 0 } }, op()), 0)
+  assert.equal(db.escritos.length, 0)
 })
