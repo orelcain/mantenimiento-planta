@@ -28,7 +28,6 @@ import { excPart, excFrame, excPoint, subKeys } from '../js/piezas/excavador.js'
 import { carroPart, LAYOUT as CARRO_LAYOUT } from '../js/piezas/carro-b142.js';
 import { fichaCarro } from '../js/catalogo.js';
 import { E } from './esqueleto.js';
-import KNURO from './knuro-pusher-geo.v19.js';   // copia de taller-3d/pusher-knuro/out (gen_pusher.py, v19: escala 0,83 y cuña)
 
 // ---------- geometría del mecanismo (plano XY; Z = hacia el lado del pescado) ----------
 const O = [0, 3.0];               // eje del soporte (Fig. 81 pos. 5)
@@ -629,31 +628,101 @@ export default {
     const X_SALE = X_LOCA + (U_SALE + 2) * PITCH - (CX + 2 * PITCH);   // x del pescado al salir
     const Z_PARED = -0.2;
     const expG = new THREE.Group(); expG.userData.id = '12'; root.add(expG);
-    // Knuro: marco de su lámina X = b, Y = alto, Z = a (+ hacia la placa). Aquí Z empuja hacia el frente y los 700 van a lo largo.
+    // Knuro 999 9001: piezas de la lámina p123 (base 999 1045, soporte 999 1016, casquillos 999 1018, varillas 999 1017, paleta
+    // 999 9002) con formas corregidas por los videos de planta. Marco: x a lo largo de la cadena, y = alto, z = de la pared al frente;
+    // origen en el eje del vástago. Tamaños estimados contra los carros.
     const knuro = new THREE.Group(), knuroMovil = new THREE.Group();
     let caraKnuro = 0, caraOrigEn = null;                                         // a de la cara de la placa (unidades), en reposo
     {
-      const dec = (t) => { const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Float32Array(u.buffer); };
-      const marco = new THREE.Group();
-      marco.rotation.z = Math.PI / 2; marco.scale.set(-0.01, 0.01, 0.01);
-      // posiciones montadas en mm del marco de la lámina (taller-3d/pusher-knuro/out/layout.json, ya con la escala F)
-      const F = E.knuroEscala, A_CIL = -33 * F;
-      const puestas = [['k0566', 0, 0, A_CIL, M.steel], ['f1045', 0, 0, 0, toon('#c9463d')], ['g1016', 0, 0, 0, toon('#d8b93a')],
-        ['c1018', -35 * F, 0, 114 * F, M.dark], ['c1018', 35 * F, 0, 114 * F, M.dark],
-        ['k0566v', 0, 0, A_CIL, M.steel, true], ['v1017', -35 * F, 0, 15 * F, M.alloy, true], ['v1017', 35 * F, 0, 15 * F, M.alloy, true],
-        ['p9002', 0, 0, 245 * F, toon('#c3c9d2'), true]];
-      const marcoMovil = marco.clone();
-      for (const [n, x, y, z, mat, movil] of puestas) {
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.BufferAttribute(dec(KNURO[n].p), 3));
-        geo.setAttribute('normal', new THREE.BufferAttribute(dec(KNURO[n].n), 3));
-        const o = at(part(geo, mat, { edges: 35, outline: false }), x, y, z);
-        o.userData.pieza = n;
-        if (n === 'p9002') { geo.computeBoundingBox(); caraKnuro = (z + geo.boundingBox.max.z) / 100; }
-        (movil ? marcoMovil : marco).add(o);
+      knuro.position.set(X_SALE + E.knuroCorrido / 100, FISH_Y + E.knuroAlto / 100, Z_PARED);
+      const Y0 = E.paletaBajo / 100 - E.knuroAlto / 100, Z0 = E.paletaFrente / 100 - Z_PARED;   // canto bajo de la paleta (cara de empuje), local
+      const L = E.paletaLargo / 100, H = E.paletaAlto / 100, INC = E.expulsorInclina * D2R;
+      const pon = (g, pieza, mat, x, y, z, grupo = knuro) => { const o = at(part(g, mat, { edges: 35, outline: false }), x, y, z); o.userData.pieza = pieza; grupo.add(o); return o; };
+      const caja = (dx, dy, dz) => new THREE.BoxGeometry(dx, dy, dz);
+      const barra = (r, z0, z1) => new THREE.CylinderGeometry(r, r, z1 - z0, 20).rotateX(Math.PI / 2).translate(0, 0, (z0 + z1) / 2);
+      const redondo = (P, w, y0, y1, r) => {                                    // rectángulo de esquinas redondeadas en (x, y)
+        P.moveTo(-w / 2 + r, y0); P.lineTo(w / 2 - r, y0); P.quadraticCurveTo(w / 2, y0, w / 2, y0 + r); P.lineTo(w / 2, y1 - r);
+        P.quadraticCurveTo(w / 2, y1, w / 2 - r, y1); P.lineTo(-w / 2 + r, y1); P.quadraticCurveTo(-w / 2, y1, -w / 2, y1 - r);
+        P.lineTo(-w / 2, y0 + r); P.quadraticCurveTo(-w / 2, y0, -w / 2 + r, y0); return P;
+      };
+      // inox pulido: metal con un entorno propio (franjas claras y oscuras) para que brille distinto de la pared pintada
+      const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
+      const cx2 = cv.getContext('2d'), gr = cx2.createLinearGradient(0, 0, 256, 0);
+      for (let i = 0; i <= 24; i++) gr.addColorStop(i / 24, i % 2 ? '#7b8596' : '#ffffff');           // franjas angostas: que se vean en la chapa plana
+      cx2.fillStyle = gr; cx2.fillRect(0, 0, 256, 128);
+      const entorno = new THREE.CanvasTexture(cv); entorno.mapping = THREE.EquirectangularReflectionMapping; entorno.colorSpace = THREE.SRGBColorSpace;
+      const INOX = new THREE.MeshStandardMaterial({ color: '#e4e8ee', metalness: 1, roughness: 0.1, envMap: entorno, envMapIntensity: 1.15, side: THREE.DoubleSide });
+      // paleta 999 9002: silueta rectificada del video (232722000 s 38): cantos de abajo casi vivos, los dos de arriba muy
+      // redondeados, canto curvo (rollo) en todo el contorno; gira sobre su canto bajo (el superior queda hacia la pared)
+      const silueta = (d) => {                                                   // contorno en (x, h), retraído d
+        const P = new THREE.Shape(), a = -L / 2 + d, b = L / 2 - d, y0 = d, y1 = H - d, rx = 0.7 - d, ry = 0.58 - d, r = 0.13 - d / 2;
+        P.moveTo(a + r, y0); P.lineTo(b - r, y0); P.quadraticCurveTo(b, y0, b, y0 + r);
+        P.lineTo(b + 0.02, y1 - ry); P.bezierCurveTo(b + 0.01, y1 - ry * 0.4, b - rx * 0.35, y1, b - rx, y1);
+        P.lineTo(a + rx, y1); P.bezierCurveTo(a + rx * 0.35, y1, a - 0.01, y1 - ry * 0.4, a - 0.02, y1 - ry);
+        P.lineTo(a, y0 + r); P.quadraticCurveTo(a, y0, a + r, y0); return P;
+      };
+      const pal = new THREE.Group(); pal.position.set(0, Y0, Z0); pal.rotation.x = -INC; knuroMovil.add(pal);
+      pon(new THREE.ExtrudeGeometry(silueta(0.03), { depth: 0.04, bevelEnabled: false, curveSegments: 16 }).translate(0, 0, -0.04), 'paleta 999 9002', INOX, 0, 0, 0, pal);
+      const borde = silueta(0.035).getSpacedPoints(160).slice(0, -1).map((p) => new THREE.Vector3(p.x, p.y, -0.035));
+      pon(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(borde, true), 240, 0.032, 10, true), 'canto de la paleta', M.alloy, 0, 0, 0, pal);
+      // bloque en cuña detrás de la paleta (999 9002): cara de atrás vertical (donde atornillan vástago y varillas), cara de
+      // adelante apoyada en la chapa inclinada, extremos achaflanados
+      const zPlaca = (y) => Z0 - (y - Y0) * Math.tan(INC) - 0.04 / Math.cos(INC);       // cara trasera de la chapa a la altura y
+      const ZB = 2.12;                                                              // cara de atrás del bloque, en reposo
+      const cuna = new THREE.BoxGeometry(1, 1, 1), cp = cuna.attributes.position;
+      for (let i = 0; i < cp.count; i++) {
+        const x = cp.getX(i), y = cp.getY(i), frente = cp.getZ(i) > 0, yy = y * (frente ? 0.62 : 0.48);
+        cp.setXYZ(i, x * (frente ? 1.4 : 1.0), yy, frente ? zPlaca(yy) + 0.005 : ZB);
       }
-      knuro.add(marco); knuroMovil.add(marcoMovil); knuro.add(knuroMovil);
-      knuro.position.set(X_SALE + E.knuroCorrido / 100, FISH_Y + E.knuroAlto / 100, Z_PARED + 0.45 * F);   // caja de la brida (45·F mm) apoyada en la cara de la caja
+      cuna.computeVertexNormals();
+      pon(cuna, 'bloque en cuña 999 9002', M.alloy, 0, 0, 0, knuroMovil);
+      // soporte de guías 999 1016 (lámina p123 y video): jaula calada; arriba y abajo 2 ranuras largas + 2 ventanas, a los
+      // lados 1 ranura larga + 1 ventana (estampado «999 1018» en planta). Mira a lo largo de z, de la pared a la paleta.
+      const Z_BASE = 0.05, Z_FONDO = -0.34, ZF = 2.0, AN = 1.08, AL = 0.64, T = 0.07;   // cara de la pared (local), fondo de la caja, fin, ancho, alto
+      const rr = (P, x0, x1, y0, y1, r) => { P.moveTo(x0 + r, y0); P.lineTo(x1 - r, y0); P.quadraticCurveTo(x1, y0, x1, y0 + r); P.lineTo(x1, y1 - r); P.quadraticCurveTo(x1, y1, x1 - r, y1); P.lineTo(x0 + r, y1); P.quadraticCurveTo(x0, y1, x0, y1 - r); P.lineTo(x0, y0 + r); P.quadraticCurveTo(x0, y0, x0 + r, y0); return P; };
+      const ext = (S, d) => new THREE.ExtrudeGeometry(S, { depth: d, bevelEnabled: false, curveSegments: 6 });
+      const Za = Z_FONDO + 0.1, Zv = ZF - 0.56;                                    // inicio y separación ranura/ventana
+      const tapa = rr(new THREE.Shape(), -AN / 2, AN / 2, Za, ZF, 0.05);         // (x, z)
+      for (const s of [-1, 1]) tapa.holes.push(rr(new THREE.Path(), s * 0.27 - 0.17, s * 0.27 + 0.17, Za + 0.18, Zv, 0.09), rr(new THREE.Path(), s * 0.27 - 0.17, s * 0.27 + 0.17, Zv + 0.1, ZF - 0.12, 0.09));
+      const lado = rr(new THREE.Shape(), Za, ZF, -AL / 2 + T, AL / 2 - T, 0.01);  // (z, y)
+      lado.holes.push(rr(new THREE.Path(), Za + 0.18, Zv, -0.18, 0.18, 0.09), rr(new THREE.Path(), Zv + 0.1, ZF - 0.12, -0.18, 0.18, 0.09));
+      const tapaG = ext(tapa, T).rotateX(Math.PI / 2), ladoG = ext(lado, T).rotateY(-Math.PI / 2);
+      pon(tapaG, 'soporte de guías 999 1016', M.steel, 0, AL / 2, 0); pon(tapaG, 'soporte de guías 999 1016', M.steel, 0, -AL / 2 + T, 0);
+      for (const x of [AN / 2, -AN / 2 + T]) pon(ladoG, 'soporte de guías 999 1016', M.steel, x, 0, 0);
+      const extremo = rr(new THREE.Shape(), -AN / 2 + T, AN / 2 - T, -AL / 2 + T, AL / 2 - T, 0.01);
+      for (const x of [-0.27, 0, 0.27]) { const h = new THREE.Path(); h.absarc(x, 0, x ? 0.168 : 0.08, 0, Math.PI * 2, true); extremo.holes.push(h); }
+      pon(ext(extremo, 0.09), 'soporte de guías 999 1016', M.steel, 0, 0, ZF - 0.09);
+      for (const x of [-0.42, 0.42]) for (const y of [-0.22, 0.22]) pon(caja(0.1, 0.07, Za - Z_FONDO), 'oreja del soporte', M.steel, x, y, (Za + Z_FONDO) / 2);
+      // 2 casquillos 999 1018 (con collar) y 2 varillas guía 999 1017; el vástago del cilindro 999 0566 va aparte, al centro
+      const tubo = (r, ri, z0, z1) => { const s = new THREE.Shape(); s.absarc(0, 0, r, 0, Math.PI * 2, false); const h = new THREE.Path(); h.absarc(0, 0, ri, 0, Math.PI * 2, true); s.holes.push(h); return ext(s, z1 - z0).translate(0, 0, z0); };
+      const BUJE = toon('#f2f2ec');
+      for (const x of [-0.27, 0.27]) {
+        pon(tubo(0.165, 0.101, ZF - 0.5, ZF), 'casquillo 999 1018', BUJE, x, 0, 0);
+        pon(tubo(0.185, 0.101, ZF, ZF + 0.04), 'casquillo 999 1018', BUJE, x, 0, 0);
+        pon(barra(0.1, -0.5, ZB), 'varilla guía 999 1017', INOX, x, 0, 0, knuroMovil);
+        pon(barra(0.13, ZB - 0.07, ZB), 'cuello de varilla', M.alloy, x, 0, 0, knuroMovil);
+      }
+      pon(barra(0.062, -2.4, ZB), 'vástago del cilindro 999 0566', INOX, 0, 0, 0, knuroMovil);
+      pon(new THREE.CylinderGeometry(0.095, 0.095, 0.07, 6).rotateX(Math.PI / 2), 'tuerca del vástago', M.alloy, 0, 0, ZB - 0.04, knuroMovil);
+      // base de pared 999 1045: caja con brida atornillada (10 tornillos), abertura rectangular y paso del vástago y varillas
+      const brida = rr(new THREE.Shape(), -1.25, 1.25, -0.87, 0.87, 0.05);
+      brida.holes.push(rr(new THREE.Path(), -0.87, 0.87, -0.62, 0.62, 0.07));
+      pon(ext(brida, 0.09), 'base de pared 999 1045', M.alloy, 0, 0, Z_BASE);
+      // caja hundida en la pared (cuatro costados y fondo, donde apoya el soporte) y cilindro 999 0566 por detrás
+      const costados = rr(new THREE.Shape(), -0.93, 0.93, -0.68, 0.68, 0.09);
+      costados.holes.push(rr(new THREE.Path(), -0.87, 0.87, -0.62, 0.62, 0.07));
+      pon(ext(costados, Z_BASE - Z_FONDO), 'base de pared 999 1045', toon('#8b94a2'), 0, 0, Z_FONDO);
+      const fondo = rr(new THREE.Shape(), -0.93, 0.93, -0.68, 0.68, 0.09);
+      for (const x of [-0.27, 0, 0.27]) { const h = new THREE.Path(); h.absarc(x, 0, x ? 0.102 : 0.064, 0, Math.PI * 2, true); fondo.holes.push(h); }
+      pon(ext(fondo, 0.06), 'base de pared 999 1045', toon('#6b7482'), 0, 0, Z_FONDO - 0.06);
+      pon(tubo(0.18, 0.064, -2.55, Z_FONDO - 0.06), 'cilindro neumático 999 0566', M.steel, 0, 0, 0);
+      pon(barra(0.2, -2.7, -2.55), 'culata del cilindro', M.alloy, 0, 0, 0);
+      for (const [x, y] of [[-1.05, 0.745], [-0.34, 0.745], [0.34, 0.745], [1.05, 0.745], [-1.05, -0.745], [-0.34, -0.745], [0.34, -0.745], [1.05, -0.745], [-1.06, 0], [1.06, 0]]) {
+        pon(barra(0.065, Z_BASE + 0.09, Z_BASE + 0.15), 'tornillo', M.alloy, x, y, 0);
+        pon(new THREE.CylinderGeometry(0.03, 0.03, 0.004, 6).rotateX(Math.PI / 2), 'tornillo', M.dark, x, y, Z_BASE + 0.152);
+      }
+      knuro.add(knuroMovil);
+      caraKnuro = Z0;
     }
     // Original BAADER 142 (Fig. 94, 1425703000): soporte 4, brazos 1 y 2, bastidor 7 y chapaletas 16/30. Medidas de esquema.
     const orig = new THREE.Group(), osc = new THREE.Group(), chapa = new THREE.Group(), ZP_O = FISH_Z - 0.75;
@@ -776,6 +845,7 @@ export default {
       // las ruedas no vuelven atrás cuando el ciclo reinicia: se cuentan las vueltas
       if (phiAntes !== null && Math.abs(phi - phiAntes) > 180) vueltas += phi < phiAntes ? 1 : -1;
       phiAntes = phi;
+      if (st.expC != null) carrera = st.expC;                          // ?c= en el visor: carrera fija
       knuroMovil.position.z = carrera * E.expulsorCarrera / 100;
       osc.rotation.x = -carrera * E.expulsorGiro * D2R;
       chapa.rotation.x = -carrera * 0.25;

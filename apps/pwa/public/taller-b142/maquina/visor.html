@@ -636,6 +636,64 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   if (INFO[o.userData.id]) abrir(o.userData.id);
 });
 
+// Abertura de la base del Knuro (999 1045) en la chapa frontal de la caja, para que su caja hundida se vea. Con el expulsador
+// Original la abertura queda tapada por un parche que va con él.
+{
+  const kn = exModel.expulsor.knuro; scene.updateMatrixWorld(true);
+  for (const m of [...bas.children]) {
+    if (!m.isMesh || m.material.color.getHex() !== INOX) continue;
+    const p = m.geometry.parameters, hw = p.width / 2, hh = p.height / 2;
+    if (p.depth > p.height) continue;
+    const bb = new THREE.Box2();
+    for (const [x, y] of [[-0.94, -0.69], [0.94, 0.69]]) { const v = m.worldToLocal(kn.localToWorld(new THREE.Vector3(x, y, 0.05))); if (Math.abs(v.z) > 3 * p.depth + 1) bb.makeEmpty(); bb.expandByPoint(new THREE.Vector2(v.x, v.y)); }
+    const x0 = Math.max(bb.min.x, -hw + 0.1), x1 = Math.min(bb.max.x, hw - 0.1), y0 = Math.max(bb.min.y, -hh + 0.1), y1 = Math.min(bb.max.y, hh - 0.1);
+    if (x1 <= x0 || y1 <= y0) continue;
+    const sh = new THREE.Shape().moveTo(-hw, -hh).lineTo(hw, -hh).lineTo(hw, hh).lineTo(-hw, hh);
+    sh.holes.push(new THREE.Path().moveTo(x0, y0).lineTo(x0, y1).lineTo(x1, y1).lineTo(x1, y0));
+    const nueva = malla(bas, new THREE.ExtrudeGeometry(sh, { depth: p.depth, bevelEnabled: false }).translate(0, 0, -p.depth / 2), INOX, 40);
+    nueva.position.copy(m.position);
+    const parche = malla(bas, new THREE.BoxGeometry(x1 - x0, y1 - y0, p.depth), INOX, 40);
+    parche.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0).add(m.position);
+    exModel.expulsor.orig.attach(parche);
+    bas.remove(m);
+  }
+}
+
+// ── ?vista=expulsor[&c=0..1][&phi=°][&ver=front|top]: cámara en perspectiva de cerca en el expulsador, como en la cámara lenta
+let pcam = null;
+{
+  const q = new URLSearchParams(location.search);
+  if (q.has('c')) exState.expC = Math.min(1, Math.max(0, +q.get('c') || 0));
+  if (q.get('vista') === 'expulsor') {
+    if (q.has('phi')) exState.phi[0] = +q.get('phi');
+    exModel.setLayer('fish', false);
+    for (const t of tapas) t.meta = t.t = 1;                 // tapas abiertas
+    exModel.pose(exState.theta, 0, exState);
+    for (const el of document.querySelectorAll('header, footer, #pins, #mover, #bMover, #ficha, #senalar, body > button')) el.style.display = 'none';
+    scene.updateMatrixWorld(true);
+    grupos['1'].obj.traverse((o) => { if (!o.isMesh) return; const t = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); if (t.x < 40 && t.z < 40 && t.y > 400) o.visible = false; });   // el poste delantero tapa la ventana
+    const kn = exModel.expulsor.knuro, par = kn.parent;
+    const w0 = par.localToWorld(kn.position.clone());
+    const eje = (x, y, z) => par.localToWorld(kn.position.clone().add(new THREE.Vector3(x, y, z))).sub(w0);   // en mundo, por unidad de modelo
+    const wz = eje(0, 0, 1), wy = eje(0, 1, 0), u = wz.length();                                          // wz: de la pared al frente
+    const wd = new THREE.Vector3().crossVectors(wy, wz).normalize().multiplyScalar(u);                    // a lo largo de la cadena
+    const pt = (d, y, z) => w0.clone().addScaledVector(wd, d).addScaledVector(wy, y).addScaledVector(wz, z);
+    pcam = new THREE.PerspectiveCamera(+q.get('fov') || 44, innerWidth / innerHeight, u * 0.3, u * 400);
+    const n = (k, v) => (q.has(k) ? +q.get(k) : v);
+    const ver = q.get('ver');
+    if (ver === 'top') { pcam.position.copy(pt(0, 9, 2.4)); pcam.up.copy(wz).normalize().negate(); pcam.lookAt(pt(0, -1, 2.4)); pcam.near = u * 2; }
+    else {
+      pcam.position.copy(pt(n('d', -5.6), n('y', 0.3), n('z', 2.9)));
+      pcam.up.copy(wy).normalize();
+      pcam.lookAt(pt(0, n('ty', -0.2), n('tz', 2.0)));
+      pcam.near = u * n('near', 2.8);
+    }
+    pcam.updateProjectionMatrix();
+    addEventListener('resize', () => { pcam.aspect = innerWidth / innerHeight; pcam.updateProjectionMatrix(); });
+    window.__exp = { THREE, scene, pcam, exModel, exState, tapas };
+  }
+}
+
 let antes = performance.now();
 (await import('./senalar.js')).senalar({ THREE, scene, camara: cam, canvas: renderer.domElement, INFO });
 renderer.setAnimationLoop((ahora) => {
@@ -656,7 +714,7 @@ renderer.setAnimationLoop((ahora) => {
     cam.position.lerp(vista.pos, k); ctl.target.lerp(vista.t, k); alto += (vista.alto - alto) * k; encuadrar();
     if (cam.position.distanceTo(vista.pos) < .5) vista = null;
   }
-  ctl.update(); renderer.render(scene, cam);
+  ctl.update(); renderer.render(scene, pcam || cam);
   const quieta = !vista && cam.position.clone().sub(ctl.target).normalize().distanceTo(ISO) < .002;
   const img = $('calco');
   img.style.display = calco && quieta ? 'block' : 'none';

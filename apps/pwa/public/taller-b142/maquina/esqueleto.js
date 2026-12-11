@@ -69,17 +69,24 @@ const COTAS = {
   mordazaGiro: [60, 'estimado'], levaRectaInicio: [6, 'estimado'], levaRampa: [1.5, 'estimado'],
   // Expulsador (manual 498, 10.6 y dib. 10): empuja el pescado fuera de los prismas justo antes de la curva motriz.
   // Knuro: cilindro CRDSNU-32-100 (carrera 100), brida en la cara de la caja. Original (Fig. 94): brazos oscilantes del poste.
-  // knuroEscala: factor del resto del Knuro (todo salvo el cilindro) respecto del modelo de la ronda 3: el vástago Ø12 mide
-  // 34-35 px en la lámina p123 y el modelo lo proyectaba en 28,5 px (va en taller-3d/pusher-knuro/gen_pusher.py, F).
-  // knuroAlto: eje del Knuro sobre el eje del pescado, para que el canto bajo de la placa (54 mm bajo el eje) pase 5 mm sobre
-  // las grapas de cola del carro. expulsorLargo: chapaletas 16/30 de la Fig. 94 hoja 03, medidas con el eje 17 (Ø16 = 25 px a
-  // 200 ppp; la chapaleta 30 mide 578 px sobre el eje isométrico: 578 / 0,816 / 1,57 ≈ 450). chapaletaSobreEje: canto bajo de
-  // las chapaletas sobre el eje del pescado. knuroCorrido: el Knuro va 50 mm hacia la rueda loca para que la placa, a toda
-  // carrera, no alcance las grapas 15/16 del carro que entra en la curva (chequeo de choques v19) (mismo criterio que la placa del Knuro). Golpe: de 0 a golpeEmpuje eslabones
+  // Knuro rehecho con los videos de planta (11-12). paletaLargo: ≈ 6 prismas (1 cada 70 mm, ±40) en IMG_5368 s 40, donde
+  // además se ven 165 px de alto contra 572 de largo (alto aparente ≥ 0,29 del largo, visto en escorzo). En la cámara lenta
+  // (142 antigua) el canto cercano de la paleta mide 255-295 px contra ≈ 225 px de carrera (cuadros a 800 px de ancho):
+  // alto / carrera ≈ 1,1 con la perspectiva del visor. carrera: del canto bajo en reposo al borde opuesto de los prismas
+  // (z 254 a 420); 200 para que el canto bajo, ya metido en la V, termine pasado el ala lejana.
+  // paletaBajo/knuroAlto: el canto bajo pasa sobre las alas de los prismas (65,8 mm bajo el vástago, medido en el modelo): no las corta. La lámina dice cilindro CRDSNU-32-100 (carrera 100): NO cuadra; confirmar en planta la placa del cilindro.
+  // paletaFrente: canto bajo de la cara de empuje en z del modelo, justo fuera de los prismas. paletaBajo: canto bajo sobre
+  // el eje del pescado. knuroAlto: eje del vástago sobre el eje del pescado (cerca de media altura de la paleta). knuroCorrido: centro
+  // de la paleta respecto del pescado al salir. horquillaLargo: desde la pared hasta justo detrás de la paleta en reposo.
+  // chapaletaSobreEje (Original): canto bajo de las chapaletas sobre el eje del pescado. Golpe: de 0 a golpeEmpuje eslabones
   // después de soltar el pescado, vuelve entre golpeVuelta0 y golpeVuelta1.
-  expulsorCarrera: [100, 'catálogo'], expulsorBrazo: [300, 'estimado'], expulsorGiro: [22, 'estimado'], expulsorLargo: [450, 'lámina'],
-  knuroEscala: [0.83, 'estimado'], knuroAlto: [44, 'estimado'], knuroCorrido: [-50, 'estimado'], chapaletaSobreEje: [-10, 'estimado'],
+  expulsorCarrera: [200, 'estimado'], expulsorBrazo: [300, 'estimado'], expulsorGiro: [22, 'estimado'], expulsorLargo: [450, 'lámina'],
+  paletaLargo: [440, 'estimado'], paletaAlto: [180, 'estimado'], paletaBorde: [12, 'estimado'], paletaFrente: [245, 'estimado'],
+  paletaBajo: [-43, 'estimado'], horquillaLargo: [205, 'estimado'],
+  knuroAlto: [42, 'estimado'], knuroCorrido: [-50, 'estimado'], chapaletaSobreEje: [-10, 'estimado'],
   golpeEmpuje: [2, 'estimado'], golpeVuelta0: [3, 'estimado'], golpeVuelta1: [5.5, 'estimado'],
+  // inclinación de reposo de la paleta del Knuro (grados; borde superior hacia la pared). Video: expulsor_camara_lenta.jpg.
+  expulsorInclina: [20, 'estimado'],
   // Cinta exterior (equipo especial del manual), volumen simple: borde interior desde la cadena, ancho y caída.
   cintaDesdeCadena: [120, 'estimado'], cintaAncho: [350, 'estimado'], cintaCaida: [320, 'estimado'],
 };
