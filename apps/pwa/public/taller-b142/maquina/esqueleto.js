@@ -60,11 +60,26 @@ const COTAS = {
   ruedaCadenaDientes: [25, 'catálogo'], ruedaCadenaA: [445, 'estimado'], viaCadenaLargo: [2392.5, 'catálogo'],
   // Levas pos. 2 y 3 (Fig. 146) en el extremo expulsador, y guías del retorno: radios y separación sin acotar.
   levaR0: [65, 'estimado'], levaR1: [94, 'estimado'], levaB: [68, 'lámina'], guiaRetornoB: [32, 'estimado'],
-  // Apertura de las mordazas 45/46: rodillos de las levas 21/22 (Fig. 149) sobre las curvas 2/3 (Fig. 146). Recorrido sin acotar.
-  mordazaGiro: [22, 'estimado'], mordazaAbre: [12, 'estimado'],
+  // Apertura de las grapas de cola 45/46 (Fig. 149): giran con su excéntrico 20 alrededor del eje vertical de este, movidas por
+  // las palancas 21/22 y sus rodillos 10 (radio 28,2 mm del eje) que corren por un tramo RECTO de leva antes de la curva motriz
+  // (las curvas 2/3 de la Fig. 146 lo siguen en la media vuelta). Giro puro, sin deslizar el eje (el 20 pasa por un casquillo de
+  // la 42). Las dos giran en el MISMO sentido (tijera); en espejo la 45 se mete en la 46. Separación mínima entre las mallas
+  // 45 y 46 según el giro (medida en carro-b142-geo.js): 22° → 13,7 mm, 45° → 34,1 mm, 60° → 40,5 mm, 90° → 54,6 mm.
+  // levaRectaInicio: eslabones antes de la curva donde empieza la rampa; levaRampa: eslabones que dura la rampa. Sin acotar.
+  mordazaGiro: [60, 'estimado'], levaRectaInicio: [6, 'estimado'], levaRampa: [1.5, 'estimado'],
   // Expulsador (manual 498, 10.6 y dib. 10): empuja el pescado fuera de los prismas justo antes de la curva motriz.
   // Knuro: cilindro CRDSNU-32-100 (carrera 100), brida en la cara de la caja. Original (Fig. 94): brazos oscilantes del poste.
-  expulsorCarrera: [100, 'catálogo'], expulsorBrazo: [300, 'estimado'], expulsorGiro: [22, 'estimado'], expulsorLargo: [600, 'estimado'],
+  // knuroEscala: factor del resto del Knuro (todo salvo el cilindro) respecto del modelo de la ronda 3: el vástago Ø12 mide
+  // 34-35 px en la lámina p123 y el modelo lo proyectaba en 28,5 px (va en taller-3d/pusher-knuro/gen_pusher.py, F).
+  // knuroAlto: eje del Knuro sobre el eje del pescado, para que el canto bajo de la placa (54 mm bajo el eje) pase 5 mm sobre
+  // las grapas de cola del carro. expulsorLargo: chapaletas 16/30 de la Fig. 94 hoja 03, medidas con el eje 17 (Ø16 = 25 px a
+  // 200 ppp; la chapaleta 30 mide 578 px sobre el eje isométrico: 578 / 0,816 / 1,57 ≈ 450). chapaletaSobreEje: canto bajo de
+  // las chapaletas sobre el eje del pescado. knuroCorrido: el Knuro va 50 mm hacia la rueda loca para que la placa, a toda
+  // carrera, no alcance las grapas 15/16 del carro que entra en la curva (chequeo de choques v19) (mismo criterio que la placa del Knuro). Golpe: de 0 a golpeEmpuje eslabones
+  // después de soltar el pescado, vuelve entre golpeVuelta0 y golpeVuelta1.
+  expulsorCarrera: [100, 'catálogo'], expulsorBrazo: [300, 'estimado'], expulsorGiro: [22, 'estimado'], expulsorLargo: [450, 'lámina'],
+  knuroEscala: [0.83, 'estimado'], knuroAlto: [44, 'estimado'], knuroCorrido: [-50, 'estimado'], chapaletaSobreEje: [-10, 'estimado'],
+  golpeEmpuje: [2, 'estimado'], golpeVuelta0: [3, 'estimado'], golpeVuelta1: [5.5, 'estimado'],
   // Cinta exterior (equipo especial del manual), volumen simple: borde interior desde la cadena, ancho y caída.
   cintaDesdeCadena: [120, 'estimado'], cintaAncho: [350, 'estimado'], cintaCaida: [320, 'estimado'],
 };

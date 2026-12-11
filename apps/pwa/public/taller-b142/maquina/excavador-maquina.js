@@ -28,7 +28,7 @@ import { excPart, excFrame, excPoint, subKeys } from '../js/piezas/excavador.js'
 import { carroPart, LAYOUT as CARRO_LAYOUT } from '../js/piezas/carro-b142.js';
 import { fichaCarro } from '../js/catalogo.js';
 import { E } from './esqueleto.js';
-import KNURO from './knuro-pusher-geo.js';   // copia de taller-3d/pusher-knuro/out (gen_pusher.py)
+import KNURO from './knuro-pusher-geo.v19.js';   // copia de taller-3d/pusher-knuro/out (gen_pusher.py, v19: escala 0,83 y cuña)
 
 // ---------- geometría del mecanismo (plano XY; Z = hacia el lado del pescado) ----------
 const O = [0, 3.0];               // eje del soporte (Fig. 81 pos. 5)
@@ -631,36 +631,53 @@ export default {
     const expG = new THREE.Group(); expG.userData.id = '12'; root.add(expG);
     // Knuro: marco de su lámina X = b, Y = alto, Z = a (+ hacia la placa). Aquí Z empuja hacia el frente y los 700 van a lo largo.
     const knuro = new THREE.Group(), knuroMovil = new THREE.Group();
+    let caraKnuro = 0, caraOrigEn = null;                                         // a de la cara de la placa (unidades), en reposo
     {
       const dec = (t) => { const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Float32Array(u.buffer); };
       const marco = new THREE.Group();
       marco.rotation.z = Math.PI / 2; marco.scale.set(-0.01, 0.01, 0.01);
-      const puestas = [['k0566', 0, 0, -33, M.steel], ['f1045', 0, 0, 0, toon('#c9463d')], ['g1016', 0, 0, 0, toon('#d8b93a')], ['c1018', -35, 0, 114, M.dark], ['c1018', 35, 0, 114, M.dark],
-        ['v1017', -35, 0, 15, M.alloy, true], ['v1017', 35, 0, 15, M.alloy, true], ['p9002', 0, 0, 245, toon('#c3c9d2'), true]];
+      // posiciones montadas en mm del marco de la lámina (taller-3d/pusher-knuro/out/layout.json, ya con la escala F)
+      const F = E.knuroEscala, A_CIL = -33 * F;
+      const puestas = [['k0566', 0, 0, A_CIL, M.steel], ['f1045', 0, 0, 0, toon('#c9463d')], ['g1016', 0, 0, 0, toon('#d8b93a')],
+        ['c1018', -35 * F, 0, 114 * F, M.dark], ['c1018', 35 * F, 0, 114 * F, M.dark],
+        ['k0566v', 0, 0, A_CIL, M.steel, true], ['v1017', -35 * F, 0, 15 * F, M.alloy, true], ['v1017', 35 * F, 0, 15 * F, M.alloy, true],
+        ['p9002', 0, 0, 245 * F, toon('#c3c9d2'), true]];
       const marcoMovil = marco.clone();
       for (const [n, x, y, z, mat, movil] of puestas) {
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.BufferAttribute(dec(KNURO[n].p), 3));
         geo.setAttribute('normal', new THREE.BufferAttribute(dec(KNURO[n].n), 3));
-        (movil ? marcoMovil : marco).add(at(part(geo, mat, { edges: 35, outline: false }), x, y, z));
+        const o = at(part(geo, mat, { edges: 35, outline: false }), x, y, z);
+        o.userData.pieza = n;
+        if (n === 'p9002') { geo.computeBoundingBox(); caraKnuro = (z + geo.boundingBox.max.z) / 100; }
+        (movil ? marcoMovil : marco).add(o);
       }
-      marcoMovil.add(at(part(new THREE.CylinderGeometry(6, 6, 110, 16).rotateX(Math.PI / 2), M.steel), 0, 0, 200));   // vástago a la vista al salir
       knuro.add(marco); knuroMovil.add(marcoMovil); knuro.add(knuroMovil);
-      knuro.position.set(X_SALE, FISH_Y, Z_PARED + 0.45);        // brida (45 mm) apoyada en la cara de la caja
+      knuro.position.set(X_SALE + E.knuroCorrido / 100, FISH_Y + E.knuroAlto / 100, Z_PARED + 0.45 * F);   // caja de la brida (45·F mm) apoyada en la cara de la caja
     }
     // Original BAADER 142 (Fig. 94, 1425703000): soporte 4, brazos 1 y 2, bastidor 7 y chapaletas 16/30. Medidas de esquema.
-    const orig = new THREE.Group(), osc = new THREE.Group(), chapa = new THREE.Group();
+    const orig = new THREE.Group(), osc = new THREE.Group(), chapa = new THREE.Group(), ZP_O = FISH_Z - 0.75;
     {
-      const B = E.expulsorBrazo / 100, L = E.expulsorLargo / 100, ZP = FISH_Z - 0.75;
+      const B = E.expulsorBrazo / 100, L = E.expulsorLargo / 100, ZP = ZP_O;
       orig.position.set(X_SALE, FISH_Y + B, ZP);
-      for (const sx of [-1.6, 1.6]) {
-        osc.add(at(part(new THREE.BoxGeometry(0.25, B, 0.2), M.alloy), sx, -B / 2, 0));
-        orig.add(at(part(zCyl(0.1, ZP - Z_PARED), M.steel), sx, 0, -(ZP - Z_PARED) / 2));   // ejes 3 hasta la caja
+      const nom = (o, n) => { o.userData.pieza = n; return o; };
+      const SX = L / 2 + 0.2;                                                                  // brazos por fuera de las chapaletas
+      for (const sx of [-SX, SX]) {
+        osc.add(nom(at(part(new THREE.BoxGeometry(0.25, B, 0.2), M.alloy), sx, -B / 2, 0), 'brazo 1/2'));
+        orig.add(nom(at(part(zCyl(0.1, ZP - Z_PARED), M.steel), sx, 0, -(ZP - Z_PARED) / 2), 'eje3'));   // ejes 3 hasta la caja
       }
-      orig.add(at(part(new THREE.BoxGeometry(3.8, 0.55, 0.35), M.steel), 0, 0.1, -0.1));     // soporte 4
-      osc.add(at(part(new THREE.BoxGeometry(3.45, 0.3, 0.25), M.alloy), 0, -B + 0.35, 0));  // bastidor 7
-      chapa.position.set(0, -B + 0.2, 0.12);
-      chapa.add(at(part(new THREE.BoxGeometry(L, 0.9, 0.04), M.steel), 0, -0.25, 0.03));     // chapaleta 16 / 30
+      orig.add(nom(at(part(new THREE.BoxGeometry(2 * SX + 0.35, 0.55, 0.35), M.steel), 0, 0.1, -0.1), 'soporte 4'));
+      // chapaletas 16/30 (450 mm, Fig. 94) de 0,9 de alto con su canto bajo en chapaletaSobreEje; el bastidor 7 encima
+      const yBajo = E.chapaletaSobreEje / 100 - B;                                             // canto bajo, desde el eje de giro
+      chapa.position.set(0, yBajo + 0.45, 0.12);
+      chapa.add(nom(at(part(new THREE.BoxGeometry(L, 0.9, 0.04), M.steel), 0, 0, 0.03), 'chapaleta 16/30'));
+      osc.add(nom(at(part(new THREE.BoxGeometry(2 * SX, 0.3, 0.25), M.alloy), 0, yBajo + 1.05, 0), 'bastidor 7'));
+      // cara de la chapaleta en su canto bajo para la carrera c: giro g del brazo y β de la chapaleta sobre el eje 17
+      caraOrigEn = (c) => {
+        const g = c * E.expulsorGiro * D2R, be = c * 0.25, yq = -0.45 * Math.cos(be) + 0.05 * Math.sin(be), zq = 0.45 * Math.sin(be) + 0.05 * Math.cos(be);
+        const y = yBajo + 0.45 + yq, z = 0.12 + zq;
+        return ZP + Math.max(-y * Math.sin(g) + z * Math.cos(g), -(yBajo + 0.9) * Math.sin(g) + 0.17 * Math.cos(g)) + 0.002;
+      };
       osc.add(chapa); orig.add(osc);
     }
     expG.add(knuro, orig);
@@ -671,7 +688,41 @@ export default {
     cinta.add(at(part(new THREE.BoxGeometry(9, 0.12, ANCHO), M.dark), X_SALE, Y_CINTA - 0.06, Z_CINTA + ANCHO / 2));
     for (const s of [0, ANCHO]) cinta.add(at(part(new THREE.BoxGeometry(9, 0.5, 0.08), M.alloy), X_SALE, Y_CINTA - 0.2, Z_CINTA + s));
     root.add(cinta);
-    let pescadoOn = true, vueltas = 0, phiAntes = null;
+    let pescadoOn = true, vueltas = 0, phiAntes = null, expulsorAct = 'knuro';
+    // apertura de las grapas de cola: rampa del tramo recto de leva, cierra al terminar la media vuelta
+    const abreEn = (uCarro) => smooth(CT - E.levaRectaInicio, CT - E.levaRectaInicio + E.levaRampa, uCarro) * (1 - smooth(CT + Z / 2 - 1, CT + Z / 2 + 2, uCarro));
+    // cara del expulsor (z del modelo) para una carrera c de 0 a 1: placa del Knuro o chapaletas del Original
+    fishGeo.computeBoundingBox();
+    const FISH_ANCHO = fishGeo.boundingBox.max.z - fishGeo.boundingBox.min.z;   // ancho del pescado (de través)
+    const caraEn = (c) => expulsorAct === 'knuro' ? knuro.position.z + caraKnuro + c * E.expulsorCarrera / 100
+      : caraOrigEn(c);
+    // tramo recto de leva (pos. 2/3 antes de la curva): su cara interior sigue al rodillo 10 de cada palanca 21/22.
+    // Rodillo a (28,17; 0,43) mm del eje del 20 (Fig. 149), r 10,9; carro → modelo en el tramo recto:
+    // x = X_LOCA + uc·PASO + 0,925 − Z/100, y = CH_Y + 0,24 + Y/100, z = FISH_Z + 0,83 − X/100 (X, Y, Z en mm del carro).
+    {
+      const R0 = 28.17, R1 = 0.43, RR = 10.9, ESP = 8, yR = CH_Y + 0.24 - 0.5295;
+      for (const [Xa, sg] of [[43.02, -1], [123.04, 1]]) {
+        const cara = [], fuera = [];
+        for (let k = 0; k <= 40; k++) {
+          const uC = CT - E.levaRectaInicio - 1 + (k / 40) * (E.levaRectaInicio + 1), th = -abreEn(uC) * E.mordazaGiro * D2R;   // mismo giro que el grupo
+          const ox = sg * R0, X = Xa + ox * Math.cos(th) + R1 * Math.sin(th), Zc = 72.11 - ox * Math.sin(th) + R1 * Math.cos(th);
+          const x = X_LOCA + (uC - 2) * PITCH + 0.925 - Zc / 100;
+          cara.push([x, FISH_Z + 0.83 - X / 100]);                    // centro del rodillo; abajo se corre por la normal
+        }
+        const cen = cara.splice(0), off = (k, d) => {                  // punto a distancia d (mm) del centro, por la normal hacia la leva
+          const a = cen[Math.max(0, k - 1)], b = cen[Math.min(cen.length - 1, k + 1)];
+          let nx = -(b[1] - a[1]), nz = b[0] - a[0]; const l = Math.hypot(nx, nz); nx /= l; nz /= l;
+          if (Math.sign(nz) !== -sg) { nx = -nx; nz = -nz; }
+          return [cen[k][0] + nx * d / 100, cen[k][1] + nz * d / 100];
+        };
+        cen.forEach((_, k) => { cara.push(off(k, RR + 0.5)); fuera.push(off(k, RR + 0.5 + ESP)); });
+        const sh = new THREE.Shape(); sh.moveTo(cara[0][0], cara[0][1]);   // (x, z): rotateX(π/2) lleva la y del perfil a z
+        for (const q of cara.slice(1)) sh.lineTo(q[0], q[1]);
+        for (const q of fuera.reverse()) sh.lineTo(q[0], q[1]);
+        const g = new THREE.ExtrudeGeometry(sh, { depth: 0.06, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, yR + 0.03, 0);   // 6 mm de alto: bajo las palancas 21/22
+        const lv = part(g, M.dark); lv.userData.leva = true; lazoG.add(lv);   // leva recta (estimada: la lámina no la acota)
+      }
+    }
     const lazo = { NL, CT, RS, X_MOT, X_LOCA, CH_Y, pathAt, units, motriz, loca };
 
     // ----- pose: todo sale de un solo ángulo (avance del carro) -----
@@ -703,22 +754,22 @@ export default {
         links.forEach((o, i) => poner(o, uc + 1.5 - i, uc + 2.5 - i));
         u.userData.uc = uc;
         // mordazas: abren al llegar a las curvas de leva y cierran al terminar la media vuelta
-        const uCarro = uc + 2, abre = smooth(CT - 4, CT - 1, uCarro) * (1 - smooth(CT + Z / 2 - 1, CT + Z / 2 + 2, uCarro));
-        u.userData.mord.forEach((m, i) => {
-          const s = i === 0 ? -1 : 1;
-          m.rotation.y = s * abre * E.mordazaGiro * D2R;
-          m.position.x = (i === 0 ? 43.02 : 123.04) + s * abre * E.mordazaAbre;
-        });
+        const uCarro = uc + 2, abre = abreEn(uCarro);
+        // giro puro sobre el eje del 20, las dos en el MISMO sentido (tijera): en espejo las puntas iban juntas hacia +a y
+        // la 45 se metía en la 46 entre 10° y 50° (separación 0 mm), por eso no se veían abrir
+        u.userData.mord.forEach((m) => { m.rotation.y = -abre * E.mordazaGiro * D2R; });
         // pescado: sujeto hasta la salida; después lo empuja el expulsador y cae a la cinta exterior
         const t = uc - U_SALE, suelto = u.userData.suelto;
         fishG.visible = pescadoOn && uc < U_SALE;                          // pescado solo en el tramo de trabajo
         suelto.visible = pescadoOn && t >= 0 && t < 14;
+        const golpe = smooth(0, E.golpeEmpuje, t) * (1 - smooth(E.golpeVuelta0, E.golpeVuelta1, t));   // carrera del expulsador: empuja ya suelto
         if (suelto.visible) {
-          const emp = smooth(0, 3, t), cae = smooth(2.2, 6, t), va = smooth(6, 14, t);
-          suelto.position.set(X_SALE + va * 2.5, FISH_Y + (Y_CINTA + 0.35 - FISH_Y) * cae * cae, FISH_Z + emp * 0.8 + cae * (Z_CINTA + ANCHO / 2 - FISH_Z - 0.8));
+          // el pescado va delante de la cara del expulsor (lo empuja la placa o la chapaleta); luego cae a la cinta
+          const zp = FISH_Z + Math.max(0, caraEn(smooth(0, E.golpeEmpuje, t)) + FISH_ANCHO / 2 + 0.01 - FISH_Z);
+          const cae = smooth(E.golpeEmpuje, 6, t), va = smooth(6, 14, t);
+          suelto.position.set(X_SALE + va * 2.5, FISH_Y + (Y_CINTA + 0.35 - FISH_Y) * cae * cae, zp + cae * (Z_CINTA + ANCHO / 2 - zp));
           suelto.rotation.x = cae * Math.PI / 2;                           // cae acostado
         }
-        const golpe = smooth(-1, 2, t) * (1 - smooth(3.5, 7, t));         // carrera del expulsador
         if (golpe > carrera) carrera = golpe;
         if (k === -2) u0 = (xcOf(phi) - k * TRAVEL + CX - X_LOCA) / PITCH;
       }
@@ -738,7 +789,7 @@ export default {
       root,
       pose,
       lazo,
-      setExpulsor(n) { knuro.visible = n === 'knuro'; orig.visible = n === 'original'; },
+      setExpulsor(n) { expulsorAct = n; knuro.visible = n === 'knuro'; orig.visible = n === 'original'; },
       expulsor: { U_SALE, X_SALE, knuro, orig, cinta },
       setLayer(key, on) {
         if (key === 'motor') { root.updateMatrixWorld(true); const bx = new THREE.Box3(); for (const o of [...root.children]) if (o !== drvG && o !== wall && o !== post && bx.setFromObject(o).max.z < -1) drvG.add(o); drvG.visible = on; pulley.visible = on; }

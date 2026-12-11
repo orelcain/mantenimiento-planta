@@ -11,6 +11,13 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Sigue: ...
 ```
 
+## 2026-12-11 · Claude · Taller Baader 142: visor v19
+- Hecho: mordazas en tijera (60°) y expulsador Knuro a escala 0,83 en `/aprendizaje/baader-142/taller`.
+- Archivos: `apps/pwa/public/taller-b142/maquina/` (copia con `scripts/actualizar-taller-b142.mjs`).
+- Verificación: solo estáticos; se revisa en producción tras el deploy.
+- Estado: HECHO
+- Sigue: ajustar el Knuro con los videos de planta (tamaños estimados).
+
 ## 2026-12-10 · claude · Aprendizaje: «Taller Baader 142», visor 3D y avance diario (v4.70.0)
 - Hecho: ficha nueva `/aprendizaje/baader-142/taller` (visor 3D estático + avance por fecha). Visor copiado con `scripts/actualizar-taller-b142.mjs`; sumar un día = bloque en `data/tallerBaader142.ts` + capturas.
 - Archivos: TallerBaader142Page.tsx, tallerBaader142.ts, learningSpecialModules.ts, App.tsx, rutasHerramienta.ts, public/taller-b142/.
