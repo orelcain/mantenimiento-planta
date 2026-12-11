@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1">
 <title>Taller Baader 142</title>
 <script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/addons/" } }</script>
 <style>
@@ -48,10 +48,14 @@
 <body>
 <header>
   <h1>Taller Baader 142</h1>
+  <button id="bExcB">Despiece: motor excavador B</button>
   <button id="bTapas" aria-pressed="false">Abrir tapas</button>
   <button id="bDesp" aria-pressed="false">Sacar partes</button>
   <button id="bPanel" aria-pressed="false">Panel de control</button>
+  <button id="bTraseras" aria-pressed="false">Tapas traseras</button>
+  <button id="bEstr" aria-pressed="false">Estructura transparente</button>
   <button id="bAndar" aria-pressed="false">Andar cadena</button>
+  <button id="bPersp" aria-pressed="true">Perspectiva</button>
   <button id="bCalco" hidden aria-pressed="false">Calcar Fig. 2</button>
   <button id="bExp" title="Cambia el expulsador">Expulsador: Knuro</button>
   <button id="bVista">Vista de la Fig. 2</button>
@@ -90,6 +94,7 @@
 </nav>
 <script type="module">
 import * as THREE from 'three';
+import { lamina } from './lamina.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makeKit } from '../js/kit.js';
 import mech from './excavador-maquina.js';
@@ -97,6 +102,8 @@ import capGeo from './capot-izq-b142-geo.js';   // capot izquierdo B142 (Fig. 11
 import capsGeo from './capots-b142-geo.js';     // capots 31 (Fig. 111) y 25 (Fig. 109): gen_capots.py en taller-3d/capots-b142
 
 import parGeo from './paredes-b142-geo.js';  // paredes pos. 5 y 4 (Fig. 108 hoja 01): gen_paredes.py en taller-3d/paredes-b142
+import { despiece } from './despiece.js';
+import { trasera } from './trasera-b142.js';  // tapas pos. 23 y el accionamiento de la cara trasera
 import { E, TECHO, capots, solidos, CALCE } from './esqueleto.js';   // cotas en mm de bastidor, capots y paredes
 
 // La Fig. 2 es isométrica: un píxel (sx,sy) de la lámina a una profundidad z da el punto 3D exacto.
@@ -305,7 +312,7 @@ function sensorPar(en, g, cub, u, v, off, tapaTxt) {
 const estadoSensor = (s) => { const t = tapas.find((x) => x.piv === s.piv); return t && t.t > .5 ? 'abierta' : 'cerrada'; };
 function abrirSensor(s) {
   fichaSensor = s; ficha.hidden = false;
-  ficha.innerHTML = `<h2>${s.nombre}</h2><div>Nº de parte ${s.parte} · ${s.tipo}<br>Catálogo 499, Fig. 126 [${s.pos}] (foto de la lámina, sin medidas)</div>
+  ficha.innerHTML = `<h2>${s.nombre}</h2><div>Nº de parte ${s.parte} · ${s.tipo}<br>Manual de partes, Fig. 126 (pág. 367) [${s.pos}] (foto de la lámina, sin medidas)</div>
     <div>Tapa: ${s.tapa}</div><div>Estado: <b id="estSens">${estadoSensor(s)}</b></div>
     <p>Ubicación estimada: la lámina no dice qué tapa lo lleva.</p>
     <div class="row"><button data-a="cerrar">Cerrar</button></div>`;
@@ -377,28 +384,6 @@ tapaMedida(capGeo, { cap1: INOX, vid2: VIDRIO, gom3: NEGRO, fil4: OSC, asa5: PIE
   for (const z of [E.eje8Z1, E.eje8Z2]) barra(cubMM, mm(a5 + E.paredFondo / 2, 2, z5 + z), mm(a5 + E.paredFondo / 2, E.cajaB0, z5 + z), K * E.eje8D / 2, OSC, 16);
 }
 
-// ── Tapas traseras pos. 23 (atornilladas, no abren) y tirantes pos. 1 (Fig. 108 hojas 02-03). Forma de la lámina, en
-// fracciones del ancho B846; el paso dibujado es 750 (no cierra contra el cuerpo: ver esqueleto.js).
-{
-  const W = E.ancho, P0 = E.tapaCajaPaso, B = P0 - 2, H = E.tapaCajaH, z0 = E.alto - H - 4, z1 = z0 + H, T35 = E.tapaCajaT;
-  for (let i = 0; i < E.tapaCajaN; i++) {
-    const a0 = i * P0 + 1, fx = (f) => a0 + f * B;
-    const cara = new THREE.Shape([[a0, z0], [a0 + B, z0], [a0 + B, z1], [a0, z1]].map((p) => new THREE.Vector2(...p)));
-    for (let k = 0; k < 5; k++) {           // 5 ranuras de ventilación inclinadas
-      const u = .52 + .076 * k;
-      cara.holes.push(new THREE.Path([[fx(u), z1 - 277], [fx(u + .05), z1 - 277], [fx(u + .154), z1 - 434], [fx(u + .104), z1 - 434]].map((p) => new THREE.Vector2(...p))));
-    }
-    for (const f of [.04, .96]) cara.holes.push(new THREE.Path().absarc(fx(f), z1 - 580, 9, 0, Math.PI * 2, true));
-    const m = malla(cubMM, new THREE.ExtrudeGeometry(cara, { depth: 3, bevelEnabled: false }), INOX, 30);
-    m.scale.setScalar(K); m.position.copy(mm(0, W, 0));
-    for (const r of [[a0, a0 + 3, z0, z1], [a0 + B - 3, a0 + B, z0, z1], [a0, a0 + B, z1 - 3, z1], [a0, a0 + B, z0, z0 + 3]])
-      bloque(cubMM, ['ala', r[0], r[1], W - T35, W - 3, r[2], r[3]], INOX);
-    for (const [f, dz] of [[.49, 280], [.97, 440]]) barra(cubMM, mm(fx(.01), W - 4, z1 - dz), mm(fx(f), W - 4, z1 - dz), K * 3, OSC, 6);   // pliegues
-    for (const f of [.1, .9]) bloque(cubMM, ['gancho', fx(f) - 22, fx(f) + 22, W - 20, W - 3, z1 - 18, z1 - 3], NEGRO);
-    barra(cubMM, mm(fx(.14), W - 14, z0 + 16), mm(fx(.9), W - 14, z0 + 16), K * 9, OSC, 12);        // perfil inferior
-  }
-  for (let i = 1; i < E.tapaCajaN; i++) bloque(cubMM, ['tirante', i * P0 - E.tirante / 2, i * P0 + E.tirante / 2, W - T35 - 5, W - T35, z0, z1], OSC);
-}
 // ── Mesa de entrada, cinta y panel de control (70)
 const mesa = grupo('1');
 prisma(mesa, [[878, 868], [962, 918], [968, 1135], [878, 1083]], 0, 150, INOX);          // armario bajo el panel
@@ -466,6 +451,11 @@ exG.position.y = (PISO + K * E.cadenaEjeZ - T.t.y) / T.s - exModel.root.userData
 }
 exModel.pose(exState.theta, 0, exState);
 
+// ── Cara trasera: tapas pos. 23 removibles (grupo 67) y accionamiento (grupo 2)
+const tras = trasera({ THREE, kit: kitExc, mm, K, E, malla, bloque, barra, tubo, tapasEn: cubMM, grupo: grupoMM('2'), exModel });
+const desp = despiece({ THREE });   // «Explotar / Armar» por conjunto; sirve igual para las herramientas delanteras
+for (const c of tras.conjuntos) desp.registrar(c);
+
 // ── Estaciones interiores (volúmenes esquemáticos en su lugar de la lámina)
 const caja = (id, px, z, fondo, color, sacar) => prisma(grupo(id, sacar), px, z, fondo, color);
 grupo('12', [-60, 110, 150]);   // el expulsador y la cinta exterior van en el modelo del excavador (bExp cambia de expulsador)
@@ -531,7 +521,7 @@ encuadrar(); addEventListener('resize', encuadrar);
 
 // ── Rótulos y ficha
 const INFO = {
-  '1': ['Bastidor', '1420100000', 'Fig. 3', [765, 1067, 0]], '3': ['Dispositivo de medición y gatillo (14)', '1420300000', 'Fig. 35 y 99', [755, 700, -165]],
+  '1': ['Bastidor', '1420100000', 'Fig. 3', [765, 1067, 0]], '2': ['Accionamiento (cara trasera)', '1420200000', 'Fig. 18', [0, 0, 0]], '3': ['Dispositivo de medición y gatillo (14)', '1420300000', 'Fig. 35 y 99', [755, 700, -165]],
   '4': ['Centraje', '1420400000', 'Fig. 41', [705, 785, -30]], '5': ['Centraje de cuchilla', '1420500000', 'Fig. 49', [660, 760, -55]],
   '6': ['Cuchillo de ranurar', '1420600000', 'Fig. 54', [628, 700, -60]], '7': ['Grupo de aspiración', '1420700000', 'Fig. 69', [655, 603, -120]],
   '9': ['Raspador A (excavador A)', '1420900000', 'Fig. 81 y 103', [605, 541, -80], '../?m=excavador-a'], '10': ['Raspador B', '1421000000', 'Fig. 88', [488, 570, -150]],
@@ -539,7 +529,7 @@ const INFO = {
   '70': ['Equipo eléctrico y panel', '1427000000', 'Fig. 118', [935, 780, 6]], '90': ['Plataforma de trabajo', '95721612', 'Fig. 145', [316, 1056, 40]],
   '91': ['Cadena con carros', '1420000129 · carro 1421720000', 'Fig. 146 a 149', [396, 546, -54], '../?m=carro-b142'], '96': ['Toma de vacío', '1420000171', 'Fig. 196', [735, 400, -170]],
 };
-const PIN_MM = { '1': [2900, 614, 800], '67': [1560, 0, 1300], '96': [1830, 840, 2250] };
+const PIN_MM = { '1': [2900, 614, 800], '2': [E.traPlaca41, 1010, 1450], '67': [1560, 0, 1300], '96': [1830, 840, 2250] };
 const pins = document.getElementById('pins'), ficha = document.getElementById('ficha');
 const marcas = Object.entries(INFO).map(([id, d]) => {
   const b = document.createElement('button'); b.textContent = id; b.title = d[0]; if (d[4]) b.className = 'real';
@@ -548,7 +538,7 @@ const marcas = Object.entries(INFO).map(([id, d]) => {
 function abrir(id) {
   const [nom, parte, fig, , taller] = INFO[id], g = grupos[id];
   ficha.hidden = false;
-  ficha.innerHTML = `<h2>${id} · ${nom}</h2><div>Nº de parte ${parte}<br>${fig} del catálogo 499</div>
+  ficha.innerHTML = `<h2>${id} · ${nom}</h2><div>Nº de parte ${parte}<br>${String(fig).replace(/Fig\. (\d+)/g, (_, n) => lamina(n))} del manual de partes</div>
     <div class="row"><button data-a="sacar">${g.meta ? 'Volver a poner' : 'Sacar de la máquina'}</button><button data-a="cerrar">Cerrar</button></div>`;
   ficha.querySelector('[data-a=cerrar]').onclick = () => { ficha.hidden = true; };
   const s = ficha.querySelector('[data-a=sacar]');
@@ -557,17 +547,63 @@ function abrir(id) {
 
 // ── Botones
 const $ = (id) => document.getElementById(id);
+// Perspectiva: `cam` (ortográfica) sigue mandando los controles; la de perspectiva la copia a la distancia que deja el
+// mismo alto visible en el plano del objetivo, así Mover vista, la rueda y las ?vista= valen igual en las dos.
+const camP = new THREE.PerspectiveCamera(28, 1, 1, 50000), lejania = new THREE.Vector3();
+function ojo() {
+  const bp = $('bPersp');
+  if (bp.getAttribute('aria-pressed') !== 'true' || (calco && !vista && cam.position.clone().sub(ctl.target).normalize().distanceTo(ISO) < .002)) { cam.updateMatrixWorld(); return cam; }   // calcar la lámina solo cuadra en ortográfica
+  const d = (alto / cam.zoom) / (2 * Math.tan(THREE.MathUtils.degToRad(camP.fov / 2)));
+  lejania.subVectors(cam.position, ctl.target).setLength(d);
+  camP.position.copy(ctl.target).add(lejania); camP.up.copy(cam.up); camP.lookAt(ctl.target);
+  camP.aspect = (innerWidth || 1) / (innerHeight || 1); camP.near = Math.max(1, d * .05); camP.far = d + 40000;
+  if (cam.view?.enabled) { const v = cam.view; camP.setViewOffset(v.fullWidth, v.fullHeight, v.offsetX, v.offsetY, v.width, v.height); } else camP.clearViewOffset();
+  camP.updateProjectionMatrix(); camP.updateMatrixWorld();
+  return camP;
+}
 const alterna = (id, fn) => $(id).addEventListener('click', () => { const v = $(id).getAttribute('aria-pressed') !== 'true'; $(id).setAttribute('aria-pressed', v); fn(v); });
 let andando = false, calco = false;
 alterna('bTapas', (v) => { for (const t of tapas) t.meta = v ? 1 : 0; });   // todas; un clic en una tapa mueve solo esa
 alterna('bDesp', (v) => { for (const g of Object.values(grupos)) g.meta = v && g.sacar.lengthSq() ? 1 : 0; });
 alterna('bAndar', (v) => { andando = v; });
+alterna('bEstr', estructura);
+$('bTraseras').onclick = () => { const v = !tras.tapas.some((t) => t.meta); tras.todas(v); $('bTraseras').setAttribute('aria-pressed', v); };
+function abrirPieza(p, conj) {
+  ficha.hidden = false;
+  ficha.innerHTML = `<h2>${p.nombre}</h2><div>${p.detalle}</div><div class="row"><button data-a="cerrar">Cerrar</button></div>`;
+  ficha.querySelector('[data-a=cerrar]').onclick = () => { ficha.hidden = true; };
+  if (conj === undefined) return;
+  const b = document.createElement('button'); b.textContent = desp.abierto(conj) ? 'Armar' : 'Explotar';
+  b.onclick = () => {
+    const abre = desp.alternar(conj); b.textContent = abre ? 'Armar' : 'Explotar';
+    if (abre && $('bEstr').getAttribute('aria-pressed') !== 'true') $('bEstr').click();   // las piezas del lado de adentro quedan a la vista
+  };
+  ficha.querySelector('.row').prepend(b);
+}
+// Estructura (bastidor, paredes, carcasas, tapas, tablero y placas) semitransparente: deja ver la mecánica de lado a lado
+let vidrioMalla, vidrioLinea;
+function estructura(si) {
+  vidrioMalla ||= new THREE.MeshBasicMaterial({ color: 0x8fb4e8, transparent: true, opacity: .07, depthWrite: false, side: THREE.DoubleSide });
+  vidrioLinea ||= new THREE.LineBasicMaterial({ color: 0x4a5a78, transparent: true, opacity: .22, depthWrite: false });
+  for (const id of ['1', '67', '70']) {
+    const g = grupos[id]?.obj; if (!g) continue;
+    g.userData.vidrio = si;   // los toques atraviesan
+    g.traverse((o) => {
+      if (!o.material) return;
+      if (o.material.isShaderMaterial) { o.userData.veia ??= o.visible; o.visible = !si && o.userData.veia; return; }
+      o.userData.opaco ||= o.material;
+      o.material = si ? (o.isMesh ? vidrioMalla : vidrioLinea) : o.userData.opaco;
+    });
+  }
+  tras.placasTransparentes(si);
+}
 let expulsor = 'knuro';
 $('bExp').onclick = () => {
   expulsor = expulsor === 'knuro' ? 'original' : 'knuro';
   exModel.setExpulsor(expulsor);
   $('bExp').textContent = 'Expulsador: ' + (expulsor === 'knuro' ? 'Knuro' : 'Original BAADER 142');
 };
+alterna('bPersp', () => {});
 alterna('bCalco', (v) => { calco = v; if (v) ir(inicial()); });
 alterna('bPanel', (v) => {
   ir(v ? marco(935, 828, 190, new THREE.Vector3(.12, .2, 1).normalize()) : inicial());
@@ -619,20 +655,45 @@ const ray = new THREE.Raycaster(); let abajo = null;
 renderer.domElement.addEventListener('pointerdown', (e) => { abajo = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointerup', (e) => {
   if (!abajo || Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 5) return;
-  if (renderer.domElement.dataset.senalar) return;   // en modo Señalar el toque solo marca
+  if (renderer.domElement.dataset.senalar || renderer.domElement.dataset.conjunto) return;   // en Señalar y en el despiece del conjunto el toque lo atienden ellos
   if (e.pointerType === 'touch') {   // globo más cercano al dedo
     const dist = (m) => Math.hypot(parseFloat(m.b.style.left) - e.clientX, parseFloat(m.b.style.top) - e.clientY);
     const globo = marcas.filter((m) => !m.b.hidden && dist(m) <= 20).sort((a, b) => dist(a) - dist(b))[0];
     if (globo) { setTimeout(() => abrir(globo.id), 0); return; }
   }
-  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam);
-  let o = ray.intersectObjects(scene.children, true).find((h) => h.object.isMesh)?.object;
-  while (o && o.userData.perilla === undefined && !o.userData.id && !o.userData.sensor) o = o.parent;
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), ojo());
+  const visible = (x) => { for (; x; x = x.parent) if (!x.visible) return false; return true; };
+  const enVidrio = (x) => { for (; x; x = x.parent) if (x.userData.vidrio) return true; return false; };
+  let o = ray.intersectObjects(scene.children, true).find((h) => h.object.isMesh && visible(h.object) && !enVidrio(h.object))?.object;
+  const tocado = o;
+  while (o && o.userData.perilla === undefined && !o.userData.id && !o.userData.sensor && !o.userData.trasera) o = o.parent;
   if (!o) return;
+  const p = o.userData.trasera;
+  if (p) {
+    if (p.tapa !== undefined) { const t = tras.tapas[p.tapa]; t.meta = t.meta ? 0 : 1; $('bTraseras').setAttribute('aria-pressed', tras.tapas.some((x) => x.meta)); }
+    abrirPieza(p, o.userData.despiece);
+    if (p.placa !== undefined) {   // transparente; se vuelve sólida desde su ficha
+      tras.placasTransparentes();
+      const b = document.createElement('button'); b.textContent = 'Placas sólidas';
+      b.onclick = () => { tras.placasTransparentes(); ficha.hidden = true; };
+      ficha.querySelector('.row').prepend(b);
+    }
+    return;
+  }
   if (o.userData.sensor) { abrirSensor(o.userData.sensor); return; }
   if (o.userData.perilla) { o.userData.pos = (o.userData.pos + 1) % 8; return; }
   const tp = tapas.find((t) => t.piv === o);
   if (tp) { tp.meta = tp.meta ? 0 : 1; $('bTapas').setAttribute('aria-pressed', tapas.every((t) => t.meta)); return; }
+  // excavador A: cada posición de la Fig. 81 (y 103) se nombra al tocarla
+  for (let q = tocado; q; q = q.parent) {
+    const x = q.userData.exc81;
+    if (!x) continue;
+    abrirPieza({ nombre: `${x.n} · ${x.nombre}`, detalle: `Nº ${x.parte}${x.nota ? ' · ' + x.nota : ''}` });
+    const b = document.createElement('button'); b.textContent = 'Ver excavador';
+    b.onclick = () => { ficha.hidden = true; abrir('9'); };
+    ficha.querySelector('.row').prepend(b);
+    return;
+  }
   if (INFO[o.userData.id]) abrir(o.userData.id);
 });
 
@@ -692,10 +753,50 @@ let pcam = null;
     addEventListener('resize', () => { pcam.aspect = innerWidth / innerHeight; pcam.updateProjectionMatrix(); });
     window.__exp = { THREE, scene, pcam, exModel, exState, tapas };
   }
+  // ?vista=excavador[&phi=°][&ver=atras][&d=&y=&z=]: cámara en perspectiva de cerca en el excavador A
+  if (q.get('vista') === 'excavador') {
+    if (q.has('phi')) exState.phi[0] = +q.get('phi');
+    for (const t of tapas) t.meta = t.t = 1;
+    exModel.pose(exState.theta, 0, exState);
+    for (const el of document.querySelectorAll('header, footer, #pins, #mover, #bMover, body > button')) el.style.display = 'none';
+    scene.updateMatrixWorld(true);
+    grupos['1'].obj.traverse((o) => { if (!o.isMesh) return; const t = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); if (t.x < 40 && t.z < 40 && t.y > 400) o.visible = false; });
+    const R = exModel.root, w = (x, y, z) => R.localToWorld(new THREE.Vector3(x, y, z));
+    const u = w(1, 0, 0).distanceTo(w(0, 0, 0)), n = (k, v) => (q.has(k) ? +q.get(k) : v);
+    const atras = q.get('ver') === 'atras';   // desde atrás de la pared: amortiguador y palancas
+    if (atras) {   // solo el excavador: las poleas, placas y cilindros traseros tapan el amortiguador
+      const suyo = (o) => { for (; o; o = o.parent) if (o === exModel.root) return true; return false; };
+      scene.traverse((o) => { if ((o.isMesh || o.isLineSegments) && !suyo(o)) o.visible = false; });
+    }
+    pcam = new THREE.PerspectiveCamera(n('fov', 42), innerWidth / innerHeight, u * 0.5, u * 400);
+    pcam.up.copy(w(0, 1, 0).sub(w(0, 0, 0))).normalize();
+    pcam.position.copy(w(n('d', atras ? 2.5 : 7), n('y', atras ? 1.2 : 4), n('z', atras ? -11 : 11)));
+    pcam.lookAt(w(n('td', atras ? 0 : 1.6), n('ty', atras ? 0.8 : 1.6), n('tz', atras ? -0.9 : 0.8)));
+    addEventListener('resize', () => { pcam.aspect = innerWidth / innerHeight; pcam.updateProjectionMatrix(); });
+    const tocar = pcam; ray.setFromCamera = ((f) => function (p) { return f.call(this, p, tocar); })(ray.setFromCamera);
+    window.__exc = { THREE, scene, pcam, exModel, exState, tras, ray };
+  }
+  // ?vista=trasera[&tapas=1]: de frente a la cara trasera, sin tapas
+  if (q.get('vista') === 'trasera') {
+    tras.ocultar = true;
+    if (q.get('tapas') !== '1') { tras.todas(true); for (const t of tras.tapas) t.t = 1; $('bTraseras').setAttribute('aria-pressed', true); }
+    const t = mm(+q.get('a') || 2000, 900, +q.get('z') || 1050);
+    alto = +q.get('alto') || Math.max(520, 1180 * innerHeight / innerWidth);
+    cam.position.copy(t).add(new THREE.Vector3(0, 0, -3000)); ctl.target.copy(t); ctl.update(); encuadrar();
+    pins.style.display = 'none';
+    document.getElementById('moverCaja').hidden = true; document.getElementById('bMover').setAttribute('aria-expanded', 'false'); document.querySelector('footer').style.display = 'none';
+    encuadrar();
+  }
+  window.__tras = { tras, exState, cam, ojo, scene, THREE, ctl, mm, tapas };
 }
 
 let antes = performance.now();
-(await import('./senalar.js')).senalar({ THREE, scene, camara: cam, canvas: renderer.domElement, INFO });
+(await import('./senalar.js')).senalar({ THREE, scene, camara: () => pcam || ojo(), canvas: renderer.domElement, INFO });
+// Piloto de despiece de un conjunto: botón de la barra o ?conjunto=excB
+const excB = (await import('./conjunto-excb.js')).conjuntoExcB({ THREE, kit: kitExc, scene, tras, desp, cam, ctl, ir, getAlto: () => alto, canvas: renderer.domElement });
+$('bExcB').onclick = () => excB.entrar();
+if (new URLSearchParams(location.search).get('conjunto') === 'excB') excB.entrar();
+window.__excb = excB;
 renderer.setAnimationLoop((ahora) => {
   const dt = Math.min(.05, (ahora - antes) / 1000); antes = ahora;
   const k = Math.min(1, dt * 6);
@@ -710,22 +811,27 @@ renderer.setAnimationLoop((ahora) => {
   for (const p of perillas) { const m = -p.userData.pos * Math.PI / 4; p.rotation.z += (m - p.rotation.z) * Math.min(1, dt * 14); }
   if (andando) exState.phi[0] = (exState.phi[0] + dt * 30) % 360;   // 30°/s de ciclo: ritmo visual, no medido
   exModel.pose(exState.theta, dt, exState);
+  tras.animar(k, exState.phi[0]);
   if (vista) {
     cam.position.lerp(vista.pos, k); ctl.target.lerp(vista.t, k); alto += (vista.alto - alto) * k; encuadrar();
     if (cam.position.distanceTo(vista.pos) < .5) vista = null;
   }
-  ctl.update(); renderer.render(scene, pcam || cam);
+  ctl.update();
+  const vc = pcam || ojo();
+  excB.animar(k, vc);
+  desp.animar(k, vc);
+  renderer.render(scene, vc);
   const quieta = !vista && cam.position.clone().sub(ctl.target).normalize().distanceTo(ISO) < .002;
   const img = $('calco');
   img.style.display = calco && quieta ? 'block' : 'none';
   if (calco && quieta) {
-    const a = aMM(P(0, 0, 0)).project(cam), b = aMM(P(LAM.w, LAM.h, 0)).project(cam);
+    const a = aMM(P(0, 0, 0)).project(vc), b = aMM(P(LAM.w, LAM.h, 0)).project(vc);
     const x = (a.x + 1) / 2 * innerWidth, y = (1 - a.y) / 2 * innerHeight;
     img.style.left = x + 'px'; img.style.top = y + 'px';
     img.style.width = ((b.x + 1) / 2 * innerWidth - x) + 'px'; img.style.height = ((1 - b.y) / 2 * innerHeight - y) + 'px';
   }
   for (const m of marcas) {
-    const q = m.p.clone().add(grupos[m.id].obj.position).project(cam);
+    const q = m.p.clone().add(grupos[m.id].obj.position).project(vc);
     m.b.style.left = (q.x + 1) / 2 * innerWidth + 'px'; m.b.style.top = (1 - q.y) / 2 * innerHeight + 'px';
     m.b.hidden = $('bPanel').getAttribute('aria-pressed') === 'true';
   }

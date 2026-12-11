@@ -46,7 +46,7 @@ export function senalar({ THREE, scene, camara, canvas, INFO }) {
   addEventListener('pointerup', (e) => {
     if (!activo || e.target !== canvas || !abajo || Math.hypot(e.clientX - abajo[0], e.clientY - abajo[1]) > 5) return;
     // sin stopPropagation: la cámara necesita recibir el «soltar»
-    ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camara);
+    ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), typeof camara === 'function' ? camara() : camara);
     const visible = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
     const golpe = ray.intersectObjects(scene.children, true).find((h) => h.object.isMesh && visible(h.object));
     if (!golpe) return;

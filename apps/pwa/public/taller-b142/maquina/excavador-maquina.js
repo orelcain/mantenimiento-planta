@@ -28,6 +28,7 @@ import { excPart, excFrame, excPoint, subKeys } from '../js/piezas/excavador.js'
 import { carroPart, LAYOUT as CARRO_LAYOUT } from '../js/piezas/carro-b142.js';
 import { fichaCarro } from '../js/catalogo.js';
 import { E } from './esqueleto.js';
+import { ORG_PLATO, acerar } from './plato-htd.js';
 
 // ---------- geometría del mecanismo (plano XY; Z = hacia el lado del pescado) ----------
 const O = [0, 3.0];               // eje del soporte (Fig. 81 pos. 5)
@@ -102,9 +103,12 @@ const thC = (s) => ((TIPC[0] - ANUS + penMm(s) / 100 - X0) / TRAVEL) * 360;   //
 const thD = (s) => thC(s) - DOWN * U_CROSS;
 const thP = (s) => thD(s) + DOWN;
 const thE = (s) => thP(s) + (SCRAPE / TRAVEL) * 360;
-const down = (phi, s) => smooth(thD(s), thP(s), phi) * (1 - smooth(thE(s), thE(s) + 22, phi));
+// La ventana de trabajo puede caer pasado 360° (X0 corrido en v4) y el ciclo va de 0 a 360: se lleva phi a la vuelta que
+// empieza justo antes de la bajada (los carros están separados 360°: es el carro siguiente).
+const enCiclo = (phi, s) => { const a = thD(s) - 10; return a + ((((phi - a) % 360) + 360) % 360); };
+const down = (phi, s) => { const p = enCiclo(phi, s); return smooth(thD(s), thP(s), p) * (1 - smooth(thE(s), thE(s) + 22, p)); };
 const armOf = (phi, s) => A0 + (A1 - A0) * down(phi, s);
-const squeeze = (phi, s) => smooth(thP(s) - 4, thP(s) + 4, phi) * (1 - smooth(thE(s) - 4, thE(s) + 4, phi));
+const squeeze = (phi, s) => { const p = enCiclo(phi, s); return smooth(thP(s) - 4, thP(s) + 4, p) * (1 - smooth(thE(s) - 4, thE(s) + 4, p)); };
 const tipMm = (phi, s) => (tipOf(armOf(phi, s))[1] - CARRO_TOP) * 100;
 
 export default {
@@ -218,31 +222,35 @@ export default {
     root.add(wall);
 
     // ----- soporte (Fig. 81 pos. 5): fijo a la pared; su eje gira con el brazo -----
-    root.add(at(part(zCyl(0.55, 0.7), M.alloy), O[0], O[1], 0.2));
-    root.add(at(part(zCyl(0.62, 0.1), M.steel), O[0], O[1], -0.1));                                 // brida contra la pared
-    root.add(at(part(new THREE.BoxGeometry(0.5, 0.32, 0.72), M.alloy), O[0], O[1] + 0.62, 0.2));    // bloque superior de la carcasa, a todo el fondo (Fig. 81)
-    root.add(at(part(zCyl(0.44, 0.05), M.steel), O[0], O[1], 0.575));                                 // cara frontal escalonada, anillo del rodamiento (Fig. 81)
-    root.add(at(part(new THREE.CylinderGeometry(0.06, 0.06, 0.12, 6).rotateZ(Math.PI / 2), M.dark), O[0] + 0.58, O[1] + 0.18, 0.3));   // tornillo prisionero de la carcasa (Fig. 81)
-    for (const b of bolts(0.52, 4, -0.03, 0.04, Math.PI / 4)) { b.position.x += O[0]; b.position.y += O[1]; root.add(b); }
+    // Lámina base: Fig. 81 «Raspador A» (EK14200000001, p. 209-211). nom() = nombre al tocar la pieza en la ficha.
+    const nom = (o, n, nombre, parte, nota = '') => { o.userData.exc81 = { n, nombre, parte, nota }; return o; };
+    const sop = nom(new THREE.Group(), '5', 'Soporte (cojinete de rascador)', '1420902000', 'Fig. 81 pos. 5 y Fig. 83');
+    root.add(sop);
+    sop.add(at(part(zCyl(0.55, 0.7), M.alloy), O[0], O[1], 0.2));
+    sop.add(at(part(zCyl(0.62, 0.1), M.steel), O[0], O[1], -0.1));                                 // brida contra la pared
+    sop.add(at(part(new THREE.BoxGeometry(0.5, 0.32, 0.72), M.alloy), O[0], O[1] + 0.62, 0.2));    // bloque superior de la carcasa, a todo el fondo (Fig. 81)
+    sop.add(at(part(zCyl(0.44, 0.05), M.steel), O[0], O[1], 0.575));                                 // cara frontal escalonada, anillo del rodamiento (Fig. 81)
+    sop.add(at(part(new THREE.CylinderGeometry(0.06, 0.06, 0.12, 6).rotateZ(Math.PI / 2), M.dark), O[0] + 0.58, O[1] + 0.18, 0.3));   // tornillo prisionero de la carcasa (Fig. 81)
+    for (const b of bolts(0.52, 4, -0.03, 0.04, Math.PI / 4)) { b.position.x += O[0]; b.position.y += O[1]; sop.add(b); }
     const shaft = new THREE.Group();          // todo lo que gira con el eje del soporte
     at(shaft, O[0], O[1], 0);
     root.add(shaft);
     shaft.add(at(part(zCyl(0.2, 1.3, 20), M.steel), 0, 0, -0.5));
     // palanca de apriete 7 del soporte (Fig. 83, con su tornillo 9): brazo hacia atrás; su primer agujero queda a 98,6 mm (RL = 100)
-    shaft.add(exc('soporteB:palanca7', '103', M.steel, [0, 0, -0.75 + 1.046]), exc('soporteB:tornillo9', '103', M.dark, [0, 0, -0.75 + 1.046]));
+    shaft.add(nom(exc('soporteB:palanca7', '103', M.steel, [0, 0, -0.75 + 1.046]), '5', 'Soporte: palanca de bloqueo (Fig. 83 pos. 7)', '1420902004'), nom(exc('soporteB:tornillo9', '103', M.dark, [0, 0, -0.75 + 1.046]), '5', 'Soporte: tornillo M8x30 (Fig. 83 pos. 9)', '30030830'));
 
     // ----- brazo oscilante A (Fig. 82, armado: brazo, casquillo 2 y tornillo 3) -----
-    shaft.add(exc('brazoA', '82', M.valve, [0, 0, 0.6]));
+    shaft.add(nom(exc('brazoA', '82', M.valve, [0, 0, 0.6]), '1', 'Brazo oscilante A completo', '1420911000', 'Fig. 81 pos. 1 y Fig. 82'));
     // anillo de ajuste (Fig. 103 pos. 4) detrás de la caja, en el muñón de la punta del brazo
-    shaft.add(exc('anillo4', '103', M.steel, [LA, 0, TOOL_Z], [43, 0, 0]));
+    shaft.add(nom(exc('anillo4', '103', M.steel, [LA, 0, TOOL_Z], [43, 0, 0]), '103-4', 'Anillo de ajuste', '1420901036', 'Fig. 103 pos. 4'));
 
     // ----- rascador de membrana (Fig. 103 pos. 1): gira en la caja -----
     const tool = new THREE.Group();
     root.add(tool);
     // caja 7 (gira con la herramienta sobre el muñón del brazo: lleva el casquillo de la Fig. 104), cubrejunta 5 y perno 6
-    tool.add(exc('caja7', '103', M.alloy, [0, 0, 0], [0, 0, 0], BETA));
-    tool.add(exc('lasche5', '103', M.steel, [0, 0, 0], [-13.08, L5[1], L5[0]], BETA));
-    tool.add(exc('perno6', '103', M.dark, [0, 0, 0], [68, L5[1], L5[0]], BETA));
+    tool.add(nom(exc('caja7', '103', M.alloy, [0, 0, 0], [0, 0, 0], BETA), '103-7', 'Caja completa del rascador', '1420901049', 'Fig. 103 pos. 7'));
+    tool.add(nom(exc('lasche5', '103', M.steel, [0, 0, 0], [-13.08, L5[1], L5[0]], BETA), '103-5', 'Cubrejunta', '1420901037', 'Fig. 103 pos. 5'));
+    tool.add(nom(exc('perno6', '103', M.dark, [0, 0, 0], [68, L5[1], L5[0]], BETA), '103-6', 'Perno distanciador', '1420901038', 'Fig. 103 pos. 6'));
     const lean = new THREE.Group();
     lean.rotation.z = LEAN * D2R;
     tool.add(lean);
@@ -250,12 +258,13 @@ export default {
     // rectangulares). La cuchilla 2 va plana contra la cara −b del tubo, en la ranura: en la lámina sale explosionada a lo largo
     // de a (la ranura atraviesa el tubo en a), así que su desplazamiento en la página fija b + a = 38,7 y con b en la ranura da
     // la cara de arriba en z = −203,6 (la punta a 223 mm del eje; TOOL supone 235). a = centrada en el tubo (supuesto).
-    lean.add(exc('rascador1', '103', M.valve, [0, 0, 0], [-4, 0, 0]));
-    lean.add(exc('cuchilla2', '103', M.copper, [0, 0, 0], [-84.25, -203.6, -6.75]));
+    lean.add(nom(exc('rascador1', '103', M.valve, [0, 0, 0], [-4, 0, 0]), '103-1', 'Rascador de membrana', '1424102036', 'Fig. 103 pos. 1'));
+    lean.add(nom(exc('cuchilla2', '103', M.copper, [0, 0, 0], [-84.25, -203.6, -6.75]), '103-2', 'Cuchilla del rascador', '1424102001', 'Fig. 103 pos. 2'));
 
     // ----- barra de tracción (Fig. 103 pos. 8, 335 mm) -----
     const rod = new THREE.Group();
     rod.add(exc('barra8', '82', M.steel, [0, 0, 0], [0, 0, 30.1]));      // Fig. 105 armada: ojos a 335 mm, rosca 17 mm adentro
+    nom(rod, '103-8', 'Barra de tracción 335 mm', '1420906000', 'Fig. 103 pos. 8 y Fig. 105');
     rod.position.set(F[0], F[1], ROD_Z);
     root.add(rod);
     const post = at(ghost(zCyl(0.1, ROD_Z + 0.15, 16)), F[0], F[1], (ROD_Z - 0.15) / 2);   // punto fijo (esquemático)
@@ -275,13 +284,13 @@ export default {
     drvG.add(exc('placaSM', '103', M.steel, DRV));
     drvG.add(exc('lager10', '103', M.alloy, DRV));
     drvG.add(exc('motor9', '103', M.dark, DRV, [0, -183.2, 0]));
-    drvG.add(exc('sensor21', '103', M.valve, DRV, [20.7, -61.0, 61.1]));               // punta a 0,8 mm del casquillo 20 de la P130
+    drvG.add(exc('sensor21', '103', M.valve, DRV, [20.7, -61.0, 61.1]));               // sensor B4 (r 86 mm; el casquillo 20 del plato queda a r 73, según la lámina)
     drvG.add(exc('encoder:soporte70', '103', M.steel, DRV, [47.6, -183.2, 0]));
     drvG.add(exc('encoder:transductor78', '103', M.dark, DRV, [47.6, -183.2, 0]));
     // eje de la polea: palanca 14 (agujero de 61,3 mm; la cinemática sigue con RP = 55) y P130 con el alma hacia la placa
     const pulley = spin(0, 0);
-    pulley.add(exc('palanca14', '103', M.steel, [0, 0, Zm], [-114.5, 0, 0]));
-    pulley.add(exc('polea130', '103', M.alloy, [0, 0, Zm], [46.5, 0, 0], 0, -Math.PI / 2));
+    pulley.add(nom(exc('palanca14', '103', M.steel, [0, 0, Zm], [-114.5, 0, 0]), '27-14', 'Palanca 14 del motor paso a paso', '1420210002', 'No es de la Fig. 81 (Fig. 27): ahí se toma la rótula inferior'));
+    const plato = exc('polea130', '103', M.alloy, [0, 0, Zm], ORG_PLATO, 0, -Math.PI / 2); plato.traverse((o) => acerar(o, M)); pulley.add(plato);
     pulley.add(at(part(zCyl(0.09, 0.3, 16), M.dark), -RP, 0, -0.95));                // perno de la biela (en el radio RP)
     // piñón P26 en el eje del motor y la P28 del encoder atornillada a su cara de afuera
     const pinion = spin(0, -183.2);
@@ -347,6 +356,50 @@ export default {
     const spring = part(springGeometry(0.13, 9, 0.022).rotateZ(-Math.PI / 2), M.copper, { edges: false });
     spring.position.x = 0.48;
     amo.add(spring);
+    nom(amo, '15', 'Amortiguador de presión, 408 ±3 mm', '1420903000', 'Fig. 81 pos. 15 y Fig. 87');
+    // tornillería de las dos rótulas (Fig. 81 pos. 16 a 19); dir = hacia qué lado entra el tornillo
+    const rotula = (g, pos, largo, parte, dir) => {
+      const w = (n, parte2, nombre, r, z) => g.add(nom(at(part(zCyl(r, 0.035, 20), M.alloy), 0, 0, z), n, nombre, parte2));
+      w('16', '94000110', 'Arandela 10,2x14x4 (4 en total)', 0.075, -dir * 0.075);
+      w('16', '94000110', 'Arandela 10,2x14x4 (4 en total)', 0.075, dir * 0.075);
+      w('17', '31800105', 'Arandela 10,5x20x2 (2 en total)', 0.105, dir * 0.11);
+      const t = nom(new THREE.Group(), pos, `Tornillo hexagonal M10x${largo}`, parte);
+      t.add(at(part(zCyl(0.085, 0.065, 6), M.dark), 0, 0, -dir * 0.125), at(part(zCyl(0.045, largo / 100, 12), M.dark), 0, 0, dir * (largo / 200 - 0.095)));
+      g.add(t);
+    };
+    rotula(upper, '18', 30, '30811030', 1);
+    rotula(amo, '19', 40, '30811040', -1);
+    // soporte a la pared (6 y 7), brazo al soporte (3, 4 y 30)
+    for (let i = 0; i < 3; i++) {
+      const c = Math.cos(Math.PI / 2 + (i * 2 * Math.PI) / 3), n = Math.sin(Math.PI / 2 + (i * 2 * Math.PI) / 3), x = O[0] + 0.47 * c, y = O[1] + 0.47 * n;
+      const t = nom(new THREE.Group(), '6', 'Tornillo hexagonal M8x100 (3)', '30810898', 'Sujeta el soporte; entra desde atrás de la pared');
+      t.add(at(part(zCyl(0.065, 0.055, 6), M.dark), x, y, -0.31), at(part(zCyl(0.036, 1.0, 10), M.dark), x, y, 0.22));
+      root.add(t, nom(at(part(zCyl(0.08, 0.018, 20), M.alloy), x, y, -0.268), '7', 'Arandela 8,4x16x1,6 (3)', '31800084'));
+    }
+    for (let i = 0; i < 4; i++) {
+      const c = 0.3 * Math.cos(Math.PI / 4 + (i * Math.PI) / 2), n = 0.3 * Math.sin(Math.PI / 4 + (i * Math.PI) / 2);
+      shaft.add(nom(at(part(zCyl(0.062, 0.014, 20), M.alloy), c, n, 0.72), '3', 'Arandela 6,4x12x1,6 (4)', '31800064'),
+        nom(at(part(zCyl(0.05, 0.045, 6), M.dark), c, n, 0.75), '4', 'Tornillo hexagonal M6x12 (4)', '30810612'));
+    }
+    for (const s of [1, -1]) shaft.add(nom(at(part(zCyl(0.03, 0.1, 10), M.copper), 0.3 * s, 0, 0.67), '30', 'Pasador estriado 6x10 (2)', '32810086', 'Centra el brazo en el soporte'));
+    // Fig. 81: el perno 24 se atornilla a la pared y en su espiga entra el ojo fijo de la barra de tracción 8; la clavija 21
+    // (colgada de su cadena) la retiene. El LUGAR del anclaje F y el largo del perno hasta el plano de la barra son estimados.
+    const perno = nom(new THREE.Group(), '24', 'Perno de anclaje de la barra de tracción', '1420901018', 'Fig. 81 pos. 24; sitio y largo estimados');
+    const zT = ROD_Z - 0.09;   // hombro del perno, justo detrás del ojo
+    perno.add(at(part(zCyl(0.09, zT + 0.15, 6), M.steel), F[0], F[1], (zT - 0.15) / 2), at(part(zCyl(0.05, 0.34, 12), M.steel), F[0], F[1], zT + 0.17));
+    root.add(perno);
+    const clav = nom(new THREE.Group(), '21', 'Pasador clavija 4x27 con cadena', '32010001', 'Fig. 81 pos. 21: retiene la barra en el perno 24');
+    const zP = ROD_Z + 0.16;
+    clav.add(at(part(new THREE.CylinderGeometry(0.022, 0.022, 0.27, 8), M.dark), F[0], F[1], zP),
+      at(part(new THREE.TorusGeometry(0.1, 0.016, 8, 20).rotateY(Math.PI / 2), M.dark, { outline: false }), F[0], F[1] + 0.2, zP));
+    const cad = new THREE.QuadraticBezierCurve3(new THREE.Vector3(F[0], F[1] + 0.3, zP), new THREE.Vector3(F[0] - 0.1, F[1] + 0.2, 0.5), new THREE.Vector3(F[0] - 0.1, F[1] + 1.5, -0.11));
+    for (let i = 0; i <= 28; i++) {
+      const e = part(new THREE.TorusGeometry(0.05, 0.014, 6, 14), M.steel, { outline: false });
+      e.position.copy(cad.getPoint(i / 28)); e.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), cad.getTangent(i / 28));
+      e.rotateY(i % 2 ? Math.PI / 2 : 0); e.scale.x = 0.7; clav.add(e);
+    }
+    clav.add(at(part(new THREE.TorusGeometry(0.1, 0.018, 8, 20), M.steel, { outline: false }), F[0] - 0.1, F[1] + 1.6, -0.12));
+    root.add(clav);
 
     // ----- carro, cadena de transporte, prismas y pescado -----
     // Tramo de cadena (Fig. 148 estándar o Fig. 160 «7 SK»), contado en eslabones de 35 mm desde el inicio del tramo:
@@ -678,7 +731,7 @@ export default {
       pon(cuna, 'bloque en cuña 999 9002', M.alloy, 0, 0, 0, knuroMovil);
       // soporte de guías 999 1016 (lámina p123 y video): jaula calada; arriba y abajo 2 ranuras largas + 2 ventanas, a los
       // lados 1 ranura larga + 1 ventana (estampado «999 1018» en planta). Mira a lo largo de z, de la pared a la paleta.
-      const Z_BASE = 0.05, Z_FONDO = -0.34, ZF = 2.0, AN = 1.08, AL = 0.64, T = 0.07;   // cara de la pared (local), fondo de la caja, fin, ancho, alto
+      const Z_BASE = 0.05, Z_FONDO = -0.34, ZF = 2.0, AN = 1.08, AL = 0.52, T = 0.07;   // cara de la pared (local), fondo de la caja, fin, ancho, alto
       const rr = (P, x0, x1, y0, y1, r) => { P.moveTo(x0 + r, y0); P.lineTo(x1 - r, y0); P.quadraticCurveTo(x1, y0, x1, y0 + r); P.lineTo(x1, y1 - r); P.quadraticCurveTo(x1, y1, x1 - r, y1); P.lineTo(x0 + r, y1); P.quadraticCurveTo(x0, y1, x0, y1 - r); P.lineTo(x0, y0 + r); P.quadraticCurveTo(x0, y0, x0 + r, y0); return P; };
       const ext = (S, d) => new THREE.ExtrudeGeometry(S, { depth: d, bevelEnabled: false, curveSegments: 6 });
       const Za = Z_FONDO + 0.1, Zv = ZF - 0.56;                                    // inicio y separación ranura/ventana
@@ -692,7 +745,7 @@ export default {
       const extremo = rr(new THREE.Shape(), -AN / 2 + T, AN / 2 - T, -AL / 2 + T, AL / 2 - T, 0.01);
       for (const x of [-0.27, 0, 0.27]) { const h = new THREE.Path(); h.absarc(x, 0, x ? 0.168 : 0.08, 0, Math.PI * 2, true); extremo.holes.push(h); }
       pon(ext(extremo, 0.09), 'soporte de guías 999 1016', M.steel, 0, 0, ZF - 0.09);
-      for (const x of [-0.42, 0.42]) for (const y of [-0.22, 0.22]) pon(caja(0.1, 0.07, Za - Z_FONDO), 'oreja del soporte', M.steel, x, y, (Za + Z_FONDO) / 2);
+      for (const x of [-0.42, 0.42]) for (const y of [-0.17, 0.17]) pon(caja(0.1, 0.07, Za - Z_FONDO), 'oreja del soporte', M.steel, x, y, (Za + Z_FONDO) / 2);
       // 2 casquillos 999 1018 (con collar) y 2 varillas guía 999 1017; el vástago del cilindro 999 0566 va aparte, al centro
       const tubo = (r, ri, z0, z1) => { const s = new THREE.Shape(); s.absarc(0, 0, r, 0, Math.PI * 2, false); const h = new THREE.Path(); h.absarc(0, 0, ri, 0, Math.PI * 2, true); s.holes.push(h); return ext(s, z1 - z0).translate(0, 0, z0); };
       const BUJE = toon('#f2f2ec');
@@ -721,6 +774,8 @@ export default {
         pon(barra(0.065, Z_BASE + 0.09, Z_BASE + 0.15), 'tornillo', M.alloy, x, y, 0);
         pon(new THREE.CylinderGeometry(0.03, 0.03, 0.004, 6).rotateX(Math.PI / 2), 'tornillo', M.dark, x, y, Z_BASE + 0.152);
       }
+      // la base va 15 mm bajo el eje del vástago
+      for (const o of knuro.children) if (o.userData.pieza === 'base de pared 999 1045' || o.userData.pieza === 'tornillo') o.position.y -= 0.15;
       knuro.add(knuroMovil);
       caraKnuro = Z0;
     }
@@ -862,7 +917,7 @@ export default {
       setExpulsor(n) { expulsorAct = n; knuro.visible = n === 'knuro'; orig.visible = n === 'original'; },
       expulsor: { U_SALE, X_SALE, knuro, orig, cinta },
       setLayer(key, on) {
-        if (key === 'motor') { root.updateMatrixWorld(true); const bx = new THREE.Box3(); for (const o of [...root.children]) if (o !== drvG && o !== wall && o !== post && bx.setFromObject(o).max.z < -1) drvG.add(o); drvG.visible = on; pulley.visible = on; }
+        if (key === 'motor') { root.updateMatrixWorld(true); const bx = new THREE.Box3(); for (const o of [...root.children]) if (o !== drvG && o !== wall && o !== post && bx.setFromObject(o).max.z < -1) drvG.add(o); drvG.visible = on; pulley.children[1].visible = on; }   // la palanca 14 queda: de ella cuelga el amortiguador
         if (key === 'wall') { wall.visible = on; post.visible = on; }
         if (key === 'fish') { pescadoOn = on; for (const u of units) { u.userData.fishG.visible = on && !(u.userData.uc >= U_SALE); if (!on) u.userData.suelto.visible = false; } }
       },
