@@ -1,10 +1,12 @@
 /**
  * SapEnPlantaPage — /admin/sap (solo la cuenta con permiso SAP). Su propio apartado, separado de Diagnóstico Matrix:
  * - «Archivos»: carga manual de los reportes SAP (Excel) y su historial.
- * - «Análisis»: lectura de los reportes ya cargados (MB52 primero).
+ * - «Análisis»: buscador de repuestos y lectura de los reportes ya cargados.
+ *   `/admin/sap?codigo=<SAP>` abre directo la ficha de ese repuesto (destino para enlazar desde Repuestos o el visor 3D).
  * - «Lector automático»: alta del instalador, llaves, versión publicada y estado del lector de SAP GUI (solo lectura).
  */
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { SegmentedControl } from '@/components/piel'
 import { auth } from '@/services/firebase'
 import { usePermisoSap } from '@/services/sap/usePermisoSap'
@@ -17,7 +19,11 @@ type PestanaSap = 'archivos' | 'analisis' | 'lector'
 
 export function SapEnPlantaPage() {
   const permiso = usePermisoSap()
-  const [pestana, setPestana] = useState<PestanaSap>('archivos')
+  const [params] = useSearchParams()
+  // Con un repuesto o una máquina en la dirección se abre el Análisis, que es donde se ven.
+  const [pestana, setPestana] = useState<PestanaSap>(() =>
+    params.has('codigo') || params.has('maquina') || params.has('critico') ? 'analisis' : 'archivos',
+  )
   return (
     <div className="space-y-6 lg:space-y-0">
       {/* En PC el Análisis usa todo el alto: su fila de pestañas trae «Archivos ›» y este encabezado se recoge. */}

@@ -6,6 +6,10 @@ No tomes una tarea que ya está EN CURSO por otro.
 
 ## En curso
 
+- [ ] **SAP en planta: buscador por código SAP o palabras + ficha del repuesto** — EN REVISIÓN (PR borrador) — claude (rama `claude/buscador-sap-en-planta`).
+  Pestaña «Buscar» en Análisis: stock SAP y de bodega PWA, último cambio (MB51) con su orden (IW39), quién (bitácora),
+  dónde va, línea de vida. Destino reutilizable `/admin/sap?codigo=<SAP>` para enlazar desde Repuestos o el visor 3D.
+
 - [ ] **Monitor: «cifras vivas» B en las 4 tarjetas de Eviscerado** — EN REVISIÓN — claude (rama `claude/cifras-vivas-b-92a394`, sobre el PR #1564).
   La cifra grande es lo que pasa ahora y el promedio del turno queda chico; todo en el reloj de la Baader.
 

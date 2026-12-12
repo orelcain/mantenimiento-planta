@@ -38,6 +38,16 @@ vi.mock('@/services/sap/criticosSap.service', () => ({
   deshacerDecision: vi.fn(),
 }))
 
+vi.mock('@/services/sap/buscadorSap.service', () => ({
+  useCatalogoPwa: () => ({ estado: 'listo', datos: [{ codigoSAP: '1002', nombre: 'PIEZA AGOTADA', nombreComun: 'motor chico' }] }),
+  useEventosConRepuestos: () => ({
+    estado: 'listo',
+    datos: [{ id: 'e1', fechaTurno: '2030-03-03', equipo: 'Bomba', titulo: 'Cambio', descripcion: '', registradoPor: 'Técnico Inventado', autorNombre: 'Cuenta', participantes: [], repuestos: [{ codigoSAP: '1002', nombre: 'PIEZA AGOTADA', cantidad: 1 }], avisoSap: null }],
+  }),
+  useBodegaPwa: () => ({ ubicacion: 'B-1', stock: 4, unidad: 'UN' }),
+  useRepuestoPwa: () => ({ equipos: ['52'], stockMinimo: 5 }),
+}))
+
 import { AnalisisSap } from '../AnalisisSap'
 
 function carga(reporte: 'MB52' | 'MB51' | 'IW39' | 'IH08', columnas: string[]): CargaSap {
@@ -63,20 +73,41 @@ function abreReporte(nombre: string) {
 }
 
 describe('AnalisisSap', () => {
-  it('no lee el MB51 hasta abrir MB51 o un análisis', () => {
+  it('Buscar encuentra por nombre común y la ficha dice el último cambio, la orden y quién', () => {
+    datos.cargas = [carga('MB52', COL52), carga('MB51', COL51), carga('IW39', COL39)]
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
-    expect([...datos.pedidas]).toEqual(['MB52'])
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'motor' } })
+    fireEvent.click(screen.getByRole('button', { name: /motor chico/ }))
+    const ficha = within(screen.getByRole('region', { name: 'Repuesto motor chico' }))
+    expect(ficha.getByText('03-03-2030', { selector: '.text-title2' })).toBeTruthy() // último cambio
+    expect(ficha.getAllByText('CAMBIO DE PIEZA')).toHaveLength(3) // una fila por día
+    const quien = (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === 'Bitácora: Técnico Inventado (probable: mismo día)'
+    expect(ficha.getAllByText(quien)).toHaveLength(2) // el 02 y el 03; el 01 queda a dos días del evento
+    expect(ficha.getByText('bitácora: nadie lo anotó')).toBeTruthy()
+    expect(ficha.getByText('bodega PWA · B-1 · mínimo 5')).toBeTruthy()
+    expect(ficha.getByRole('heading', { name: 'Dónde va · 1' })).toBeTruthy()
+    expect(ficha.getAllByText('BOMBA INVENTADA').length).toBeGreaterThan(1) // dónde va, con el nombre del IW39
+    fireEvent.click(ficha.getByRole('button', { name: 'Buscar' }))
+    expect(screen.getByRole('searchbox')).toBeTruthy()
+  })
+
+  it('entra en Buscar, que lee el stock y los consumos; IW39 solo si está cargado', () => {
+    render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
+    expect([...datos.pedidas].sort()).toEqual(['MB51', 'MB52'])
+    expect(screen.getByText('Sin IW39 cargado: la orden de cada cambio va sin texto ni equipo.')).toBeTruthy()
     abreReporte('MB51 Consumo')
     expect(datos.pedidas.has('MB51')).toBe(true)
     expect(screen.getByText('consumo neto de toda la bodega').previousSibling?.textContent).toBe('USD 15')
   })
 
-  it('una sola fila: análisis en pestañas y los reportes en un desplegable, con MB52 elegida al entrar', () => {
+  it('una sola fila: análisis en pestañas y los reportes en un desplegable, con Buscar elegida al entrar', () => {
     render(<MemoryRouter><AnalisisSap onIrArchivos={() => {}} /></MemoryRouter>)
     const fila = screen.getByRole('tablist', { name: 'SAP en planta' })
     expect(within(fila).getAllByRole('tab').map((t) => t.textContent)).toEqual([
-      'Resumen', 'Máquinas', 'Gasto mes a mes', 'Repuestos críticos', 'Preguntas', 'Bodega', 'MB52 Stock',
+      'Buscar', 'Resumen', 'Máquinas', 'Gasto mes a mes', 'Repuestos críticos', 'Preguntas', 'Bodega', 'Reportes SAP',
     ])
+    expect(screen.getByRole('tab', { name: 'Buscar' }).getAttribute('aria-selected')).toBe('true')
+    abreReporte('MB52 Stock')
     expect(screen.getByRole('tab', { name: 'MB52 Stock' }).getAttribute('aria-selected')).toBe('true')
     fireEvent.click(screen.getByRole('tab', { name: 'MB52 Stock' }))
     const items = screen.getAllByRole('menuitemradio')

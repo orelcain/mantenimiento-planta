@@ -7,7 +7,7 @@
  */
 import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Activity, AlertTriangle, BarChart3, Bell, ChevronRight, ClipboardList, Cog, HelpCircle, LayoutGrid, Package, Warehouse, Wrench } from 'lucide-react'
+import { Activity, AlertTriangle, BarChart3, Bell, ChevronRight, ClipboardList, Cog, HelpCircle, LayoutGrid, Package, Search, Warehouse, Wrench } from 'lucide-react'
 import { PestanasSubrayadas, type PestanaSubrayada } from '@/components/piel'
 import { analizaIh08, resumeEquipos, type ResultadoIh08 } from '@/services/sap/analisisIh08'
 import { analizaIw29, resumeAvisos, type ResultadoIw29 } from '@/services/sap/analisisIw29'
@@ -40,9 +40,12 @@ import { CriticosVista } from './CriticosVista'
 import { candidatosCriticos, fichaCritico } from '@/services/sap/repuestosCriticos'
 import { useCriticosGuardados, type CriticoGuardado } from '@/services/sap/criticosSap.service'
 import { preguntasQueResponde, type DestinoPregunta, type Leido } from './preguntasQueResponde'
+import { BuscadorSapVista, FichaRepuestoSap } from './BuscadorSapVista'
+import { fichaSap, indiceBuscable } from '@/services/sap/buscadorSap'
+import { useBodegaPwa, useCatalogoPwa, useEventosConRepuestos, useRepuestoPwa } from '@/services/sap/buscadorSap.service'
 
 /** Análisis que cruzan reportes (antes «Global» y «MB52 › Repuestos críticos»). */
-type VistaAnalisis = 'resumen' | 'maquinas' | 'mes' | 'criticos' | 'preguntas' | 'bodega'
+type VistaAnalisis = 'buscar' | 'resumen' | 'maquinas' | 'mes' | 'criticos' | 'preguntas' | 'bodega'
 /** Un reporte solo. */
 type VistaReporte = 'MB52' | 'MB51' | 'IW29' | 'IW39' | 'IH08'
 /** Una sola fila de pestañas: cada una es una pantalla (antes reporte → vista → segmento). */
@@ -69,6 +72,7 @@ function detalleCarga(v: EstadoVigencia): string {
 
 const PESTANAS: readonly (readonly PestanaSubrayada<Vista>[])[] = [
   [
+    { value: 'buscar', label: 'Buscar', icono: Search },
     { value: 'resumen', label: 'Resumen', icono: LayoutGrid },
     { value: 'maquinas', label: 'Máquinas', icono: Cog },
     { value: 'mes', label: 'Gasto mes a mes', icono: BarChart3 },
@@ -90,6 +94,8 @@ const CON_NIVEL: readonly Vista[] = ['resumen', 'maquinas', 'mes', 'preguntas', 
 
 /** Reportes que lee cada pestaña (el MB52 siempre). Una vez pedido queda pedido. */
 const LEE: Record<Vista, readonly ReporteSap[]> = {
+  // Buscar: stock (MB52), cambios (MB51) y la orden de cada cambio (IW39).
+  buscar: ['MB51', 'IW39', 'IW29'],
   // Resumen, Máquinas, Mes a mes y Preguntas cruzan los cinco (las preguntas, todos).
   resumen: ['MB51', 'IW39', 'IH08', 'IW29'],
   maquinas: ['MB51', 'IW39', 'IH08', 'IW29'],
@@ -110,7 +116,7 @@ const FECHA_IW29 = ['fe.notif.', 'fecha de aviso', 'fecha aviso'] as const
 const FECHA_MB51 = ['fecha contabiliz.', 'fecha contabilizacion', 'fecha de contabilizacion'] as const
 /** Reporte cuya «datos al» fija el período que se muestra en cada pestaña. */
 const REPORTE_PERIODO: Record<Vista, ReporteSap> = {
-  resumen: 'MB51', maquinas: 'MB51', mes: 'MB51', criticos: 'MB51', preguntas: 'MB51', bodega: 'MB51',
+  buscar: 'MB51', resumen: 'MB51', maquinas: 'MB51', mes: 'MB51', criticos: 'MB51', preguntas: 'MB51', bodega: 'MB51',
   MB52: 'MB52', MB51: 'MB51', IW29: 'IW29', IW39: 'IW39', IH08: 'IW39',
 }
 
@@ -544,10 +550,91 @@ function ContenidoCriticos({
   )
 }
 
+/**
+ * Buscador por código SAP o palabras y ficha del repuesto (`?codigo=`: Atrás del navegador vuelve a la lista).
+ * Usa lo que esté cargado: sin MB51 no hay cambios, sin IW39 la orden va sin texto, sin bitácora no hay quién.
+ */
+function ContenidoBuscar({ lecturas, pedir }: { lecturas: LecturasMaquinas; pedir: boolean }) {
+  const [params, setParams] = useSearchParams()
+  const codigo = params.get('codigo')
+  const [texto, setTexto] = useState('')
+  const { MB52, MB51, IW39, IW29 } = lecturas
+  const stock = MB52.resultado?.ok ? MB52.resultado.analisis : null
+  const consumo = MB51.resultado?.ok ? MB51.resultado.analisis : null
+  const ordenes = IW39.resultado?.ok ? IW39.resultado.analisis : null
+  const avisosIw29 = IW29.resultado?.ok ? IW29.resultado.analisis : null
+  const catalogo = useCatalogoPwa(pedir)
+  const datosAlMb51 = MB51.carga?.datosAl ?? null
+  const eventos = useEventosConRepuestos(pedir && codigo !== null, datosAlMb51 ? periodoDe(datosAlMb51).desde : `${fechaLocalIso(new Date()).slice(0, 4)}-01-01`)
+  const bodega = useBodegaPwa(codigo)
+  const repuestoPwa = useRepuestoPwa(codigo)
+  /** Nombre de cada equipo según el IW39 (para las máquinas donde va el repuesto). */
+  const nombreEquipo = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const o of ordenes?.ordenes.values() ?? []) if (o.equipo && o.nombreEquipo && !m.has(o.equipo)) m.set(o.equipo, o.nombreEquipo)
+    return m
+  }, [ordenes])
+  const listaCatalogo = catalogo.estado === 'listo' ? catalogo.datos : null
+  const indice = useMemo(() => indiceBuscable(stock, consumo, listaCatalogo ?? []), [stock, consumo, listaCatalogo])
+  const listaEventos = eventos.estado === 'listo' ? eventos.datos : null
+  const ficha = useMemo(
+    () => (codigo ? fichaSap(codigo, { mb52: stock, mb51: consumo, iw39: ordenes, iw29: avisosIw29, catalogo: listaCatalogo ?? [], eventos: listaEventos }) : null),
+    [codigo, stock, consumo, ordenes, avisosIw29, listaCatalogo, listaEventos],
+  )
+  const vida = useMemo(
+    () => (ficha && ficha.movimientos.length > 0 ? lineaDeVida(ficha.movimientos, ficha.stock ?? 0, (o) => ordenes?.ordenes.get(o)?.clase) : null),
+    [ficha, ordenes],
+  )
+  const abre = (material: string | null) => {
+    const siguiente = new URLSearchParams(params)
+    if (material) siguiente.set('codigo', material)
+    else siguiente.delete('codigo')
+    setParams(siguiente)
+  }
+
+  // Leyendo lo que sí está cargado: se espera antes de mostrar una lista a medias.
+  const leyendo = (l: Lectura<unknown>) => l.carga !== null && l.error === null && l.resultado === null
+  if (leyendo(MB52) || leyendo(MB51) || catalogo.estado === 'cargando') return <Cargando />
+
+  if (ficha) {
+    return (
+      <FichaRepuestoSap
+        key={ficha.material}
+        ficha={ficha}
+        bodega={bodega}
+        repuestoPwa={repuestoPwa}
+        nombreEquipo={(e) => nombreEquipo.get(e) ?? ''}
+        vida={vida}
+        hasta={consumo?.hasta ?? null}
+        stockAl={MB52.carga?.datosAl ?? null}
+        moneda={stock?.moneda ?? null}
+        bitacora={eventos.estado}
+        hayIw39={ordenes !== null}
+        hayMb51={consumo !== null}
+        hayIw29={avisosIw29 !== null}
+        traeHora={consumo?.traeHora ?? false}
+        onVolver={() => abre(null)}
+      />
+    )
+  }
+
+  const avisos: string[] = []
+  const falla = (r: string, l: Lectura<{ ok: boolean }>) =>
+    !l.carga ? `Sin ${r} cargado` : l.error !== null || l.resultado?.ok === false ? `No pude leer el ${r}` : null
+  const fallaMb52 = falla('MB52', MB52)
+  const fallaMb51 = falla('MB51', MB51)
+  const fallaIw39 = falla('IW39', IW39)
+  if (fallaMb52) avisos.push(`${fallaMb52}: no se ve el stock SAP.`)
+  if (fallaMb51) avisos.push(`${fallaMb51}: no se ven los cambios.`)
+  if (fallaIw39) avisos.push(`${fallaIw39}: la orden de cada cambio va sin texto ni equipo.`)
+  if (catalogo.estado === 'error') avisos.push(catalogo.mensaje)
+  return <BuscadorSapVista indice={indice} avisos={avisos} onAbrir={abre} textoInicial={texto} onTexto={setTexto} />
+}
+
 function vistaInicial(equipo: string | null, critico: string | null): Vista {
   if (critico) return 'criticos'
   if (equipo) return 'resumen'
-  return 'MB52'
+  return 'buscar'
 }
 
 export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
@@ -567,10 +654,12 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   }, [cargas, hoyIso])
   // Una vez pedido queda pedido: volver a la pestaña no relee Firestore.
   const pideTodo = equipoUrl !== null || criticoUrl !== null
-  const [pedirMb51, setPedirMb51] = useState(pideTodo)
-  const [pedirIw39, setPedirIw39] = useState(pideTodo)
+  const pideBuscar = vista === 'buscar'
+  const [pedirMb51, setPedirMb51] = useState(pideTodo || pideBuscar)
+  const [pedirIw39, setPedirIw39] = useState(pideTodo || pideBuscar)
+  const [pedirBuscar, setPedirBuscar] = useState(pideBuscar)
   const [pedirIh08, setPedirIh08] = useState(pideTodo)
-  const [pedirIw29, setPedirIw29] = useState(pideTodo)
+  const [pedirIw29, setPedirIw29] = useState(pideTodo || pideBuscar)
   const [foco, setFoco] = useState<FocoMaquinas | null>(null)
   const inicio = useRef<HTMLDivElement>(null)
   const mb52 = useAnalisis(vigente('MB52'), true, analizaMb52)
@@ -598,6 +687,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const cambiaVista = (v: Vista) => {
     if (equipoUrl || criticoUrl) irNivel(null)
     setVista(v)
+    if (v === 'buscar') setPedirBuscar(true)
     for (const r of LEE[v]) {
       if (r === 'MB51') setPedirMb51(true)
       if (r === 'IW39') setPedirIw39(true)
@@ -668,6 +758,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
       )}
 
       {enNivel && equipoUrl && <ContenidoNivel lecturas={lecturas} equipo={equipoUrl} material={materialUrl} nav={nav} />}
+      {vista === 'buscar' && <ContenidoBuscar lecturas={lecturas} pedir={pedirBuscar} />}
       {!enNivel && vista === 'resumen' && (
         <ContenidoResumen lecturas={lecturas} onMaquina={verMaquina} onVerMaquinas={() => cambiaVista('maquinas')} onRepuesto={(e, m) => irNivel(e, m)} />
       )}

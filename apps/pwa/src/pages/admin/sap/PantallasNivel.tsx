@@ -22,7 +22,7 @@ const fechaDiaMes = (iso: string) => fechaCorta(iso).slice(0, 5)
 
 /* ------------------------------------------------------------ piezas comunes */
 
-function Atras({ onClick, children }: { onClick: () => void; children: string }) {
+export function Atras({ onClick, children }: { onClick: () => void; children: string }) {
   return (
     <button type="button" onClick={onClick} className="-ml-2 flex min-h-11 items-center gap-1 px-2 text-body text-primary">
       <ChevronLeft aria-hidden="true" className="h-5 w-5" />
@@ -31,7 +31,7 @@ function Atras({ onClick, children }: { onClick: () => void; children: string })
   )
 }
 
-function Encabezado({ titulo, accion, onAccion }: { titulo: string; accion?: string; onAccion?: () => void }) {
+export function Encabezado({ titulo, accion, onAccion }: { titulo: string; accion?: string; onAccion?: () => void }) {
   return (
     <div className="flex items-baseline justify-between gap-3 px-1">
       <h3 className="text-title3">{titulo}</h3>
@@ -43,7 +43,7 @@ function Encabezado({ titulo, accion, onAccion }: { titulo: string; accion?: str
 }
 
 /** Fila tocable de una lista agrupada. */
-function Fila({ titulo, detalle, valor, onClick, soloPc }: { titulo: string; detalle: ReactNode; valor: string; onClick: () => void; soloPc?: boolean }) {
+export function Fila({ titulo, detalle, valor, onClick, soloPc }: { titulo: string; detalle: ReactNode; valor: string; onClick: () => void; soloPc?: boolean }) {
   return (
     <li className={soloPc ? 'hidden lg:list-item' : undefined}>
       <button type="button" onClick={onClick} className="flex min-h-11 w-full items-center gap-3 py-3 text-left">
@@ -58,11 +58,11 @@ function Fila({ titulo, detalle, valor, onClick, soloPc }: { titulo: string; det
   )
 }
 
-function Lista({ children }: { children: ReactNode }) {
+export function Lista({ children }: { children: ReactNode }) {
   return <ul className="min-w-0 divide-y divide-border rounded-card bg-card px-4">{children}</ul>
 }
 
-function Tarjeta({ valor, texto, aviso, onClick }: { valor: string; texto: string; aviso?: boolean; onClick?: () => void }) {
+export function Tarjeta({ valor, texto, aviso, onClick }: { valor: string; texto: string; aviso?: boolean; onClick?: () => void }) {
   const cuerpo = (
     <>
       <span className={`block text-title2 tabular-nums ${aviso ? 'text-warning' : ''}`}>{valor}</span>

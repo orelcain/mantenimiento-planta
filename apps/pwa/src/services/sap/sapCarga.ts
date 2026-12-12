@@ -190,6 +190,14 @@ function textoCelda(XLSX: typeof import('xlsx'), celda: import('xlsx').CellObjec
   if (celda.t === 'b') return celda.v ? 'VERDADERO' : 'FALSO'
   if (celda.t === 'n') {
     if (celda.z && XLSX.SSF.is_date(celda.z)) {
+      // Solo hora (p. ej. «Hora de entrada» del MB51): número entre 0 y 1 con formato de hora → HH:MM:SS.
+      const v = Number(celda.v)
+      const formato = typeof celda.z === 'number' ? String(XLSX.SSF.get_table()[celda.z] ?? '') : String(celda.z)
+      if (v >= 0 && v < 1 && /h/i.test(formato)) {
+        const seg = Math.round(v * 86_400) % 86_400
+        const dos = (n: number) => String(n).padStart(2, '0')
+        return `${dos(Math.floor(seg / 3600))}:${dos(Math.floor((seg % 3600) / 60))}:${dos(seg % 60)}`
+      }
       const p = XLSX.SSF.parse_date_code(Number(celda.v))
       return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`
     }
