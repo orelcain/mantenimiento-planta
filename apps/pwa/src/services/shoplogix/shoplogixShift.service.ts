@@ -1096,6 +1096,32 @@ export async function listShoplogixShiftParentsForMonth(
 }
 
 /**
+ * Docs PADRE de los turnos entre dos dateKeys, inclusive. UNA query de rango,
+ * igual que la del mes. La usa la rueda de ventanas para traer la semana real
+ * (ventana efectiva de cada turno) sin bajar la subcolección `machines`.
+ *
+ * `null` solo ante error de red.
+ */
+export async function listShoplogixShiftParentsForRange(
+  fromDateKey: string,
+  toDateKey: string,
+  plantSlug: PlantSlug,
+): Promise<ShoplogixShiftParent[] | null> {
+  const shiftsRef = collection(db, `shoplogix/${plantSlug}/shifts`)
+  const snap = await getDocs(query(
+    shiftsRef,
+    where(documentId(), '>=', `${fromDateKey}_`),
+    where(documentId(), '<=', `${toDateKey}_` + SHIFT_DOC_RANGE_END),
+  )).catch(() => null)
+
+  if (!snap) return null
+
+  return snap.docs
+    .map(d => parseShiftParent(d.id, d.data() as FirestoreData))
+    .filter((x): x is ShoplogixShiftParent => x !== null)
+}
+
+/**
  * IDs de documentos shift que existen en Firestore entre dos dateKeys, inclusive.
  *
  * UNA sola query de rango sobre los doc IDs (`${dateKey}_${shiftId}`), que ordenan
