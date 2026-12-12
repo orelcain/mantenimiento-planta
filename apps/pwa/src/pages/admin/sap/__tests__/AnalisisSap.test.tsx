@@ -81,9 +81,9 @@ describe('AnalisisSap', () => {
     const ficha = within(screen.getByRole('region', { name: 'Repuesto motor chico' }))
     expect(ficha.getByText('03-03-2030', { selector: '.text-title2' })).toBeTruthy() // último cambio
     expect(ficha.getAllByText('CAMBIO DE PIEZA')).toHaveLength(3) // una fila por día
-    const quien = (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === 'Técnico Inventado (probable: bitácora del mismo día)'
+    const quien = (_: string, el: Element | null) => el?.tagName === 'P' && el.textContent === 'Bitácora: Técnico Inventado (probable: mismo día)'
     expect(ficha.getAllByText(quien)).toHaveLength(2) // el 02 y el 03; el 01 queda a dos días del evento
-    expect(ficha.getByText('quién: no está en la bitácora')).toBeTruthy()
+    expect(ficha.getByText('bitácora: nadie lo anotó')).toBeTruthy()
     expect(ficha.getByText('bodega PWA · B-1 · mínimo 5')).toBeTruthy()
     expect(ficha.getByRole('heading', { name: 'Dónde va · 1' })).toBeTruthy()
     expect(ficha.getAllByText('BOMBA INVENTADA').length).toBeGreaterThan(1) // dónde va, con el nombre del IW39

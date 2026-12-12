@@ -5,11 +5,19 @@
  * - Stock: MB52 (bodega SAP, todos los almacenes sumados). Lo de la bodega de la PWA lo trae la pantalla aparte.
  * - Cambios: salidas de consumo del MB51 (261/201/Z01, menos sus devoluciones del mismo día), una por día y orden.
  * - La orden: IW39 (texto breve, clase, equipo). Sin IW39 se ve solo el número.
- * - Quién: SAP no lo dice en lo que se carga. Sale de la bitácora: el técnico del evento que trae el mismo
- *   repuesto, unido a la orden por el aviso SAP (seguro) o, si no, por el mismo día (probable, y se dice).
+ * - Aviso: MB51 → orden → aviso (IW39 «Notificación», o el IW29 que trae esa orden) → texto y autor del aviso
+ *   (IW29 «Autor del aviso» o «Creado por»). Se muestra como «aviso de <nombre>»: quien levanta el aviso no
+ *   siempre hace el cambio. Es la fuente principal; la bitácora la complementa.
+ * - Técnicos: de la bitácora, el evento que trae el mismo repuesto, unido a la orden por el aviso SAP (seguro)
+ *   o, si no, por el mismo día (probable, y se dice).
+ * - Turno: la «Hora de entrada» del MB51 (cuándo se registró en SAP, que puede ser después del cambio) cae en un
+ *   turno de Mantención (día 08-16, tarde 16-00, noche 00-08, los de la bitácora). Sin nombres: el calendario
+ *   de turnos no está al día.
  * - Nombre común: el catálogo de repuestos de la PWA.
  */
-import { tecnicosDelEvento, type EventoBitacora } from '@/services/bitacora/bitacora.types'
+import { tecnicosDelEvento, type BandaTurno, type EventoBitacora } from '@/services/bitacora/bitacora.types'
+import { bandaDeHora } from '@/services/bitacora/turnoMantencion'
+import type { AnalisisIw29, AvisoSap } from './analisisIw29'
 import type { AnalisisIw39, OrdenSap } from './analisisIw39'
 import type { AnalisisMb51, MovimientoMaterial } from './analisisMb51'
 import type { AnalisisMb52 } from './analisisMb52'
@@ -151,6 +159,44 @@ export interface CambioSap {
   tecnicos: string[]
   /** Cómo se supo quién: por el aviso de la orden (seguro), por el mismo día (probable) o no se sabe. */
   quien: 'aviso' | 'mismo-dia' | null
+  /** Cuándo se registró la salida en SAP, «AAAA-MM-DD HH:MM»; null si el MB51 no trae la hora. */
+  registro: string | null
+  /** El turno de Mantención en que se registró; null sin hora. */
+  turno: TurnoDelRegistro | null
+  /** El aviso de la orden, del IW29; null si la orden no tiene aviso o el IW29 no lo trae. */
+  aviso: AvisoDelCambio | null
+  /** Número de aviso de la orden aunque el IW29 no lo traiga; '' si no se sabe. */
+  numeroAviso: string
+  /** Centro de coste: el de la orden (IW39) o el de la salida (MB51); '' si no viene. */
+  centroCoste: string
+}
+
+/** El aviso detrás de una orden. */
+export interface AvisoDelCambio {
+  numero: string
+  texto: string
+  fecha: string | null
+  /** Autor del aviso; si no viene, quien lo creó en SAP; '' si el IW29 no trae ninguna de las dos. */
+  nombre: string
+}
+
+function avisoDelCambio(a: AvisoSap): AvisoDelCambio {
+  return { numero: a.aviso, texto: a.texto, fecha: a.fecha, nombre: (a.autor || a.creadoPor || '').trim() }
+}
+
+/** Turno según la hora de registro en SAP. */
+export interface TurnoDelRegistro {
+  /** Fecha del turno (la noche 00-08 es del mismo día calendario). */
+  fecha: string
+  banda: BandaTurno
+}
+
+/** El turno de Mantención de un registro «AAAA-MM-DD HH:MM». */
+export function turnoDelRegistro(registro: string | null | undefined): TurnoDelRegistro | null {
+  const m = registro?.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}):\d{2}$/)
+  if (!m) return null
+  const fecha = m[1] as string
+  return { fecha, banda: bandaDeHora(Number(m[2])) }
 }
 
 export interface FichaSap {
@@ -177,6 +223,8 @@ export interface DatosFicha {
   mb52: AnalisisMb52 | null
   mb51: AnalisisMb51 | null
   iw39: AnalisisIw39 | null
+  /** Avisos (IW29), para el texto y el autor del aviso de cada orden. */
+  iw29?: AnalisisIw29 | null
   catalogo: readonly MaterialCatalogo[]
   eventos: readonly EventoParaFicha[] | null
 }
@@ -218,7 +266,7 @@ export function fichaSap(material: string, d: DatosFicha): FichaSap {
   movimientos.sort((a, b) => a.fecha.localeCompare(b.fecha))
 
   // Netos por día y orden de las clases de consumo: una devolución del mismo día descuenta.
-  const netos = new Map<string, { fecha: string; orden: string; neto: number }>()
+  const netos = new Map<string, { fecha: string; orden: string; neto: number; registro: string | null; centroCoste: string }>()
   // Movimientos en orden de fecha: la última compra es la del último día con entradas (sumadas).
   const compras = movimientos.filter((m) => COMPRA.has(m.clase) && m.cantidad > 0)
   const diaCompra = compras[compras.length - 1]?.fecha ?? null
@@ -227,18 +275,28 @@ export function fichaSap(material: string, d: DatosFicha): FichaSap {
   for (const m of movimientos) {
     if (!CONSUMO.has(m.clase)) continue
     const clave = `${m.fecha}|${m.orden}`
-    const n = netos.get(clave) ?? { fecha: m.fecha, orden: m.orden, neto: 0 }
+    const n = netos.get(clave) ?? { fecha: m.fecha, orden: m.orden, neto: 0, registro: null, centroCoste: '' }
+    if (!n.centroCoste && m.centroCoste) n.centroCoste = m.centroCoste
     n.neto += m.cantidad
+    // La hora de la salida (no de la devolución): la última del día para esa orden.
+    if (m.cantidad < 0 && m.registro && (n.registro === null || m.registro > n.registro)) n.registro = m.registro
     netos.set(clave, n)
   }
 
   const eventos = eventosDelMaterial(k, d.eventos)
+  const avisoPorNumero = new Map<string, AvisoSap>()
+  const avisoPorOrden = new Map<string, AvisoSap>()
+  for (const a of d.iw29?.avisos ?? []) {
+    avisoPorNumero.set(claveCodigo(a.aviso), a)
+    if (a.orden) avisoPorOrden.set(claveCodigo(a.orden), a)
+  }
   const cambios: CambioSap[] = [...netos.values()]
     .map((n) => ({ ...n, cantidad: redondea(-n.neto) }))
     .filter((n) => n.cantidad > 0)
     .map((n) => {
       const ordenSap = n.orden ? (d.iw39?.ordenes.get(n.orden) ?? null) : null
-      const aviso = ordenSap?.aviso ? claveCodigo(ordenSap.aviso) : ''
+      const avisoIw29 = (ordenSap?.aviso ? avisoPorNumero.get(claveCodigo(ordenSap.aviso)) : undefined) ?? (n.orden ? avisoPorOrden.get(claveCodigo(n.orden)) : undefined)
+      const aviso = ordenSap?.aviso ? claveCodigo(ordenSap.aviso) : avisoIw29 ? claveCodigo(avisoIw29.aviso) : ''
       const porAviso = aviso ? eventos.filter((e) => e.avisoSap && claveCodigo(e.avisoSap) === aviso) : []
       const mismoDia = porAviso.length > 0 ? [] : eventos.filter((e) => diasEntre(e.fecha, n.fecha) <= 1)
       const fuente = porAviso.length > 0 ? porAviso : mismoDia
@@ -250,6 +308,11 @@ export function fichaSap(material: string, d: DatosFicha): FichaSap {
         ordenSap,
         tecnicos,
         quien: tecnicos.length === 0 ? null : porAviso.length > 0 ? ('aviso' as const) : ('mismo-dia' as const),
+        registro: n.registro,
+        turno: turnoDelRegistro(n.registro),
+        aviso: avisoIw29 ? avisoDelCambio(avisoIw29) : null,
+        numeroAviso: aviso,
+        centroCoste: (ordenSap?.centroCoste || n.centroCoste || '').trim(),
       }
     })
     .sort((a, b) => b.fecha.localeCompare(a.fecha) || a.orden.localeCompare(b.orden))

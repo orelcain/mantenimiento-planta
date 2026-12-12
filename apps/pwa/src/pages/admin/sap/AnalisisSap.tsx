@@ -95,7 +95,7 @@ const CON_NIVEL: readonly Vista[] = ['resumen', 'maquinas', 'mes', 'preguntas', 
 /** Reportes que lee cada pestaña (el MB52 siempre). Una vez pedido queda pedido. */
 const LEE: Record<Vista, readonly ReporteSap[]> = {
   // Buscar: stock (MB52), cambios (MB51) y la orden de cada cambio (IW39).
-  buscar: ['MB51', 'IW39'],
+  buscar: ['MB51', 'IW39', 'IW29'],
   // Resumen, Máquinas, Mes a mes y Preguntas cruzan los cinco (las preguntas, todos).
   resumen: ['MB51', 'IW39', 'IH08', 'IW29'],
   maquinas: ['MB51', 'IW39', 'IH08', 'IW29'],
@@ -558,10 +558,11 @@ function ContenidoBuscar({ lecturas, pedir }: { lecturas: LecturasMaquinas; pedi
   const [params, setParams] = useSearchParams()
   const codigo = params.get('codigo')
   const [texto, setTexto] = useState('')
-  const { MB52, MB51, IW39 } = lecturas
+  const { MB52, MB51, IW39, IW29 } = lecturas
   const stock = MB52.resultado?.ok ? MB52.resultado.analisis : null
   const consumo = MB51.resultado?.ok ? MB51.resultado.analisis : null
   const ordenes = IW39.resultado?.ok ? IW39.resultado.analisis : null
+  const avisosIw29 = IW29.resultado?.ok ? IW29.resultado.analisis : null
   const catalogo = useCatalogoPwa(pedir)
   const datosAlMb51 = MB51.carga?.datosAl ?? null
   const eventos = useEventosConRepuestos(pedir && codigo !== null, datosAlMb51 ? periodoDe(datosAlMb51).desde : `${fechaLocalIso(new Date()).slice(0, 4)}-01-01`)
@@ -577,8 +578,8 @@ function ContenidoBuscar({ lecturas, pedir }: { lecturas: LecturasMaquinas; pedi
   const indice = useMemo(() => indiceBuscable(stock, consumo, listaCatalogo ?? []), [stock, consumo, listaCatalogo])
   const listaEventos = eventos.estado === 'listo' ? eventos.datos : null
   const ficha = useMemo(
-    () => (codigo ? fichaSap(codigo, { mb52: stock, mb51: consumo, iw39: ordenes, catalogo: listaCatalogo ?? [], eventos: listaEventos }) : null),
-    [codigo, stock, consumo, ordenes, listaCatalogo, listaEventos],
+    () => (codigo ? fichaSap(codigo, { mb52: stock, mb51: consumo, iw39: ordenes, iw29: avisosIw29, catalogo: listaCatalogo ?? [], eventos: listaEventos }) : null),
+    [codigo, stock, consumo, ordenes, avisosIw29, listaCatalogo, listaEventos],
   )
   const vida = useMemo(
     () => (ficha && ficha.movimientos.length > 0 ? lineaDeVida(ficha.movimientos, ficha.stock ?? 0, (o) => ordenes?.ordenes.get(o)?.clase) : null),
@@ -610,6 +611,8 @@ function ContenidoBuscar({ lecturas, pedir }: { lecturas: LecturasMaquinas; pedi
         bitacora={eventos.estado}
         hayIw39={ordenes !== null}
         hayMb51={consumo !== null}
+        hayIw29={avisosIw29 !== null}
+        traeHora={consumo?.traeHora ?? false}
         onVolver={() => abre(null)}
       />
     )
@@ -656,7 +659,7 @@ export function AnalisisSap({ onIrArchivos }: AnalisisSapProps) {
   const [pedirIw39, setPedirIw39] = useState(pideTodo || pideBuscar)
   const [pedirBuscar, setPedirBuscar] = useState(pideBuscar)
   const [pedirIh08, setPedirIh08] = useState(pideTodo)
-  const [pedirIw29, setPedirIw29] = useState(pideTodo)
+  const [pedirIw29, setPedirIw29] = useState(pideTodo || pideBuscar)
   const [foco, setFoco] = useState<FocoMaquinas | null>(null)
   const inicio = useRef<HTMLDivElement>(null)
   const mb52 = useAnalisis(vigente('MB52'), true, analizaMb52)

@@ -8,12 +8,41 @@
  * - El mes y los días con salida salen de «Fecha contabiliz.» (la fecha de documento puede ser de otro año).
  * - Más de una moneda o sin columna de importe: valores null, nunca 0.
  * - El archivo trae «Nombre del usuario»: no se lee.
+ * - «Hora de entrada» y «Fecha de entrada» (opcionales): cuándo se registró el movimiento en SAP. Sirven para saber
+ *   en qué turno se cargó; puede ser después del cambio real.
  */
 import { celda, indice, leeNumero, redondea2 } from './analisisMb52'
 
 const CONSUMO = new Set(['201', '202', '261', '262', 'Z01', 'Z02'])
 const COMPRA = new Set(['101', '102', '122'])
 const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * «AAAA-MM-DD HH:MM» de cuándo se registró en SAP. La fecha es la de entrada si viene (si no, la contable) y la hora
+ * acepta «14:32», «14:32:10», «143210» o «2:32:10 p. m.». null sin hora válida.
+ */
+export function registroDe(fechaContable: string, fechaEntrada: string, hora: string): string | null {
+  const t = hora.trim().toLowerCase()
+  let h: number
+  let m: number
+  const conPuntos = t.match(/(\d{1,2}):(\d{2})(?::\d{2})?\s*([ap])?\.?\s*m?\.?$/)
+  const seguido = t.match(/^(\d{2})(\d{2})(\d{2})?$/)
+  if (conPuntos) {
+    h = Number(conPuntos[1])
+    m = Number(conPuntos[2])
+    const ampm = conPuntos[3]
+    if (ampm === 'p' && h < 12) h += 12
+    if (ampm === 'a' && h === 12) h = 0
+  } else if (seguido) {
+    h = Number(seguido[1])
+    m = Number(seguido[2])
+  } else {
+    return null
+  }
+  if (h > 23 || m > 59) return null
+  const fecha = FECHA_ISO.test(fechaEntrada.trim()) ? fechaEntrada.trim() : fechaContable
+  return `${fecha} ${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
 
 const VARIANTES = {
   material: ['material'],
@@ -25,6 +54,9 @@ const VARIANTES = {
   importe: ['impte.mon.local', 'importe mon.local', 'importe en moneda local'],
   moneda: ['moneda'],
   orden: ['orden'],
+  hora: ['hora de entrada', 'hora entrada', 'hora de registro', 'hora registro', 'hora'],
+  centroCoste: ['centro de coste', 'ce.coste', 'centro coste'],
+  fechaEntrada: ['fecha de entrada', 'fecha entrada', 'fe.entrada', 'fecha de registro'],
 } as const
 
 const REQUERIDAS: { clave: keyof typeof VARIANTES; nombre: string }[] = [
@@ -62,6 +94,10 @@ export interface MovimientoMaterial {
   /** Clase de movimiento (101, 261, 262, 311…). */
   clase: string
   orden: string
+  /** Cuándo se registró en SAP, «AAAA-MM-DD HH:MM» (hora de entrada). null si el archivo no trae la hora. */
+  registro?: string | null
+  /** Centro de coste (salidas sin orden); '' sin columna. */
+  centroCoste?: string
 }
 
 /** Consumo neto de un material en una orden, en un mes. */
@@ -96,6 +132,8 @@ export interface AnalisisMb51 {
   conMovimiento: ReadonlySet<string>
   /** Movimientos con fecha y cantidad válidas, de cualquier clase, por material y en orden de fecha. */
   movimientosPorMaterial: ReadonlyMap<string, MovimientoMaterial[]>
+  /** El archivo trae «Hora de entrada»: los movimientos dicen cuándo se registraron. */
+  traeHora?: boolean
   filasExcluidas: number
   celdasInvalidas: number
   avisos: string[]
@@ -144,6 +182,9 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
   const iImporte = indice(columnas, VARIANTES.importe)
   const iMoneda = indice(columnas, VARIANTES.moneda)
   const iOrden = indice(columnas, VARIANTES.orden)
+  const iHora = indice(columnas, VARIANTES.hora)
+  const iCentroCoste = indice(columnas, VARIANTES.centroCoste)
+  const iFechaEntrada = indice(columnas, VARIANTES.fechaEntrada)
 
   const monedas = new Set<string>()
   const conMovimiento = new Set<string>()
@@ -190,7 +231,7 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
     const clase = celda(fila, iClase).toUpperCase()
     if (fecha !== null && cantidad.ok) {
       const lista = movs.get(material) ?? []
-      lista.push({ fecha, cantidad: cantidad.n, clase, orden: celda(fila, iOrden) })
+      lista.push({ fecha, cantidad: cantidad.n, clase, orden: celda(fila, iOrden), registro: registroDe(fecha, celda(fila, iFechaEntrada), celda(fila, iHora)), centroCoste: celda(fila, iCentroCoste) })
       movs.set(material, lista)
     }
     if (COMPRA.has(clase)) {
@@ -308,6 +349,7 @@ export function analizaMb51(columnas: readonly string[], filas: readonly string[
       materiales,
       porOrden: [...porOrden.values()],
       conMovimiento,
+      traeHora: iHora !== -1,
       movimientosPorMaterial: new Map([...movs].map(([m, l]) => [m, l.sort((x, y) => x.fecha.localeCompare(y.fecha))])),
       filasExcluidas,
       celdasInvalidas,

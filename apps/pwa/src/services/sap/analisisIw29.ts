@@ -42,6 +42,8 @@ const VARIANTES = {
   nombreEquipo: ['descripcion (2)'],
   nombreUbicacion: ['descripcion (3)'],
   duracionParada: ['duracion parada'],
+  autor: ['autor del aviso', 'autor aviso', 'notificador', 'autor'],
+  creadoPor: ['creado por'],
 } as const
 
 const REQUERIDAS: { clave: keyof typeof VARIANTES; nombre: string }[] = [
@@ -71,6 +73,10 @@ export interface AvisoSap {
   estado: EstadoAviso
   /** «Duración parada»; null si viene vacía, no es número o el archivo no trae la columna. */
   duracionParada: number | null
+  /** «Autor del aviso» (quien lo levantó); '' sin columna. */
+  autor?: string
+  /** Usuario SAP que lo creó; '' sin columna «Creado por». */
+  creadoPor?: string
 }
 
 export interface AnalisisIw29 {
@@ -153,6 +159,8 @@ export function analizaIw29(columnas: readonly string[], filas: readonly string[
       orden: celda(fila, i.orden),
       estado: estadoAviso(celda(fila, i.status)),
       duracionParada: duracionDe(celda(fila, i.duracionParada)),
+      autor: celda(fila, i.autor),
+      creadoPor: celda(fila, i.creadoPor),
     })
   }
 

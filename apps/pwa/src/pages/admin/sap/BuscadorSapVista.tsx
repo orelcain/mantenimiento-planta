@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Check, Copy, Package } from 'lucide-react'
 import { CampoBusqueda, Pill } from '@/components/piel'
+import { ETIQUETA_BANDA, INICIO_BANDA } from '@/config/bitacora'
 import type { DatoBodega } from '@/services/bitacora/repuestosBitacora'
 import { CLASE_CORRECTIVA, CLASE_PREVENTIVA } from '@/services/sap/analisisIw39'
 import { buscaMateriales, type CambioSap, type FichaSap, type MaterialBuscable } from '@/services/sap/buscadorSap'
@@ -86,14 +87,42 @@ export function BuscadorSapVista({ indice, avisos, onAbrir, textoInicial = '', o
 
 const fechaDiaMes = (iso: string) => fechaCorta(iso).slice(0, 5)
 
+const hh = (h: number) => String(h % 24).padStart(2, '0')
+/** «día 08-16, tarde 16-24, noche 00-08», de la configuración de turnos de Mantención. */
+const HORARIOS_TURNO = (['dia', 'tarde', 'noche'] as const)
+  .map((b) => `${ETIQUETA_BANDA[b].replace('Turno ', '')} ${hh(INICIO_BANDA[b])}-${INICIO_BANDA[b] + 8 === 24 ? '24' : hh(INICIO_BANDA[b] + 8)}`)
+  .join(', ')
+
 function TextoQuien({ c }: { c: CambioSap }) {
-  if (c.quien === null) return <span className="text-muted-foreground">quién: no está en la bitácora</span>
+  if (c.quien === null) return <span className="text-muted-foreground">bitácora: nadie lo anotó</span>
   return (
     <span>
-      {c.tecnicos.join(', ')}
-      {c.quien === 'mismo-dia' && <span className="text-muted-foreground"> (probable: bitácora del mismo día)</span>}
+      {`Bitácora: ${c.tecnicos.join(', ')}`}
+      {c.quien === 'mismo-dia' && <span className="text-muted-foreground"> (probable: mismo día)</span>}
     </span>
   )
+}
+
+/** «Aviso 10012345 de Juan Pérez: motor con ruido». Quien levanta el aviso no siempre hace el cambio. */
+function TextoAviso({ c }: { c: CambioSap }) {
+  const a = c.aviso
+  if (!a && !c.numeroAviso) return null
+  const numero = a?.numero || c.numeroAviso
+  return (
+    <p className="break-words text-footnote">
+      <span className="tabular-nums">{`Aviso ${numero}`}</span>
+      {a?.nombre ? ` de ${a.nombre}` : ''}
+      {a?.texto ? <span className="text-muted-foreground">{`: ${a.texto}`}</span> : null}
+    </p>
+  )
+}
+
+/** «Turno noche · registrado en SAP 03:12». La hora es la de registro, puede ser después del cambio. */
+function TextoTurno({ c }: { c: CambioSap }) {
+  if (!c.turno || !c.registro) return null
+  const hora = c.registro.slice(11)
+  const otroDia = c.registro.slice(0, 10) !== c.fecha ? ` del ${fechaDiaMes(c.registro.slice(0, 10))}` : ''
+  return <span className="tabular-nums">{`${ETIQUETA_BANDA[c.turno.banda]}${otroDia} · registrado ${hora}`}</span>
 }
 
 function ClaseOrden({ clase }: { clase: string }) {
@@ -116,8 +145,11 @@ function FilaCambio({ c, unidad }: { c: CambioSap; unidad: string }) {
         {c.orden && <span className="tabular-nums">{`OT ${c.orden}`}</span>}
         {o && <ClaseOrden clase={o.clase} />}
         {o && (o.nombreEquipo || o.equipo) && <span className="break-words">{o.nombreEquipo || o.equipo}</span>}
+        {c.centroCoste && <span className="tabular-nums">{`CeCo ${c.centroCoste}`}</span>}
       </div>
-      <p className="text-footnote">
+      <TextoAviso c={c} />
+      <p className="flex flex-wrap gap-x-2 text-footnote">
+        <TextoTurno c={c} />
         <TextoQuien c={c} />
       </p>
     </li>
@@ -141,10 +173,14 @@ export interface FichaRepuestoSapProps {
   bitacora: 'cargando' | 'listo' | 'error'
   hayIw39: boolean
   hayMb51: boolean
+  /** Hay IW29 cargado (texto y autor del aviso). */
+  hayIw29?: boolean
+  /** El MB51 cargado trae «Hora de entrada» (turno del registro). */
+  traeHora?: boolean
   onVolver: () => void
 }
 
-export function FichaRepuestoSap({ ficha: f, bodega, repuestoPwa, nombreEquipo, vida, hasta, stockAl, moneda, bitacora, hayIw39, hayMb51, onVolver }: FichaRepuestoSapProps) {
+export function FichaRepuestoSap({ ficha: f, bodega, repuestoPwa, nombreEquipo, vida, hasta, stockAl, moneda, bitacora, hayIw39, hayMb51, hayIw29 = false, traeHora = false, onVolver }: FichaRepuestoSapProps) {
   const [todos, setTodos] = useState(false)
   const [copiado, setCopiado] = useState(false)
   const titulo = f.nombreComun || f.descripcion || f.material
@@ -217,7 +253,11 @@ export function FichaRepuestoSap({ ficha: f, bodega, repuestoPwa, nombreEquipo, 
             </ul>
           )}
           {f.cambios.length > 0 && !hayIw39 && <p className="text-footnote text-muted-foreground">Sin IW39 solo se ve el número de la orden.</p>}
-          {bitacora === 'error' && <p className="text-footnote text-ink-crit">No pude leer la bitácora: no se sabe quién hizo cada cambio.</p>}
+          {f.cambios.length > 0 && !hayIw29 && <p className="text-footnote text-muted-foreground">Sin IW29 el aviso va sin texto ni autor.</p>}
+          {f.cambios.length > 0 && !traeHora && (
+            <p className="text-footnote text-muted-foreground">El MB51 cargado no trae «Hora de entrada»: agrégala al exporte para ver el turno.</p>
+          )}
+          {bitacora === 'error' && <p className="text-footnote text-ink-crit">No pude leer la bitácora: no se ve quién anotó cada cambio.</p>}
         </div>
 
         <div className="min-w-0 space-y-4">
@@ -268,7 +308,7 @@ export function FichaRepuestoSap({ ficha: f, bodega, repuestoPwa, nombreEquipo, 
         </div>
       </div>
       <p className="text-footnote text-muted-foreground">
-        Los cambios son las salidas de bodega a una orden (MB51). SAP no dice quién hizo el trabajo: el nombre sale de la bitácora, unido por el aviso de la orden o, si no, por el mismo día.
+        Los cambios son las salidas de bodega a una orden (MB51). El aviso es el de la orden: quien lo levanta no siempre hace el cambio. {`El turno sale de la hora de registro en SAP (${HORARIOS_TURNO}), que puede ser después del cambio.`} La bitácora agrega quién lo anotó.
       </p>
     </section>
   )
