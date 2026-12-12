@@ -13,6 +13,8 @@ const updateDoc = vi.fn((..._a: unknown[]) => Promise.resolve())
 const addDoc = vi.fn((..._a: unknown[]) => Promise.resolve({ id: 'm1' }))
 
 vi.mock('@/services/firebase', () => ({ db: {} }))
+// La clave por acción tiene sus propias pruebas (services/claveAccion): acá se da por confirmada.
+vi.mock('@/services/claveAccion/exigirClave', () => ({ exigirClave: () => Promise.resolve() }))
 vi.mock('@/services/storage', () => ({ uploadBodegaPhoto: vi.fn(), deleteBodegaPhoto: vi.fn() }))
 vi.mock('@/store', () => ({ useAuthStore: (sel: (s: unknown) => unknown) => sel({ user: undefined }) }))
 vi.mock('../useRepuestoFavoritos', () => ({ useRepuestoFavoritos: () => ({ favKeys: new Set(), toggleFav: vi.fn() }) }))

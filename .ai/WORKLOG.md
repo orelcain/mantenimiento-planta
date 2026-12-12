@@ -22,7 +22,11 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 
 ```
 
-
+## 2026-12-12 · Claude · Clave por acción para borrar repuestos y cambiar stock o fichas (PR #1615)
+- Hecho: pedido de Danilo (la PWA queda abierta en planta con la sesión admin y los técnicos buscan repuestos). Nuevo `exigirClave(motivo)` (services/claveAccion) con un único ReAuthConfirmDialog montado en App (`ClaveAccionHost`). Lo llaman las escrituras: useRepuestoCrud (editar ficha, borrar), useBodega (saveStock, movimientos, lote, conteo rápido, salida por entrega, ajuste y cierre de inventario, nombre confirmado), repuestosLink (asignar/quitar equipo) y ARIA (vincular, editar código fabricante). Buscar y leer no cambian. Tras confirmar, 2 min de gracia que se renuevan con cada escritura; cambiar de usuario la vuelve a pedir. Cancelar no escribe nada.
+- Sin clave (a propósito): crear repuesto, solicitudes/pedidos de técnicos, «nombre común» desde la bitácora, registrar SAP de un alta, fotos de bodega.
+- Verificación: vitest 7663/7663 (+12 nuevos), tsc, eslint, audit-piel; build del PR verde. Sin prueba en navegador. v4.73.0.
+- Estado: HECHO (publicado a pedido de Danilo)
 
 ## 2026-12-12 · Claude · Ventanas de intervención: horario real desde Shoplogix
 - Hecho: panel «Horario real» en la pestaña de ventanas (`/calendario-mantencion`). Arma la ocupación de una semana de la máquina activa desde Shoplogix o desde el horario de planta dictado en terreno (lun 00:00–07:15, día 09:15–17:15, noches 21:15–05:15 hasta el sábado). Reemplaza solo la capa `areas`; `mant` queda; deshacer funciona.

@@ -43,6 +43,7 @@ import { getIncidents } from '@/services/incidents'
 import { getMaintenanceLog } from '@/services/maintenanceLog'
 import { addMedicion, getMediciones } from '@/services/mediciones'
 import { getRepuestosMaestro, linkRepuestoEquipo, unlinkRepuestoEquipo } from '@/services/repuestosLink'
+import { ClaveCanceladaError } from '@/services/claveAccion/exigirClave'
 import type { RepuestoMaestroItem } from '@/services/repuestosLink'
 import { getParentCandidates, moverEquipoEnJerarquia } from '@/services/hierarchyMove'
 import type { AreaNode } from '@/services/hierarchyMove'
@@ -1637,6 +1638,7 @@ function RecursosRepuestos({ equipment, canEdit, buscarInicial }: { equipment: E
       setReloadKey((k) => k + 1)
       setQ('')
     } catch (e) {
+      if (e instanceof ClaveCanceladaError) return // canceló la clave: no cambió nada
       logger.error('Error vinculando repuesto', e instanceof Error ? e : new Error(String(e)))
       alert('No se pudo vincular el repuesto.')
     } finally {
@@ -1651,6 +1653,7 @@ function RecursosRepuestos({ equipment, canEdit, buscarInicial }: { equipment: E
       await unlinkRepuestoEquipo(id, nodeId)
       setReloadKey((k) => k + 1)
     } catch (e) {
+      if (e instanceof ClaveCanceladaError) return // canceló la clave: no cambió nada
       logger.error('Error desvinculando repuesto', e instanceof Error ? e : new Error(String(e)))
       alert('No se pudo quitar el repuesto.')
     } finally {

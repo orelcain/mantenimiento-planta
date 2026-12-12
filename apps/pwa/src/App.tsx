@@ -13,6 +13,7 @@ import { RequireReAuth } from '@/components/auth/RequireReAuth'
 import { HelpProvider } from '@/components/help'
 import { initializeHierarchySystem, isHierarchyInitialized } from '@/services/hierarchyInit'
 import { Toaster } from '@/components/ui/toaster'
+import { ClaveAccionHost } from '@/components/admin/ClaveAccionHost'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { isChunkLoadError, recoverFromChunkError } from '@/utils/chunkRecovery'
 
@@ -451,6 +452,8 @@ export function App() {
     <HelpProvider>
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <Toaster />
+          {/* Diálogo de clave para borrar repuestos y cambiar stock o fichas (services/claveAccion). */}
+          <ClaveAccionHost />
           <ErrorBoundary>
             <Suspense fallback={<LoadingScreen />}>
             {esPaseBitacora ? (
