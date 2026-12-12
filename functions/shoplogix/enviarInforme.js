@@ -188,7 +188,7 @@ async function informeParaCorreo({ db, plant, shiftDocId, enCurso = false, minPi
  * @param {object}   [p.logger]
  * @returns {Promise<{enviado:boolean, motivo?:string, bytes?:number}>}
  */
-async function enviarInformeDeTurno({ db, plant, shiftDocId, config, enviarDocumento, logger = console, forzar = false, enCurso = false }) {
+async function enviarInformeDeTurno({ db, plant, shiftDocId, config, enviarDocumento, logger = console, forzar = false, enCurso = false, armarReunion = null }) {
   const cfg = (config && config.shiftEnd && config.shiftEnd.informePdf) || {}
   if (!cfg.enabled) return { enviado: false, motivo: 'apagado' }
 
@@ -277,10 +277,43 @@ async function enviarInformeDeTurno({ db, plant, shiftDocId, config, enviarDocum
     resumenLinea: compacto,
   }, { merge: true })
 
-  return { enviado: true, bytes: pdf.length, messageId }
+  const reunion = cfg.reunion === true
+    ? await enviarHojaReunion({ db, plant, shiftDocId, chatId, enviarDocumento, logger, armarReunion })
+    : { enviado: false, motivo: 'apagado' }
+
+  return { enviado: true, bytes: pdf.length, messageId, reunion }
+}
+
+/** Nombre del archivo de la hoja «Respuestas del turno». */
+function nombreArchivoReunion(plant, shiftDocId) {
+  return `respuestas-turno-${plant}-${shiftDocId.replace(/[^\w.-]+/g, '-')}.pdf`
+}
+
+/**
+ * Hoja «Respuestas del turno» (una página con las preguntas de la reunión),
+ * como un segundo documento después del informe. Solo sale con
+ * `shiftEnd.informePdf.reunion === true` (apagada por defecto) y solo al cierre
+ * del turno. Nunca lanza: si falla, el informe principal ya salió y quedó
+ * marcado, así que solo se anota en el log.
+ */
+async function enviarHojaReunion({ db, plant, shiftDocId, chatId, enviarDocumento, logger = console, armarReunion = null }) {
+  try {
+    // require diferido: informeReunionDatos importa este módulo.
+    const armar = armarReunion || require('./informeReunionDatos').armarInformeReunion
+    const { generarInformeReunion } = require('./informeReunionPdf')
+    const datos = await armar({ db, plant, shiftDocId, logger })
+    if (!datos || datos.motivo) return { enviado: false, motivo: (datos && datos.motivo) || 'sin-datos' }
+    const pdf = generarInformeReunion(datos)
+    const etiqueta = `${AREA_LABEL[plant] || plant} · ${shiftDocId.replace('_', ' · ')}`
+    await enviarDocumento(chatId, pdf, nombreArchivoReunion(plant, shiftDocId), `Respuestas del turno · ${etiqueta}`)
+    return { enviado: true, bytes: pdf.length }
+  } catch (e) {
+    logger.warn('[informeTurno] hoja «Respuestas del turno» no se pudo enviar', { plant, shiftDocId, err: e.message })
+    return { enviado: false, motivo: 'error', error: String(e.message).slice(0, 200) }
+  }
 }
 
 module.exports = {
   enviarInformeDeTurno, informeParaCorreo, armarInforme, nombreArchivo, caption, AREA_LABEL, MAX_INTENTOS,
-  leerMaquinas, historialDeComparables,
+  leerMaquinas, historialDeComparables, enviarHojaReunion, nombreArchivoReunion,
 }
