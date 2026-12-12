@@ -7,7 +7,7 @@ No tomes una tarea que ya está EN CURSO por otro.
 ## En curso
 
 - [ ] **Calendario de mantención: horario real en la rueda de ventanas** — EN REVISIÓN — claude (rama `claude/rueda-horario-real`).
-  Ocupación por semana desde Shoplogix o desde el horario de planta; higiene supuesta 2 h tras cada turno.
+  Ocupación por semana desde Shoplogix o desde el horario de planta; higiene desde la última pieza y en colaciones (largo de referencia editable). PR #1614.
 
 - [ ] **Monitor: «cifras vivas» B en las 4 tarjetas de Eviscerado** — EN REVISIÓN — claude (rama `claude/cifras-vivas-b-92a394`, sobre el PR #1564).
   La cifra grande es lo que pasa ahora y el promedio del turno queda chico; todo en el reloj de la Baader.

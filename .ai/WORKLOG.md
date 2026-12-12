@@ -25,11 +25,13 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 
 
 ## 2026-12-12 · Claude · Ventanas de intervención: horario real desde Shoplogix
-- Hecho: panel «Horario real» en la pestaña de ventanas (`/calendario-mantencion`). Arma la ocupación de una semana de la máquina activa desde Shoplogix (ventana efectiva de cada turno de su línea; si falta, oficial y luego programado) o desde el horario de planta dictado en terreno (lun 00:00–07:15, día 09:15–17:15, noches 21:15–05:15 hasta el sábado). Higiene = N min tras cada bloque de proceso (supuesto 120, editable). Reemplaza solo la capa `areas`; `mant` queda; deshacer funciona.
-- Archivos: `services/horarioReal.ts` (puro), `services/horarioReal.service.ts` (solo lee), `listShoplogixShiftParentsForRange` en `shoplogixShift.service.ts`, `components/calendario/HorarioReal.tsx`, montado en `RuedaVentanas.tsx`. Enlace máquina→línea: Grader y B142 → chonchi, B200 y GEA → filete.
-- ⚠ Wall-clock-as-UTC en todo (`getUTC*`). La consulta parte el domingo anterior por la noche del lunes 00:00. Semana por defecto: la pasada (la actual está a medias).
-- Verificación: tsc, eslint, vitest completo (7.675), audit-piel igual a la base. Sin probar con datos reales ni en navegador.
-- Estado: EN REVISIÓN (PR borrador). Sigue: confirmar con Orel el largo de higiene y si la plantilla vale para filete; Yal no está en la rueda.
+- Hecho: panel «Horario real» en la pestaña de ventanas (`/calendario-mantencion`). Arma la ocupación de una semana de la máquina activa desde Shoplogix o desde el horario de planta dictado en terreno (lun 00:00–07:15, día 09:15–17:15, noches 21:15–05:15 hasta el sábado). Reemplaza solo la capa `areas`; `mant` queda; deshacer funciona.
+- Regla de terreno (Orel): higiene entra cuando la línea para, en colación y desde la ÚLTIMA PIEZA del turno (con horas extra manda la última pieza, no el horario). Por turno se leen los estados de las máquinas (`listShiftMachineStates`): proceso = primer→último uptime; colaciones (razón COLACIÓN, paran todas) = X; higiene = H desde la última pieza por un largo de referencia editable (120 min por defecto), cortada por el turno siguiente. Sin estados, cae a la ventana efectiva/oficial/programada de la línea.
+- Mapeo: N1/N2/N3 = Evisceradora 1/2/3; Grader = las tres (no está en Shoplogix: aproximado con la última pieza de las 142); B200 y GEA = Baader 200. Lectura a pedido (botón «Leer Shoplogix»): ≈12 padres + estados por turno; turnos congelados desde caché.
+- Archivos: `services/horarioReal.ts` (puro), `services/horarioReal.service.ts` (solo lee), `listShoplogixShiftParentsForRange` y `listShiftMachineStates` en `shoplogixShift.service.ts`, `components/calendario/HorarioReal.tsx`, montado en `RuedaVentanas.tsx`.
+- ⚠ Wall-clock-as-UTC en todo (`getUTC*`). La consulta parte el domingo anterior por la noche del lunes 00:00. Semana por defecto: la pasada.
+- Verificación: tsc, eslint, vitest completo (7.687), audit-piel igual a la base. Sin probar con datos reales ni en navegador.
+- Estado: EN REVISIÓN (PR #1614 borrador). Sigue: largo real de higiene, confirmar N1/N2/N3, Yal no está en la rueda.
 
 ## 2026-12-12 · Claude · Taller Baader 142: segundo avance publicado (PR #1609)
 - Hecho: eje motriz rehecho, plato perforado, despiece paso a paso (`pasoapaso.js`, nuevo), `sap-b142.json` con 257 descripciones corregidas (solo códigos y descripciones) y correcciones de choques del expulsador. El script `scripts/actualizar-taller-b142.mjs` ahora sigue los `fetch('./…')`, copia todo `.json` de `maquina/` y rechaza `.bak`, `.md` y respaldos `.vN`.

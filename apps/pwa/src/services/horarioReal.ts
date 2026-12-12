@@ -12,9 +12,16 @@
  *   2. El horario de planta dictado en terreno, como referencia para cuando no
  *      hay datos (semana futura, máquina sin Shoplogix).
  *
- * Sobre la producción se pinta higiene: un tramo fijo justo después de cada
- * bloque de proceso, solo donde el equipo queda libre. El largo es un supuesto
- * (2 h, sale de la higiene de 07:15 a 09:15 del lunes) y se puede cambiar.
+ * Higiene no tiene horario propio: entra cuando la línea para (definición de
+ * terreno, 12-dic-2026). Por eso:
+ *   - en cada colación registrada en Shoplogix se pinta «higiene en colación» (X);
+ *   - al terminar el turno, higiene arranca con la ÚLTIMA PIEZA (último estado
+ *     produciendo de la Baader) y dura un largo de referencia configurable, que
+ *     se corta si el siguiente turno entra antes. Con horas extra, la última
+ *     pieza se corre y la higiene se corre con ella.
+ *
+ * La Grader no está en Shoplogix: su última pieza se aproxima con la última de
+ * las 142 (le llega minutos después).
  *
  * La capa de Mantención (`mant`) NO se toca: es lo que decidimos nosotros, no
  * el horario de la máquina.
@@ -24,12 +31,16 @@
  */
 
 import { SLOTS_POR_DIA, MINUTOS_POR_SLOT, type DiaRueda, type MaquinaRueda } from './ruedaVentanas'
+import { CHONCHI_EVISCERADORAS, CHONCHI_FILETE } from './shoplogix/shoplogixMachines'
 
 export const SLOTS_POR_SEMANA = SLOTS_POR_DIA * 7
 const MS_POR_SLOT = MINUTOS_POR_SLOT * 60_000
 const MS_POR_DIA = 86_400_000
 
-/** Higiene supuesta tras cada bloque de proceso. Ver comentario del módulo. */
+/**
+ * Largo de REFERENCIA de la higiene tras la última pieza. No es un horario: es
+ * cuánto se reserva para lavar antes de dar la máquina por libre. Editable.
+ */
 export const HIGIENE_MIN_POR_DEFECTO = 120
 
 /** Línea de Shoplogix de la que se toma el horario. */
@@ -60,6 +71,28 @@ const LINEA_POR_MAQUINA: Record<string, LineaShoplogix> = {
 
 export function lineaDeMaquina(maquinaId: string): LineaShoplogix | null {
   return LINEA_POR_MAQUINA[maquinaId] ?? null
+}
+
+const idsDe = (lista: readonly { machineid: string }[]) => lista.map((m) => m.machineid)
+const evisc = (n: number) => (CHONCHI_EVISCERADORAS[n] ? [CHONCHI_EVISCERADORAS[n].machineid] : [])
+
+/**
+ * Qué máquinas de Shoplogix marcan la última pieza y las colaciones de cada
+ * máquina de la rueda. N1/N2/N3 = Evisceradora 1/2/3. La Grader recibe de las
+ * tres, así que para ella cuenta la última pieza de cualquiera y la colación en
+ * que paran todas.
+ */
+const SHOPLOGIX_POR_MAQUINA: Record<string, string[]> = {
+  'baader142-n1': evisc(0),
+  'baader142-n2': evisc(1),
+  'baader142-n3': evisc(2),
+  grader: idsDe(CHONCHI_EVISCERADORAS),
+  baader200: idsDe(CHONCHI_FILETE),
+  gea: idsDe(CHONCHI_FILETE),
+}
+
+export function maquinasShoplogixDe(maquinaId: string): string[] {
+  return SHOPLOGIX_POR_MAQUINA[maquinaId] ?? []
 }
 
 /** Un tramo de proceso, en wall-clock-as-UTC. */
@@ -119,33 +152,46 @@ export function rotuloSemana(lunes: Date): string {
  * - El inicio se redondea hacia abajo y el fin hacia arriba al tramo de 5 min:
  *   un turno que corre 21:13–05:16 ocupa el equipo 21:10–05:20, no menos.
  * - Lo que cae fuera de la semana se recorta.
- * - Higiene se pinta después de cada bloque de proceso y se corta al llegar el
- *   siguiente: si entre dos turnos hay menos de `higieneMin`, no queda ventana.
+ * - Las colaciones dentro del turno quedan como higiene en colación (X).
+ * - Higiene se pinta desde la última pieza y se corta al llegar el siguiente
+ *   turno: si entre dos turnos hay menos de `higieneMin`, no queda ventana.
  */
 export function ocupacionSemana(
   tramos: readonly TramoProduccion[],
   lunes: Date,
   higieneMin: number = HIGIENE_MIN_POR_DEFECTO,
+  colaciones: readonly TramoProduccion[] = [],
 ): string[] {
   const capa: string[] = new Array(SLOTS_POR_SEMANA).fill('0')
   const t0 = lunes.getTime()
+  const valido = (t: TramoProduccion) =>
+    Number.isFinite(t.inicio.getTime()) && Number.isFinite(t.fin.getTime()) && t.fin.getTime() > t.inicio.getTime()
 
   for (const t of tramos) {
-    const ini = t.inicio.getTime()
-    const fin = t.fin.getTime()
-    if (!Number.isFinite(ini) || !Number.isFinite(fin) || fin <= ini) continue
-    const desde = Math.max(0, Math.floor((ini - t0) / MS_POR_SLOT))
-    const hasta = Math.min(SLOTS_POR_SEMANA, Math.ceil((fin - t0) / MS_POR_SLOT))
+    if (!valido(t)) continue
+    const desde = Math.max(0, Math.floor((t.inicio.getTime() - t0) / MS_POR_SLOT))
+    const hasta = Math.min(SLOTS_POR_SEMANA, Math.ceil((t.fin.getTime() - t0) / MS_POR_SLOT))
     for (let i = desde; i < hasta; i++) capa[i] = 'P'
   }
 
+  // Colación dentro del turno: la línea para y entra higiene (X). Se redondea
+  // hacia ADENTRO, y solo pisa proceso: una colación fuera del turno no ocupa nada.
+  for (const c of colaciones) {
+    if (!valido(c)) continue
+    const desde = Math.max(0, Math.ceil((c.inicio.getTime() - t0) / MS_POR_SLOT))
+    const hasta = Math.min(SLOTS_POR_SEMANA, Math.floor((c.fin.getTime() - t0) / MS_POR_SLOT))
+    for (let i = desde; i < hasta; i++) if (capa[i] === 'P') capa[i] = 'X'
+  }
+
+  // Higiene tras la última pieza: solo sobre tramos libres, y se corta en lo
+  // primero que ya esté ocupado (el turno siguiente).
   const slotsHigiene = Math.max(0, Math.round(higieneMin / MINUTOS_POR_SLOT))
   if (slotsHigiene > 0) {
-    for (let i = 0; i < SLOTS_POR_SEMANA; i++) {
-      const terminaProceso = capa[i] === 'P' && capa[i + 1] !== 'P'
-      if (!terminaProceso) continue
+    for (let i = 0; i < SLOTS_POR_SEMANA - 1; i++) {
+      const ultimaPieza = (capa[i] === 'P' || capa[i] === 'X') && capa[i + 1] === '0'
+      if (!ultimaPieza) continue
       for (let k = 1; k <= slotsHigiene && i + k < SLOTS_POR_SEMANA; k++) {
-        if (capa[i + k] === 'P') break
+        if (capa[i + k] !== '0') break
         capa[i + k] = 'H'
       }
     }
@@ -214,6 +260,66 @@ export function tramoDeTurno(t: TurnoShoplogix): TramoProduccion | null {
     if (fechaValida(ini) && fechaValida(fin) && fin.getTime() > ini.getTime()) return { inicio: ini, fin }
   }
   return null
+}
+
+/** Lo mínimo de un estado de Shoplogix (`UpstreamMachineState`). */
+export interface EstadoMaquina {
+  startAt: Date
+  endAt: Date
+  type: string
+  reason: string
+}
+
+const esColacion = (reason: string) =>
+  reason.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().includes('COLACION')
+
+function intersectar(a: TramoProduccion[], b: TramoProduccion[]): TramoProduccion[] {
+  const out: TramoProduccion[] = []
+  for (const x of a) {
+    for (const y of b) {
+      const ini = Math.max(x.inicio.getTime(), y.inicio.getTime())
+      const fin = Math.min(x.fin.getTime(), y.fin.getTime())
+      if (fin > ini) out.push({ inicio: new Date(ini), fin: new Date(fin) })
+    }
+  }
+  return out
+}
+
+/**
+ * Proceso y colaciones de un turno desde los estados de sus máquinas.
+ *
+ * - Proceso: del primer al ÚLTIMO estado produciendo de cualquiera de las
+ *   máquinas (la última pieza). Los paros del medio siguen siendo proceso: la
+ *   máquina está tomada aunque esté detenida.
+ * - Colación: los paros con razón COLACIÓN. Con varias máquinas cuenta solo el
+ *   rato en que paran TODAS (la Grader sigue recibiendo si una 142 trabaja).
+ */
+export function tramosDeEstados(porMaquina: readonly (readonly EstadoMaquina[])[]): {
+  produccion: TramoProduccion | null
+  colaciones: TramoProduccion[]
+} {
+  let ini = Infinity
+  let fin = -Infinity
+  let colaciones: TramoProduccion[] | null = null
+  for (const estados of porMaquina) {
+    // Máquina sin datos ese turno: no opina (ni sobre proceso ni sobre colación).
+    if (estados.length === 0) continue
+    const propias: TramoProduccion[] = []
+    for (const e of estados) {
+      const a = e.startAt.getTime()
+      const b = e.endAt.getTime()
+      if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) continue
+      if (e.type === 'uptime') {
+        ini = Math.min(ini, a)
+        fin = Math.max(fin, b)
+      } else if (esColacion(e.reason)) {
+        propias.push({ inicio: e.startAt, fin: e.endAt })
+      }
+    }
+    colaciones = colaciones === null ? propias : intersectar(colaciones, propias)
+  }
+  if (!Number.isFinite(ini) || !Number.isFinite(fin)) return { produccion: null, colaciones: [] }
+  return { produccion: { inicio: new Date(ini), fin: new Date(fin) }, colaciones: colaciones ?? [] }
 }
 
 export function tramosDeTurnos(turnos: readonly TurnoShoplogix[]): TramoProduccion[] {

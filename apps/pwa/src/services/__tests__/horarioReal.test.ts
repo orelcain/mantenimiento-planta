@@ -7,15 +7,19 @@ import {
   horasProcesoPorDia,
   lineaDeMaquina,
   lunesDe,
+  maquinasShoplogixDe,
   ocupacionSemana,
   rotuloSemana,
   sumarDias,
   tramoDeTurno,
+  tramosDeEstados,
   tramosDeTurnos,
+  type EstadoMaquina,
   tramosPlantilla,
   type TurnoShoplogix,
 } from '../horarioReal'
 import { SLOTS_POR_DIA, maquinaNueva, slotDeHora } from '../ruedaVentanas'
+import { CHONCHI_EVISCERADORAS, CHONCHI_FILETE } from '../shoplogix/shoplogixMachines'
 
 /** Fecha wall-clock-as-UTC, como la guarda Shoplogix. */
 const w = (iso: string) => new Date(`${iso}Z`)
@@ -198,5 +202,75 @@ describe('lineaDeMaquina', () => {
     expect(lineaDeMaquina('baader200')).toBe('filete')
     expect(lineaDeMaquina('gea')).toBe('filete')
     expect(lineaDeMaquina('zunchadora')).toBeNull()
+  })
+})
+
+describe('higiene desde la última pieza (regla de terreno)', () => {
+  it('una colación dentro del turno queda como higiene en colación (X), redondeada hacia adentro', () => {
+    const dias = ocupacionSemana(
+      [{ inicio: w('2026-12-07T09:15:00'), fin: w('2026-12-07T17:15:00') }],
+      LUNES,
+      0,
+      [{ inicio: w('2026-12-07T13:02:00'), fin: w('2026-12-07T13:43:00') }],
+    )
+    expect(tramo(dias, 0, 13, 0, 1)).toBe('P')
+    expect(tramo(dias, 0, 13, 5, 7)).toBe('X'.repeat(7)) // 13:05–13:40
+    expect(tramo(dias, 0, 13, 40, 1)).toBe('P')
+  })
+
+  it('una colación fuera del proceso no ocupa nada', () => {
+    const dias = ocupacionSemana([], LUNES, 0, [{ inicio: w('2026-12-07T13:00:00'), fin: w('2026-12-07T13:45:00') }])
+    expect(dias.join('')).toBe('0'.repeat(SLOTS_POR_SEMANA))
+  })
+
+  it('con hora extra la higiene corre con la última pieza, no con el horario oficial', () => {
+    // Turno oficial hasta 17:15, última pieza 19:02: higiene desde 19:05.
+    const dias = ocupacionSemana([{ inicio: w('2026-12-07T09:15:00'), fin: w('2026-12-07T19:02:00') }], LUNES, 60)
+    expect(tramo(dias, 0, 19, 0, 1)).toBe('P')
+    expect(tramo(dias, 0, 19, 5, 12)).toBe('H'.repeat(12))
+    expect(tramo(dias, 0, 20, 5, 1)).toBe('0')
+  })
+
+  it('el largo de referencia es configurable: 0 no pinta higiene', () => {
+    const dias = ocupacionSemana([{ inicio: w('2026-12-07T09:15:00'), fin: w('2026-12-07T17:15:00') }], LUNES, 0)
+    expect(tramo(dias, 0, 17, 15, 1)).toBe('0')
+  })
+})
+
+describe('tramosDeEstados', () => {
+  const e = (desde: string, hasta: string, type: string, reason = ''): EstadoMaquina => ({
+    startAt: w(`2026-12-07T${desde}:00`),
+    endAt: w(`2026-12-07T${hasta}:00`),
+    type,
+    reason,
+  })
+
+  it('proceso del primer al último uptime; los paros del medio siguen siendo proceso', () => {
+    const r = tramosDeEstados([[e('09:20', '11:00', 'uptime'), e('11:00', '11:30', 'downtime', 'Falla'), e('11:30', '18:47', 'uptime')]])
+    expect(r.produccion).toEqual({ inicio: w('2026-12-07T09:20:00'), fin: w('2026-12-07T18:47:00') })
+  })
+
+  it('toma la última pieza de CUALQUIER máquina y la colación en que paran TODAS', () => {
+    const r = tramosDeEstados([
+      [e('09:15', '13:00', 'uptime'), e('13:00', '13:45', 'break', 'COLACIÓN'), e('13:45', '17:00', 'uptime')],
+      [e('09:30', '13:15', 'uptime'), e('13:15', '14:00', 'break', 'Colacion'), e('14:00', '17:40', 'uptime')],
+    ])
+    expect(r.produccion?.fin).toEqual(w('2026-12-07T17:40:00'))
+    expect(r.colaciones).toEqual([{ inicio: w('2026-12-07T13:15:00'), fin: w('2026-12-07T13:45:00') }])
+  })
+
+  it('una máquina sin estados no opina; sin uptime no hay proceso', () => {
+    const r = tramosDeEstados([[], [e('09:00', '10:00', 'uptime')]])
+    expect(r.produccion).toEqual({ inicio: w('2026-12-07T09:00:00'), fin: w('2026-12-07T10:00:00') })
+    expect(tramosDeEstados([[e('09:00', '10:00', 'downtime', 'Sin pescado')]])).toEqual({ produccion: null, colaciones: [] })
+  })
+})
+
+describe('maquinasShoplogixDe', () => {
+  it('N1/N2/N3 = Evisceradora 1/2/3; la Grader escucha a las tres; B200 y GEA a la Baader 200', () => {
+    expect(maquinasShoplogixDe('baader142-n2')).toEqual([CHONCHI_EVISCERADORAS[1]!.machineid])
+    expect(maquinasShoplogixDe('grader')).toEqual(CHONCHI_EVISCERADORAS.map((m) => m.machineid))
+    expect(maquinasShoplogixDe('gea')).toEqual(CHONCHI_FILETE.map((m) => m.machineid))
+    expect(maquinasShoplogixDe('zunchadora')).toEqual([])
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Check, ChevronLeft, ChevronRight, CloudOff } from 'lucide-react'
 import { ListGroup, SegmentedControl, Skeleton } from '@/components/piel'
 import { cn } from '@/lib/utils'
@@ -26,17 +26,18 @@ import {
   tramosPlantilla,
   type TramoProduccion,
 } from '@/services/horarioReal'
-import { cargarSemanaShoplogix } from '@/services/horarioReal.service'
+import { cargarSemanaShoplogix, type SemanaShoplogix } from '@/services/horarioReal.service'
 import { CampoEntero } from './CampoEntero'
 
 /**
  * Trae el horario de la máquina desde lo que de verdad pasó.
  *
  * La rueda quedó con la base de ejemplo porque cargar seis máquinas a mano no lo
- * hizo nadie. Acá la ocupación de una semana sale de Shoplogix (ventana efectiva
- * de cada turno de la línea, horas extra incluidas) o del horario de planta como
- * referencia, se mira antes de aplicarla y reemplaza SOLO la capa de ocupación:
- * lo planificado para Mantención queda donde estaba.
+ * hizo nadie. Acá la ocupación de una semana sale de Shoplogix (proceso hasta la
+ * última pieza de cada turno, colaciones como higiene en colación, higiene desde
+ * la última pieza) o del horario de planta como referencia. Se mira antes de
+ * aplicarla y reemplaza SOLO la capa de ocupación: lo planificado para
+ * Mantención queda donde estaba.
  */
 
 type Fuente = 'shoplogix' | 'plantilla'
@@ -49,6 +50,8 @@ const BG_OCUPANTE: Record<Ocupante, string> = {
   '0': 'bg-muted-foreground',
 }
 const OPACIDAD_OCUPANTE: Record<Ocupante, number> = { P: 0.5, H: 0.62, X: 0.62, C: 0.45, '0': 0.14 }
+
+const SIN_COLACIONES: TramoProduccion[] = []
 
 function ocupanteDe(v: string): Ocupante {
   return (OCUPANTES as string[]).includes(v) ? (v as Ocupante) : '0'
@@ -95,53 +98,58 @@ export function HorarioReal({ maquina, onAplicar }: HorarioRealProps) {
   // Por defecto la semana PASADA: la actual está a medias y saldría con días vacíos.
   const [lunes, setLunes] = useState<Date>(() => sumarDias(lunesDe(ahoraDePlanta()), -7))
   const [higieneMin, setHigieneMin] = useState(HIGIENE_MIN_POR_DEFECTO)
-  const [tramosReales, setTramosReales] = useState<TramoProduccion[] | null>(null)
-  const [turnosLeidos, setTurnosLeidos] = useState(0)
+  const [real, setReal] = useState<SemanaShoplogix | null>(null)
   const [estado, setEstado] = useState<'inactivo' | 'cargando' | 'listo' | 'error'>('inactivo')
   const [hecho, setHecho] = useState<string | null>(null)
 
-  // Al cambiar de máquina la fuente vuelve a tener sentido para ESA máquina.
+  // Lo leído vale para UNA máquina y UNA semana: al cambiar cualquiera, se olvida.
+  const clave = `${maquina.id}|${lunes.getTime()}`
+  const claveRef = useRef(clave)
+  claveRef.current = clave
+
   useEffect(() => {
     setFuente(lineaDeMaquina(maquina.id) ? 'shoplogix' : 'plantilla')
     setHecho(null)
   }, [maquina.id])
 
   useEffect(() => {
-    if (fuente !== 'shoplogix' || !linea) return
-    let vivo = true
+    setReal(null)
+    setEstado('inactivo')
+  }, [clave])
+
+  // A pedido y no al abrir: son ≈12 turnos con los estados de cada máquina, y no
+  // hay por qué pagar esas lecturas cada vez que alguien mira la pestaña.
+  const leer = () => {
+    const pedida = clave
     setEstado('cargando')
-    setTramosReales(null)
-    cargarSemanaShoplogix(linea, lunes)
+    cargarSemanaShoplogix(maquina.id, lunes)
       .then((r) => {
-        if (!vivo) return
+        if (pedida !== claveRef.current) return
         if (!r) {
           setEstado('error')
           return
         }
-        setTramosReales(r.tramos)
-        setTurnosLeidos(r.turnos)
+        setReal(r)
         setEstado('listo')
       })
       .catch((e) => {
-        if (!vivo) return
         logger.error('Horario real: no se pudo leer Shoplogix', e instanceof Error ? e : new Error(String(e)))
-        setEstado('error')
+        if (pedida === claveRef.current) setEstado('error')
       })
-    return () => {
-      vivo = false
-    }
-  }, [fuente, linea, lunes])
+  }
 
   const tramos = useMemo(
-    () => (fuente === 'plantilla' ? tramosPlantilla(lunes) : tramosReales),
-    [fuente, lunes, tramosReales],
+    () => (fuente === 'plantilla' ? tramosPlantilla(lunes) : real?.tramos ?? null),
+    [fuente, lunes, real],
   )
+  const colaciones = fuente === 'shoplogix' && real ? real.colaciones : SIN_COLACIONES
   const areas = useMemo(
-    () => (tramos ? ocupacionSemana(tramos, lunes, higieneMin) : null),
-    [tramos, lunes, higieneMin],
+    () => (tramos ? ocupacionSemana(tramos, lunes, higieneMin, colaciones) : null),
+    [tramos, lunes, higieneMin, colaciones],
   )
-  const sinDatos = fuente === 'shoplogix' && estado === 'listo' && (tramosReales?.length ?? 0) === 0
-  const puedeAplicar = !!areas && !sinDatos && (fuente === 'plantilla' || estado === 'listo')
+  const sinDatos = fuente === 'shoplogix' && estado === 'listo' && (real?.tramos.length ?? 0) === 0
+  const listo = fuente === 'plantilla' || estado === 'listo'
+  const puedeAplicar = !!areas && !sinDatos && listo
   const semanaFutura = dateKeyUTC(lunes) > dateKeyUTC(lunesDe(ahoraDePlanta()))
 
   const aplicar = () => {
@@ -158,13 +166,15 @@ export function HorarioReal({ maquina, onAplicar }: HorarioRealProps) {
   const campo = 'h-11 w-20 rounded-ctl border border-border bg-background px-2.5 text-body text-foreground tabular-nums'
   const flecha =
     'flex h-11 w-11 items-center justify-center rounded-full bg-muted/50 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary'
+  const accionSecundaria =
+    'flex min-h-[44px] items-center gap-1.5 rounded-full bg-muted/50 px-3.5 text-body font-medium text-foreground'
   const accion =
     'flex min-h-[44px] items-center gap-1.5 rounded-full bg-primary px-3.5 text-body font-medium text-primary-foreground disabled:opacity-40'
 
   return (
     <ListGroup
       title="Horario real"
-      footer="Reemplaza la ocupación de los 7 días de esta máquina. Lo planificado para Mantención no se toca, y se puede deshacer."
+      footer="Higiene entra cuando la línea para: en colación y desde la última pieza del turno. Reemplaza la ocupación de los 7 días; lo planificado para Mantención no se toca y se puede deshacer."
     >
       <div className="flex flex-col gap-4 p-4">
         {hecho && (
@@ -192,12 +202,12 @@ export function HorarioReal({ maquina, onAplicar }: HorarioRealProps) {
         {fuente === 'shoplogix' && linea && (
           <p className="flex items-center gap-1.5 text-footnote text-muted-foreground">
             <Activity className="h-3.5 w-3.5 shrink-0" />
-            Toma la ventana de producción de cada turno de {LINEA_LABEL[linea]}.
+            Proceso hasta la última pieza de cada turno ({LINEA_LABEL[linea]}); las colaciones quedan como higiene en colación.
           </p>
         )}
         {fuente === 'plantilla' && (
           <p className="text-footnote text-muted-foreground">
-            Eviscerado y filete: lunes 00:00–07:15, día 09:15–17:15 y noches 21:15–05:15 hasta el sábado. No incluye horas extra.
+            Eviscerado y filete: lunes 00:00–07:15, día 09:15–17:15 y noches 21:15–05:15 hasta el sábado. Sin horas extra ni colaciones.
           </p>
         )}
 
@@ -214,17 +224,23 @@ export function HorarioReal({ maquina, onAplicar }: HorarioRealProps) {
             </button>
           </div>
           <label className="flex flex-col gap-1 text-caption text-muted-foreground">
-            Higiene tras cada turno (min)
+            Higiene tras la última pieza (min)
             <CampoEntero
               value={higieneMin}
               min={0}
               step={15}
               onChange={(v) => setHigieneMin(Math.min(480, v))}
-              aria-label="Minutos de higiene tras cada turno"
+              aria-label="Minutos de higiene tras la última pieza"
               className={campo}
             />
           </label>
         </div>
+
+        {fuente === 'shoplogix' && linea && estado !== 'cargando' && (
+          <button onClick={leer} className={cn(accionSecundaria, 'self-start')}>
+            {estado === 'listo' ? 'Volver a leer' : 'Leer Shoplogix'}
+          </button>
+        )}
 
         {fuente === 'shoplogix' && estado === 'cargando' && (
           <div role="status" aria-label="Leyendo Shoplogix" className="flex flex-col gap-1.5">
@@ -243,11 +259,18 @@ export function HorarioReal({ maquina, onAplicar }: HorarioRealProps) {
           <p className="text-footnote text-muted-foreground">
             {semanaFutura
               ? 'Esa semana todavía no pasa. Para semanas futuras usa el horario de planta.'
-              : `Shoplogix no tiene turnos con producción esa semana (${turnosLeidos} leídos).`}
+              : `Shoplogix no tiene producción de esta máquina esa semana (${real?.turnos ?? 0} turnos leídos).`}
+          </p>
+        )}
+        {fuente === 'shoplogix' && estado === 'listo' && real && real.tramos.length > 0 && (
+          <p className="text-footnote text-muted-foreground">
+            {real.conUltimaPieza} de {real.turnos} turnos con la última pieza de la máquina
+            {real.colaciones.length > 0 ? `, ${real.colaciones.length} colaciones` : ''}.
+            {real.conUltimaPieza < real.turnos ? ' El resto, con la ventana de la línea.' : ''}
           </p>
         )}
 
-        {areas && !sinDatos && (fuente === 'plantilla' || estado === 'listo') && (
+        {areas && !sinDatos && listo && (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between text-caption text-muted-foreground">
               <span>Vista previa</span>
