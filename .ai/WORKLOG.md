@@ -26,8 +26,9 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 
 ## 2026-12-12 · Claude · Informe de fin de turno: hoja «Respuestas del turno» (PR borrador)
 - Hecho: módulo puro `functions/shoplogix/informeReunion.js` que junta Shoplogix (disponibilidad técnica y operacional por máquina, detenciones imputadas / sin imputar), Bitácora (qué pasó y repuestos, enlazados a cada falla por `jkClave` o por horario), Jack-Knife (cuadrante 30 días vs 30 días previos, mismo cálculo que la card) y ACR (acciones, responsable, plazo, vencidas). `informeReunionPdf.js` la dibuja en UNA hoja A4 apaisada; `informeReunionDatos.js` la arma desde Firestore SOLO LEYENDO. Script `functions/scripts/vista-previa-informe-reunion.js` para probar con datos reales.
-- NO enganchado al envío por Telegram (`enviarInforme.js` sin cambios): es un paso aparte, cuando Orel apruebe la hoja con datos reales.
-- Verificación: `node --test shoplogix/__tests__/*.test.js` 499/499 (15 nuevos); PDF de ejemplo y de estrés revisados a ojo: siempre 1 página.
+- Enganchada al envío de Telegram como SEGUNDO documento, APAGADA por defecto: sale solo con `notificationConfig.shiftEnd.informePdf.reunion: true`, solo al cierre del turno (no en curso) y nunca rompe el informe principal (si falla, solo log). Encenderla es decisión de Orel.
+- Probada con 6 turnos reales en el PC (solo lectura). La vista previa ya no pide índice compuesto. `scripts/diag-cruce-bitacora.js` muestra por qué una falla queda sin evento: del 9 al 11-12 la Bitácora de Chonchi no tenía eventos.
+- Verificación: `node --test shoplogix/__tests__/*.test.js` 503/503 (15 + 4 nuevos); PDF de ejemplo y de estrés revisados a ojo: siempre 1 página.
 - Estado: EN REVISIÓN (PR borrador)
 - Sigue: correr la vista previa en el PC con 3 turnos reales; decidir si la hoja va como página 1 del PDF actual o como segundo documento; enganchar detrás de `shiftEnd.informePdf.reunion`.
 

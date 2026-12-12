@@ -56,7 +56,7 @@ async function leerAcrs({ db, plantId }) {
 /**
  * @returns {Promise<object|{motivo: string}>} datos de `construirInformeReunion`
  */
-async function armarInformeReunion({ db, FieldPath, plant, shiftDocId, logger = console }) {
+async function armarInformeReunion({ db, FieldPath = require('firebase-admin').firestore.FieldPath, plant, shiftDocId, logger = console }) {
   const ref = db.collection('shoplogix').doc(plant).collection('shifts').doc(shiftDocId)
   const padre = (await ref.get()).data() || {}
   const { machines, windowStart, windowEnd, vacio } = await leerMaquinas(ref)

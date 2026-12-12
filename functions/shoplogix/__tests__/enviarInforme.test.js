@@ -342,3 +342,82 @@ test('informeParaCorreo respeta el mínimo de piezas', async () => {
   })
   assert.deepStrictEqual(r, { motivo: 'sin-produccion' })
 })
+
+// ── Hoja «Respuestas del turno» (segundo documento, apagada por defecto) ─────
+
+const { leerMaquinas } = require('../enviarInforme')
+const { construirInformeReunion } = require('../informeReunion')
+
+/** Arma la hoja con el Firestore falso, sin Bitácora ni Jack-Knife reales. */
+const armarReunionFalso = async ({ db, plant, shiftDocId }) => {
+  const ref = db.collection('shoplogix').doc(plant).collection('shifts').doc(shiftDocId)
+  const { machines, windowStart, windowEnd } = await leerMaquinas(ref)
+  return construirInformeReunion({
+    machines, windowStart, windowEnd, shiftDocId,
+    meta: { planta: plant, areaLabel: 'Eviscerados Chonchi', turnoLabel: 'Turno 1', fechaLabel: '2026-08-17' },
+    turnosJK: [], eventosBitacora: [], acrs: [], bitacoraAplica: true,
+  })
+}
+
+test('sin la bandera reunion se manda solo el informe de siempre', async () => {
+  const db = fakeDb({ machines: [maquina('Ev 1', 2160)] })
+  const enviados = []
+  let armada = false
+  const r = await enviarInformeDeTurno({
+    db, plant: 'chonchi', shiftDocId: '2026-08-17_Turno 1', config: cfgPrendida,
+    enviarDocumento: async (chatId, buffer, filename) => { enviados.push(filename) },
+    logger: silencioso,
+    armarReunion: async () => { armada = true; return { motivo: 'no-debia-llamarse' } },
+  })
+  assert.strictEqual(r.enviado, true)
+  assert.deepStrictEqual(enviados, ['informe-turno-chonchi-2026-08-17_Turno-1.pdf'])
+  assert.strictEqual(armada, false, 'la hoja no se arma si la bandera está apagada')
+  assert.strictEqual(r.reunion.motivo, 'apagado')
+})
+
+test('con reunion: true sale la hoja como segundo documento al mismo chat', async () => {
+  const db = fakeDb({ machines: [maquina('Ev 1', 2160), maquina('Ev 2', 2160)] })
+  const enviados = []
+  const cfg = { shiftEnd: { minPieces: 50, informePdf: { enabled: true, chatId: '12345', reunion: true } } }
+  const r = await enviarInformeDeTurno({
+    db, plant: 'chonchi', shiftDocId: '2026-08-17_Turno 1', config: cfg,
+    enviarDocumento: async (chatId, buffer, filename, cap) => { enviados.push({ chatId, buffer, filename, cap }) },
+    logger: silencioso, armarReunion: armarReunionFalso,
+  })
+  assert.strictEqual(r.enviado, true)
+  assert.strictEqual(r.reunion.enviado, true)
+  assert.strictEqual(enviados.length, 2)
+  const [, hoja] = enviados
+  assert.strictEqual(hoja.chatId, '12345')
+  assert.strictEqual(hoja.filename, 'respuestas-turno-chonchi-2026-08-17_Turno-1.pdf')
+  assert.strictEqual(hoja.buffer.slice(0, 5).toString(), '%PDF-')
+  assert.match(hoja.cap, /Respuestas del turno/)
+})
+
+test('si la hoja falla, el informe principal queda enviado y marcado', async () => {
+  const db = fakeDb({ machines: [maquina('Ev 1', 2160)] })
+  const enviados = []
+  const cfg = { shiftEnd: { minPieces: 50, informePdf: { enabled: true, chatId: '12345', reunion: true } } }
+  const r = await enviarInformeDeTurno({
+    db, plant: 'chonchi', shiftDocId: '2026-08-17_Turno 1', config: cfg,
+    enviarDocumento: async (chatId, buffer, filename) => { enviados.push(filename) },
+    logger: silencioso, armarReunion: async () => { throw new Error('bitácora caída') },
+  })
+  assert.strictEqual(r.enviado, true)
+  assert.strictEqual(r.reunion.enviado, false)
+  assert.strictEqual(r.reunion.motivo, 'error')
+  assert.strictEqual(enviados.length, 1)
+  assert.ok(db.escrituras.some((w) => w.informePdfSentAt), 'el informe principal se marca igual')
+})
+
+test('un turno EN CURSO no manda la hoja de reunión', async () => {
+  const db = fakeDb({ machines: [maquina('Ev 1', 2160)] })
+  const enviados = []
+  const cfg = { shiftEnd: { minPieces: 50, informePdf: { enabled: true, chatId: '12345', reunion: true } } }
+  await enviarInformeDeTurno({
+    db, plant: 'chonchi', shiftDocId: '2026-08-17_Turno 1', config: cfg, enCurso: true,
+    enviarDocumento: async (chatId, buffer, filename) => { enviados.push(filename) },
+    logger: silencioso, armarReunion: armarReunionFalso,
+  })
+  assert.strictEqual(enviados.length, 1)
+})
