@@ -5,12 +5,14 @@
  * Uso: node scripts/actualizar-taller-b142.mjs <carpeta «ficha» del taller>
  *      (o con la variable TALLER_B142_DIR)
  *
- * Sigue los imports desde maquina/index.html, así que solo viaja lo que el visor usa. El HTML sale como
+ * Sigue los imports desde maquina/index.html y los `fetch('./archivo')` de los módulos, y suma todo `.json` de
+ * `maquina/` (p. ej. sap-b142.json: solo códigos y descripciones), así que viaja lo que el visor usa y los datos
+ * nuevos entran solos. NUNCA viajan `.bak` ni `.md` (respaldos y notas), ni los `.vN.js` de respaldo. El HTML sale como
  * `visor.html`: el service worker trata `…/index.html` como la app y lo guardaría encima de ella.
  * No viajan las láminas del catálogo, los respaldos ni las notas. No toca
  * `public/taller-b142/capturas/` (las capturas del avance se agregan aparte).
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, posix, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -51,6 +53,7 @@ function seguir(nombre) {
   if (archivos.has(nombre)) return
   const ruta = join(origen, nombre)
   if (!existsSync(ruta)) throw new Error(`Dependencia inexistente: ${nombre}`)
+  if (RESPALDO.test(nombre)) throw new Error(`${nombre} es un respaldo o una nota y no se publica`)
   let texto = readFileSync(ruta, 'utf8').replaceAll('\r\n', '\n')
   if (nombre === ENTRADA) texto = adaptar(texto)
   // El contenido publicado no lleva nombres de personas: se quitan los créditos entre paréntesis de los comentarios.
@@ -71,11 +74,17 @@ function seguir(nombre) {
     if (!exacta.startsWith('.')) exacta = `./${exacta}`
     if (exacta !== especificador) texto = texto.replace(m[0], m[0].replace(especificador, exacta))
   }
+  // Datos o módulos que el visor pide con fetch('./archivo'): se siguen igual que un import.
+  for (const m of texto.matchAll(/\bfetch\(\s*['"](\.{1,2}\/[^'"?#]+)['"]/g)) deps.push(resolver(m[1], nombre))
   archivos.set(nombre, texto)
   deps.forEach(seguir)
 }
 
+const RESPALDO = /\.bak(\.|$)|\.md$|\.v\d+\.[a-z]+$/i
 seguir(ENTRADA)
+// Todo .json del visor (datos), aunque ningún módulo lo nombre con una ruta literal.
+for (const f of readdirSync(join(origen, 'maquina'))) if (/\.json$/i.test(f) && !RESPALDO.test(f)) seguir(`maquina/${f}`)
+for (const nombre of archivos.keys()) if (RESPALDO.test(nombre)) throw new Error(`Un respaldo o nota entraría en el paquete: ${nombre}`)
 
 for (const carpeta of ['maquina', 'js', 'vendor']) rmSync(join(destino, carpeta), { recursive: true, force: true })
 let bytes = 0

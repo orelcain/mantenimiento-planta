@@ -90,7 +90,7 @@ const COTAS = {
   expulsorCarrera: [200, 'estimado'], expulsorBrazo: [300, 'estimado'], expulsorGiro: [22, 'estimado'], expulsorLargo: [450, 'lámina'],
   paletaLargo: [440, 'estimado'], paletaAlto: [130, 'estimado'], paletaBorde: [12, 'estimado'], paletaFrente: [245, 'estimado'],
   paletaBajo: [-43, 'estimado'], horquillaLargo: [205, 'estimado'],
-  knuroAlto: [12, 'estimado'], knuroCorrido: [-50, 'estimado'], chapaletaSobreEje: [-10, 'estimado'],
+  knuroAlto: [12, 'estimado'], knuroCorrido: [-90, 'estimado'], chapaletaSobreEje: [-10, 'estimado'],
   golpeEmpuje: [2, 'estimado'], golpeVuelta0: [3, 'estimado'], golpeVuelta1: [5.5, 'estimado'],
   // inclinación de reposo de la paleta del Knuro (grados; borde superior hacia la pared). Video: expulsor_camara_lenta.jpg.
   expulsorInclina: [20, 'estimado'],

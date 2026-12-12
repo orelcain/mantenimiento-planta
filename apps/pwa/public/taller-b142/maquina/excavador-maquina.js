@@ -731,7 +731,7 @@ export default {
       pon(cuna, 'bloque en cuña 999 9002', M.alloy, 0, 0, 0, knuroMovil);
       // soporte de guías 999 1016 (lámina p123 y video): jaula calada; arriba y abajo 2 ranuras largas + 2 ventanas, a los
       // lados 1 ranura larga + 1 ventana (estampado «999 1018» en planta). Mira a lo largo de z, de la pared a la paleta.
-      const Z_BASE = 0.05, Z_FONDO = -0.34, ZF = 2.0, AN = 1.08, AL = 0.52, T = 0.07;   // cara de la pared (local), fondo de la caja, fin, ancho, alto
+      const Z_BASE = 0.05, Z_FONDO = -0.14 /* antes -0.34: la caja chocaba con el motor 9 (11-12, ESTIMADO) */, ZF = 2.0, AN = 1.08, AL = 0.52, T = 0.07;   // cara de la pared (local), fondo de la caja, fin, ancho, alto
       const rr = (P, x0, x1, y0, y1, r) => { P.moveTo(x0 + r, y0); P.lineTo(x1 - r, y0); P.quadraticCurveTo(x1, y0, x1, y0 + r); P.lineTo(x1, y1 - r); P.quadraticCurveTo(x1, y1, x1 - r, y1); P.lineTo(x0 + r, y1); P.quadraticCurveTo(x0, y1, x0, y1 - r); P.lineTo(x0, y0 + r); P.quadraticCurveTo(x0, y0, x0 + r, y0); return P; };
       const ext = (S, d) => new THREE.ExtrudeGeometry(S, { depth: d, bevelEnabled: false, curveSegments: 6 });
       const Za = Z_FONDO + 0.1, Zv = ZF - 0.56;                                    // inicio y separación ranura/ventana
