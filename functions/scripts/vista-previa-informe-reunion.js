@@ -31,10 +31,13 @@ const { FieldPath } = admin.firestore
 async function main() {
   fs.mkdirSync(SALIDA, { recursive: true })
   for (const plant of PLANTAS) {
-    // Los ids son `YYYY-MM-DD_<turno>`: los últimos por id son los más recientes.
+    // Los ids son `YYYY-MM-DD_<turno>`. Se lee la última semana por rango
+    // ascendente de id (no pide índice compuesto) y se toman los más recientes.
+    const desde = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10)
     const snap = await db.collection('shoplogix').doc(plant).collection('shifts')
-      .orderBy(FieldPath.documentId(), 'desc').limit(POR_PLANTA * 3).select('endBriefSentAt').get()
-    const cerrados = snap.docs.filter((d) => !/_Unscheduled$/.test(d.id) && d.get('endBriefSentAt')).slice(0, POR_PLANTA)
+      .where(FieldPath.documentId(), '>=', desde).select('endBriefSentAt').get()
+    const cerrados = snap.docs.slice().reverse()
+      .filter((d) => !/_Unscheduled$/.test(d.id) && d.get('endBriefSentAt')).slice(0, POR_PLANTA)
     for (const d of cerrados) {
       const datos = await armarInformeReunion({ db, FieldPath, plant, shiftDocId: d.id })
       const base = path.join(SALIDA, `reunion-${plant}-${d.id.replace(/[^\w.-]+/g, '-')}`)
