@@ -2,18 +2,18 @@
  * Versión de la aplicación
  * Mantener sincronizada con package.json y VERSION.md
  */
-export const APP_VERSION = '4.70.0' as const
+export const APP_VERSION = '4.71.0' as const
 // Mantener sincronizada con apps/pwa/package.json y apps/pwa/public/version.json
 
 /**
  * Fecha de la versión actual
  */
-export const VERSION_DATE = '2026-12-10' as const
+export const VERSION_DATE = '2026-12-12' as const
 
 /**
  * Nombre de la versión (opcional)
  */
-export const VERSION_NAME = 'Taller Baader 142 en el Centro de Aprendizaje' as const
+export const VERSION_NAME = 'Buscador SAP en planta' as const
 
 /**
  * Nota:
