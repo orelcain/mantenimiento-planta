@@ -211,7 +211,7 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
     const TT = tensorDe(o.dientes, pinC, pinR);
     const ten = new THREE.Group(); ten.position.set(...PIV, dz); ten.rotation.z = TT; ten.add(exc('tensor7', M.steel, [6, 0, 0])); m.add(ten);
     pz(ten, f === 31 ? '3' : '7', '1761304019', 'Brazo tensor con 3 rodamientos', f);
-    const u = { polea, dientes: o.dientes, amp: o.amp || 0, ang: 0, m, de: o.de, exc: o.exc };
+    const u = { polea, dientes: o.dientes, amp: o.amp || 0, ang: 0, m, de: o.de, exc: o.exc, lev };   // lev: la palanca 1420210002 (la usa el grupo 5, Centraje de cuchilla)
     const piezas = [[polea, -4.4], [lag, 1.1], [eje, 2.7], [lev, 3.9], [ten, -.8]];
     u.piezas = piezas;
     conjuntos.push({ nombre: `${o.herr} · P${o.dientes}`, eje: [0, 0, 1], unidad: U, piezas });
@@ -242,7 +242,7 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
   }
   const M9 = (p) => [p, '41702013'];
   // Reparto: orden del dib. 30. Placa 41 = Centraje y Cuchilla; placa 40 = Aspirador (columna doble), Excavador A y B.
-  estacion(col41[1], { herr: 'Centraje (SM1)', fig: 31, dientes: 130, motor: ['12', '41702014'], amp: 58, nota: 'Cuál de los dos motores de la placa 41 la mueve es estimado' });
+  const sm1 = estacion(col41[1], { herr: 'Centraje (SM1)', fig: 31, dientes: 130, motor: ['12', '41702014'], amp: 58, nota: 'Cuál de los dos motores de la placa 41 la mueve es estimado' });
   estacion(col41[0], { herr: 'Cuchilla hendedora (SM2)', fig: 31, dientes: 130, motor: M9('5'), amp: -50, nota: 'Cuál de los dos motores de la placa 41 la mueve es estimado' });
   // Aspirador (SM3): abajo motor 20 → P130 + P56 en el mismo eje; la P56 mueve la P110 de arriba (cadena deducida)
   {
@@ -501,7 +501,7 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
   };
   for (const u of oscilan) if (u.exc) giroExc(u.m);   // el cero es la pose de reposo de la carga, no la del primer cuadro (?phi=)
   return {
-    tapas, conjuntos,
+    tapas, conjuntos, sm1,   // sm1: estación del plato 1 (SM1), la mueve la biela del grupo 5
     ocultar: false,   // ?vista=trasera: las sacadas no se dibujan
     todas(v) { for (const t of tapas) t.meta = v ? 1 : 0; },
     discoSensor(v = true) { disco.visible = sensor.visible = v; },
