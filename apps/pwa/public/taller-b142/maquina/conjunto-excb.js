@@ -1,7 +1,9 @@
 import { lamina } from './lamina.js';
+import { pasoAPaso } from './pasoapaso.js';
 // Piloto de despiece: «Motor paso a paso del excavador B» (SM5). Se ve solo, se saca, se explota y se arma; al tocar una pieza
 // sale posición, nº de parte, nombre y SAP. Base: catálogo 499, Fig. 18, 23, 25, 27 (hojas 1 y 2), 28, 29 y 34.
 // Las piezas calcadas son copias de la estación de trasera-b142.js; la tornillería suelta se dibuja aquí con las medidas del nombre.
+// «Cómo se desarma» es un paso a paso visual con el módulo reutilizable pasoapaso.js (ver su cabecera y manual499/METODO_DESPIECE.md).
 // SOLO datos del catálogo: nada de stock, precios ni movimientos (los datos SAP en vivo se conectarán dentro de la PWA).
 
 // Cruce por nº de parte con repuestos_baader142.json y _CATALOGO_REPUESTOS_SAP_BAADER142.md: coincide solo el interruptor (11-12-2026).
@@ -62,19 +64,31 @@ const D = {
 };
 
 // Orden de desarme DEDUCIDO de las láminas (de afuera hacia adentro). El catálogo de partes no trae procedimiento.
+// Formato del módulo pasoapaso.js: texto (lista), corto (una línea), piezas que salen, herramienta (medida deducida del tamaño del tornillo:
+// hexagonal M4→7, M5→8, M8→13, M10→16/17, M12→19 mm; cilíndrico con hueco allen M6→5, M8→6, M10→8 mm; el catálogo no la trae).
 const PASOS = [
-  ['Antes de tocar: detener, cortar y bloquear la energía. Retirar la tapa trasera (pos. 23 de la Fig. 108).', []],
-  ['Correa del encoder: soltar el soporte 70 y sacar la correa 81 (es la más externa).', ['p81', 'p70']],
-  ['Destensar: aflojar el tornillo 40 de la ranura y el 36 del giro; sacar la correa 44. Desenchufar la caja de cable del interruptor (se saca solo si se cambia).', ['p40', 'p39', 'p36', 'p44', 'p21c', 'p21']],
-  ['Polea P28: sacar los tornillos 73 con arandelas 74 y la polea 72.', ['p73', 'p72']],
-  ['Piñón: aflojar el 25 y extraer el cubo 8 del eje del motor (cuidar el pasador 4x10).', ['p25', 'p8', 'p8p']],
-  ['Motor: sujetarlo, sacar tuercas 31, arandelas 30 y tornillos 29, y retirarlo por el lado de adentro.', ['p31', 'p30', 'p29', 'p9']],
-  ['Plato: aflojar los 2 tornillos 45 y sacar el plato P130 del eje.', ['p45', 'p43', 'p43c']],
-  ['Palanca: marcar su posición, aflojar el 23 y sacarla con sus topes 12 y tuercas 13.', ['p23', 'p14', 'p12', 'p13']],
-  ['Encoder: aflojar 77 y sacar cubo 76 y polea 75; sacar 79 y 80, el encoder y el soporte 70.', ['p77', 'p76', 'p75', 'p79', 'p80', 'p78', 'p70']],
-  ['Tensor: sacar tuerca 38, arandelas 37 y tornillo 36; el brazo 7 sale con su rodillo (41, 42, 48).', ['p38', 'p37', 'p36', 'p7', 'p41', 'p42', 'p48']],
-  ['Soporte de eje: sacar los 4 tornillos 34 con arandelas 35 y retirar el soporte con su eje.', ['p34', 'p35', 'p10', 'e1']],
-  ['Armado: en orden inverso. Alinear piñón y plato, tensar con el 40 y volver a referenciar motor y encoder antes de producir.', []],
+  { texto: 'Antes de tocar: detener, cortar y bloquear la energía. Retirar la tapa trasera (pos. 23 de la Fig. 108).', corto: 'Detener, cortar y bloquear la energía; sacar la tapa.', piezas: [] },
+  { texto: 'Correa del encoder: aflojar el soporte 70 y sacar la correa 81 (es la más externa).', corto: 'Sacar la correa 81 del encoder (la más externa).', piezas: ['p81'],
+    herramienta: { tipo: 'manual', nombre: 'A mano', k: 'p81', sobre: 'correa 81, sin herramienta' } },
+  { texto: 'Destensar: aflojar el tornillo 40 de la ranura y el 36 del giro; sacar la correa 44. Desenchufar la caja de cable del interruptor (se saca solo si se cambia).', corto: 'Aflojar el tornillo 40 y sacar la correa 44.', piezas: ['p40', 'p39', 'p44', 'p21c', 'p21'],
+    herramienta: { tipo: 'llave', medida: '13 mm', k: 'p40', sobre: 'tornillo 40 (M8)' } },
+  { texto: 'Polea P28: sacar los tornillos 73 con arandelas 74 y la polea 72.', corto: 'Sacar los tornillos 73 y la polea P28.', piezas: ['p73', 'p72'],
+    herramienta: { tipo: 'llave', medida: '8 mm', k: 'p73', sobre: 'tornillos 73 (M5)' } },
+  { texto: 'Piñón: aflojar el 25 y extraer el cubo 8 del eje del motor (cuidar el pasador 4x10).', corto: 'Aflojar el tornillo 25 y sacar el piñón.', piezas: ['p25', 'p8', 'p8p'],
+    herramienta: { tipo: 'allen', medida: '6 mm', k: 'p25', sobre: 'tornillo 25 (M8)' } },
+  { texto: 'Motor: sujetarlo, sacar tuercas 31, arandelas 30 y tornillos 29, y retirarlo por el lado de adentro.', corto: 'Sujetar el motor y sacar tuercas y tornillos 29.', piezas: ['p31', 'p30', 'p29', 'p9'],
+    herramienta: { tipo: 'llave', medida: '13 mm', k: 'p29', sobre: 'tornillos 29 y tuercas 31 (M8)' } },
+  { texto: 'Plato: aflojar los 2 tornillos 45 y sacar el plato P130 del eje.', corto: 'Aflojar los 2 tornillos 45 y sacar el plato.', piezas: ['p45', 'p43', 'p43c'],
+    herramienta: { tipo: 'allen', medida: '8 mm', k: 'p45', sobre: 'tornillos 45 (M10)' } },
+  { texto: 'Palanca: marcar su posición, aflojar el 23 y sacarla con sus topes 12 y tuercas 13.', corto: 'Marcar la palanca, aflojar el 23 y sacarla.', piezas: ['p23', 'p14', 'p12', 'p13'],
+    herramienta: { tipo: 'allen', medida: '8 mm', k: 'p23', sobre: 'tornillo 23 (M10)' } },
+  { texto: 'Encoder: aflojar 77 y sacar cubo 76 y polea 75; sacar 79 y 80, el encoder y el soporte 70.', corto: 'Sacar cubo, polea, encoder y su soporte 70.', piezas: ['p77', 'p76', 'p75', 'p79', 'p80', 'p78', 'p70'],
+    herramienta: [{ tipo: 'allen', medida: '5 mm', k: 'p77', sobre: 'tornillo 77 (M6)' }, { tipo: 'llave', medida: '7 mm', k: 'p79', hijo: 0, sobre: 'tornillos 79 (M4)' }] },
+  { texto: 'Tensor: sacar tuerca 38, arandelas 37 y tornillo 36; el brazo 7 sale con su rodillo (41, 42, 48).', corto: 'Sacar el tornillo 36 y retirar el brazo con su rodillo.', piezas: ['p38', 'p37', 'p36', 'p7', 'p41', 'p42', 'p48'],
+    herramienta: [{ tipo: 'llave', medida: '13 mm', k: 'p36', sobre: 'tornillo 36 y tuerca 38 (M8)' }, { tipo: 'llave', medida: '19 mm', k: 'p41', sobre: 'tornillo 41 (M12)' }] },
+  { texto: 'Soporte de eje: sacar los 4 tornillos 34 con arandelas 35 y retirar el soporte con su eje.', corto: 'Sacar los 4 tornillos 34 y retirar el soporte.', piezas: ['p34', 'p35', 'p10', 'e1', 'e3', 'rb', 'ra', 's6', 's7', 'c2', 'c3'], dist: { p10: 1.4, e1: 1.4, e3: 1.4, rb: 1.4, ra: 1.4, s6: 1.4, s7: 1.4, c2: 1.4, c3: 1.4 },   // el soporte sale como unidad, con su eje, rodamientos y seguros
+    herramienta: { tipo: 'llave', medida: '13 mm', k: 'p34', hijo: 0, sobre: 'tornillos 34 (M8, ×4)' } },
+  { texto: 'Armado: en orden inverso. Alinear piñón y plato, tensar con el 40 y volver a referenciar motor y encoder antes de producir.', corto: 'Armar en orden inverso (Retroceder) y referenciar.', piezas: [] },
 ];
 
 const RODAMIENTOS = [
@@ -226,9 +240,10 @@ export function conjuntoExcB({ THREE, kit, scene, tras, desp, cam, ctl, ir, getA
     #excbPanel dl{margin:6px 0;display:grid;grid-template-columns:auto 1fr;gap:2px 10px} #excbPanel dt{color:#4a5363} #excbPanel dd{margin:0;font-weight:600}
     #excbPanel ol{padding-left:20px;margin:6px 0} #excbPanel li{margin-bottom:6px;padding:6px 2px;min-height:44px;cursor:pointer} #excbPanel li.on{background:#ffe3bf} #excbPanel .nota{color:#4a5363;font-size:13px;margin-bottom:6px}
     #excbPanel .lista button{display:block;width:100%;text-align:left;margin-top:4px}
+    
     #excbBarra[hidden],#excbPanel[hidden]{display:none}
     body.excb:has(#excbPanel:not([hidden])) #mover{right:306px}
-    @media (max-width:600px){ #excbPanel{top:auto;max-height:36vh;max-height:36dvh} #excbBarra button{flex:1 1 auto;padding:5px 6px} body.excb:has(#excbPanel:not([hidden])) #mover{display:none} }`;
+    @media (max-width:600px){ #excbPanel{top:auto;bottom:var(--ppAlto,0px);max-height:36vh;max-height:36dvh} #excbBarra button{flex:1 1 auto;padding:5px 6px} body.excb:has(#excbPanel:not([hidden])) #mover{display:none} }`;
   const el = (tag, attr = {}, ...hijos) => { const e = Object.assign(document.createElement(tag), attr); e.append(...hijos); return e; };
   const barra = document.body.appendChild(el('div', { id: 'excbBarra', hidden: true }));
   const panel = document.body.appendChild(el('aside', { id: 'excbPanel', hidden: true }));
@@ -243,12 +258,23 @@ export function conjuntoExcB({ THREE, kit, scene, tras, desp, cam, ctl, ir, getA
   };
   const desarmar = () => { if (desp.abierto(conj)) desp.alternar(conj); };
 
+  // ── «Cómo se desarma» paso a paso VISUAL (módulo pasoapaso.js): rótulo con la herramienta y su medida junto a la cabeza,
+  // luego cada pieza sale por su eje con movimiento suave; Avanzar/Retroceder conservan o revierten lo ya sacado. Orden DEDUCIDO de las láminas.
+  const pp = pasoAPaso({
+    THREE, piezas, pasos: PASOS, camara: () => vistaCam,
+    area: () => { const w = innerWidth, h = innerHeight, movil = w <= 600; return { x0: 8, y0: barra.offsetHeight + 4, x1: !movil && !panel.hidden ? w - 290 : w - 8, y1: h - pp.alto() - (movil && !panel.hidden ? panel.offsetHeight + 12 : 8) }; },
+    marcar: (ks, herr) => marcar(ks, herr), encuadre: () => encuadre(), abrirLista: () => verPasos(),
+    alCambiar: (n) => { for (const [j, x] of [...panel.querySelectorAll('ol.lpasos li')].entries()) x.classList.toggle('on', j === n); sacado = true; solo(true); if (desp.abierto(conj)) desarmar(); pintarBarra(); },
+    cerrar: () => { marcar([]); sacado = false; solo(false); pintarBarra(); encuadre(); },
+  });
+  const pasoOff = () => { if (pp.activo) pp.cerrar(); };
+
   barra.append(el('b', { textContent: 'Motor paso a paso · excavador B (SM5)' }));
   boton('Salir', () => salir());
-  const bSacar = boton('Sacar', () => { marcar([]); sacado = !sacado; if (!sacado) { desarmar(); solo(false); } pintarBarra(); encuadre(); });
-  const bSolo = boton('Verlo solo', () => { marcar([]); solo(!esSolo); if (esSolo) sacado = true; pintarBarra(); encuadre(); });
-  const bExp = boton('Explotar', () => { marcar([]); if (desp.abierto(conj)) desarmar(); else { sacado = true; solo(true); desp.alternar(conj); } pintarBarra(); encuadre(); });
-  boton('Cómo se desarma', () => verPasos());
+  const bSacar = boton('Sacar', () => { pasoOff(); marcar([]); sacado = !sacado; if (!sacado) { desarmar(); solo(false); } pintarBarra(); encuadre(); });
+  const bSolo = boton('Verlo solo', () => { pasoOff(); marcar([]); solo(!esSolo); if (esSolo) sacado = true; pintarBarra(); encuadre(); });
+  const bExp = boton('Explotar', () => { pasoOff(); marcar([]); if (desp.abierto(conj)) desarmar(); else { sacado = true; solo(true); desp.alternar(conj); } pintarBarra(); encuadre(); });
+  boton('Cómo se desarma', () => { panel.hidden = true; pp.mostrar(0); });
   boton('Piezas', () => verLista());
   const bNum = boton('Números', () => numeros(document.body.classList.contains('excb-sin-numeros')));
   const numeros = (si) => { document.body.classList.toggle('excb-sin-numeros', !si); bNum.setAttribute('aria-pressed', si); };
@@ -260,21 +286,25 @@ export function conjuntoExcB({ THREE, kit, scene, tras, desp, cam, ctl, ir, getA
   // marcar piezas en naranjo
   const naranjo = new THREE.MeshBasicMaterial({ color: 0xff8a00, side: THREE.DoubleSide });
   let marcadas = [];
-  const marcar = (ks) => {
+  const azul = new THREE.MeshBasicMaterial({ color: 0x1e78e6, side: THREE.DoubleSide });   // donde se apoya la herramienta
+  const marcar = (ks, herr = []) => {
     for (const o of marcadas) o.material = o.userData.antes;
     marcadas = [];
-    for (const p of piezas) if (ks.includes(p.k)) p.g.traverse((o) => { if (o.isMesh && !o.material.isShaderMaterial) { o.userData.antes = o.material; o.material = naranjo; marcadas.push(o); } });
+    for (const p of piezas) {
+      const mat = herr.includes(p.k) ? azul : ks.includes(p.k) ? naranjo : null;
+      if (mat) p.g.traverse((o) => { if (o.isMesh && !o.material.isShaderMaterial) { o.userData.antes = o.material; o.material = mat; marcadas.push(o); } });
+    }
   };
 
   const abrirPanel = (...hijos) => {
     const antes = panel.hidden;
-    panel.replaceChildren(el('div', { className: 'row' }, el('button', { textContent: 'Cerrar', onclick: () => { panel.hidden = true; marcar([]); encuadre(); } })), ...hijos);
+    panel.replaceChildren(el('div', { className: 'row' }, el('button', { textContent: 'Cerrar', onclick: () => { panel.hidden = true; if (pp.activo) pp.ir(pp.indice); else marcar([]); encuadre(); } })), ...hijos);
     panel.hidden = false; panel.scrollTop = 0;
     if (antes) encuadre();
   };
   function ficha(k) {
     const [p, nro, nombre, fig, cant, nota] = D[k];
-    const paso = PASOS.map((x, i) => (x[1].includes(k) ? i + 1 : 0)).filter(Boolean);
+    const paso = PASOS.map((x, i) => (x.piezas.includes(k) ? i + 1 : 0)).filter(Boolean);
     const dl = el('dl');
     for (const [a, b] of [['Posición', p], ['Nº de parte', nro], ['Código SAP', SAP[nro] || 'sin código SAP: está en el Maestro de Repuestos pero sin código'], ['Cantidad aquí', String(cant)], ['Lámina', 'Manual de partes, ' + lamina(fig)], ['Paso de desarme', paso.join(' y ') || '—']])
       dl.append(el('dt', { textContent: a }), el('dd', { textContent: b }));
@@ -284,13 +314,13 @@ export function conjuntoExcB({ THREE, kit, scene, tras, desp, cam, ctl, ir, getA
       ...(rod < 0 ? [] : [el('button', { textContent: 'Cómo se cambia el rodamiento', onclick: () => verPasos(rod) })]));
   }
   function verPasos(rod) {
-    marcar([]);
+    if (!pp.activo) marcar([]);
     const lista = (textos, claves) => el('ol', {}, ...textos.map((t, i) => el('li', {
       textContent: t, onclick: (e) => { for (const x of panel.querySelectorAll('li')) x.classList.toggle('on', x === e.currentTarget); marcar(claves(i)); },
     })));
     const cambios = RODAMIENTOS.flatMap(([t, pasos, ks]) => [el('h2', { textContent: t }), lista(pasos, () => ks)]);
-    const desarme = [el('h2', { textContent: 'Cómo se desarma' }), el('div', { className: 'nota', textContent: 'Orden DEDUCIDO de las láminas (el catálogo de partes no trae procedimiento). Toca un paso para ver sus piezas.' }),
-      lista(PASOS.map((x) => x[0]), (i) => PASOS[i][1])];
+    const ol = el('ol', { className: 'lpasos' }, ...PASOS.map((x, i) => el('li', { textContent: x.texto, className: i === pp.indice ? 'on' : '', onclick: () => { if (!pp.activo) pp.mostrar(i); else pp.ir(i); [...ol.children].forEach((y, j) => y.classList.toggle('on', j === i)); } })));
+    const desarme = [el('h2', { textContent: 'Cómo se desarma' }), el('div', { className: 'nota', textContent: 'Orden DEDUCIDO de las láminas (el catálogo de partes no trae procedimiento). Toca un paso para ir a él. Las medidas de llave se deducen del tamaño del tornillo (no vienen en el catálogo): confirmar en terreno.' }), ol];
     const sec = [el('h2', { textContent: 'Cambio de rodamientos' }), el('div', { className: 'nota', textContent: 'Procedimiento deducido de las Fig. 27 y 28.' }), ...cambios];
     abrirPanel(...(rod === undefined ? [...desarme, ...sec] : [...sec, ...desarme]));
   }
@@ -305,7 +335,7 @@ export function conjuntoExcB({ THREE, kit, scene, tras, desp, cam, ctl, ir, getA
   function encuadre() {
     if (!activo) return;
     const w = innerWidth, h = innerHeight, movil = w <= 600;
-    const abierto = desp.abierto(conj), pts = [];
+    const abierto = desp.abierto(conj) || pp.activo, pts = [];
     for (const p of piezas) {
       if (p.k === 'p4' && abierto) continue;
       const antes = p.g.position.clone(); p.g.position.set(0, 0, 0); p.g.updateWorldMatrix(true, true);
@@ -317,8 +347,8 @@ export function conjuntoExcB({ THREE, kit, scene, tras, desp, cam, ctl, ir, getA
     const der = new THREE.Vector3(0, 1, 0).cross(dir).normalize(), arr = dir.clone().cross(der);
     const rango = (v) => { const a = pts.map((p) => p.dot(v)); return [Math.min(...a), Math.max(...a)]; };
     const x = rango(der), y = rango(arr), z = rango(dir);
-    const y0 = barra.offsetHeight, y1 = movil && !panel.hidden ? h - panel.offsetHeight - 12 : h - (movil ? 60 : 10), x0 = 8, x1 = !movil && !panel.hidden ? w - 290 : w - 8;
-    const alto = Math.max((y[1] - y[0]) * h / (y1 - y0), (x[1] - x[0]) * h / (x1 - x0)) * (sacado ? (movil ? 1.08 : 1.2) : 1.5);
+    const y0 = barra.offsetHeight, y1 = pp.activo ? h - pp.alto() - (movil && !panel.hidden ? panel.offsetHeight + 12 : 4) : movil && !panel.hidden ? h - panel.offsetHeight - 12 : h - (movil ? 60 : 10), x0 = 8, x1 = !movil && !panel.hidden ? w - 290 : w - 8;
+    const alto = Math.max((y[1] - y[0]) * h / (y1 - y0), (x[1] - x[0]) * h / (x1 - x0)) * (sacado ? (movil ? (pp.activo ? 1.25 : 1.08) : 1.2) : 1.5);
     const upp = alto / h, dx = (x0 + x1) / 2 - w / 2, dy = (y0 + y1) / 2 - h / 2;
     const t = der.clone().multiplyScalar((x[0] + x[1]) / 2 - dx * upp).addScaledVector(arr, (y[0] + y[1]) / 2 + dy * upp).addScaledVector(dir, (z[0] + z[1]) / 2);
     cam.clearViewOffset();
@@ -342,7 +372,7 @@ export function conjuntoExcB({ THREE, kit, scene, tras, desp, cam, ctl, ir, getA
     pintarBarra(); encuadre();
   }
   function salir() {
-    marcar([]); desarmar(); solo(false);
+    marcar([]); desarmar(); solo(false); pp.cerrar();
     for (const p of piezas) p.g.position.set(0, 0, 0);
     activo = false; sacado = false; fuera = 0;
     G.visible = false; m.visible = true; panel.hidden = true; barra.hidden = true;
@@ -377,11 +407,12 @@ export function conjuntoExcB({ THREE, kit, scene, tras, desp, cam, ctl, ir, getA
   addEventListener('resize', () => { if (activo) encuadre(); });
 
   return {
-    entrar, salir, piezas, G, conj, datos: D, ficha,
+    entrar, salir, piezas, G, conj, datos: D, ficha, pp,
     animar(k, camara) {
       vistaCam = camara;
       if (!activo) return;
       fuera += ((sacado ? -1 : 0) - fuera) * k;
+      pp.animar(camara);
       G.position.copy(m.position); G.position.z += fuera * 9 * U;
       m.visible = false;
     },

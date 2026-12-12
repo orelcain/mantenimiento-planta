@@ -166,6 +166,7 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
   const { polea: poleaExc, a: aA, z: zF } = zFilaDe();
   // Visto desde atrás, a mayor = más a la izquierda. Orden: Centraje · Cuchilla · Aspirador · Excavador A · Excavador B (dib. 30)
   const col40 = [aA - PASO, aA, aA + PASO], col41 = [aA + 2 * PASO, aA + 3 * PASO];
+  const colC = aA - 2 * PASO;   // plato de la herramienta C (retirada, la reemplazó el Knuro): sigue instalado, a la derecha del excavador B
   function placa(cols, extra) {
     const g = nuevo(raiz), a0 = cols[0] - 118, a1 = cols[cols.length - 1] + 100, z0 = zF - 300, z1 = zF + 75;
     const P = (v) => new THREE.Vector2(...v);
@@ -176,7 +177,7 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
       for (let k = 0; k < 6; k++) hueco(a + 62 * Math.cos(k * Math.PI / 3 + .5), zF + 62 * Math.sin(k * Math.PI / 3 + .5), 5);
       for (const [dx, dz] of [[-55, -55], [55, -55], [-55, 55], [55, 55]]) hueco(a + dx, zF - EJE + dz * .9, 5);
     }
-    if (extra) hueco(cols[2], zF - 92, 24);
+    if (extra) hueco(cols[cols.length - 1], zF - 92, 24);
     for (const [da, z] of [[a0 + 12, z1 - 20], [a1 - 12, z1 - 20], [a0 + 12, z0 + 90], [a1 - 12, z0 + 20]]) hueco(da, z, 7);
     const m = malla(g, new THREE.ExtrudeGeometry(s, { depth: 3, bevelEnabled: false }), CHAPA, 30);
     m.scale.setScalar(K); m.position.copy(mm(0, PB, 0)); m.material = chapaPlaca;
@@ -185,7 +186,7 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
     return g;
   }
   const p41 = placa(col41, false); pz(p41, '41', '1420205000', 'Placa SM (chapa 1420204004)', '18 y 31', 'Posición a lo largo de la caja estimada'); verComo(p41);
-  const p40 = placa(col40, true); pz(p40, '40', '1420204000', 'Placa SM (chapa 1420204004)', '18 y 27', 'La del excavador A; posición a lo largo estimada'); verComo(p40);
+  const p40 = placa([colC, ...col40], true); pz(p40, '40', '1420204000', 'Placa SM (chapa 1420204004)', '18 y 27', 'La del excavador A; posición a lo largo estimada'); verComo(p40);
 
   // barras verticales y distanciadores hexagonales donde se cuelgan las placas (Fig. 18 hoja 02, sin número)
   for (const a of [col40[0] - 130, (col40[2] + col41[0]) / 2, col41[1] + 112]) {
@@ -269,6 +270,8 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
   }
   estacion(col40[1], { herr: 'Excavador A (SM4)', fig: 27, dientes: 130, motor: M9('9'), exc: true, s71: true, nota: 'Mueve el excavador A: gira sincronizada con su palanca' });
   estacion(col40[0], { herr: 'Excavador B (SM5)', fig: 27, dientes: 130, motor: M9('9'), amp: 56 });
+  // Herramienta C (retirada): el plato y su motor siguen en la máquina; el Knuro ocupó su lugar. Tamaño de motor y amplitud ESTIMADOS.
+  estacion(colC, { herr: 'Herramienta C (retirada, reemplazada por el Knuro)', fig: 27, dientes: 130, motor: M9('9'), amp: 0, nota: 'Plato visto en el video; ya no mueve herramienta. Motor y posición a lo largo ESTIMADOS' });
 
   // interruptores y sensores de la placa (pos. 21 / 11)
   for (const [a, pos, fig] of [[col40[1] + PASO / 2, '21', 27], [col41[0] + PASO / 2, '11', 31]]) {
@@ -283,7 +286,7 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
   const dm = marco(aM, zM);
   const FIG = '20';
   const chapaD = (g, s, b, color) => { const m = malla(g, new THREE.ExtrudeGeometry(s, { depth: 3, bevelEnabled: false }), color, 30); m.scale.setScalar(K); m.position.copy(mm(aM, b, zM)); m.material = chapaPlaca; };
-  const SEP = 1.6, SEP1 = 2.0, X1 = 0, X11 = -SEP1, X17 = X11 - SEP, YM = SEP;   // ejes 1 · 11 · 17 en fila; motor 100 sobre el 17 (160 mm entre los ejes 17-11 y 200 mm entre el 11 y el 1 (subido de 176 tras superponer la lámina: el P24 caía 40 mm a la izquierda), motor a 160 sobre el 17: medidos sobre la lámina 171, ESTIMADO ±10 %; el tensor absorbe la holgura de la HTD 800-5M)
+  const SEP = 1.6, SEP1 = 1.7, X1 = 0, X11 = -SEP1, Y11 = -.65, X17 = X11 - SEP, Y17 = Y11 - .42, YM = SEP + Y17;   // v14: el eje 1 (anclado a la rueda de cadena de la pared) queda 0,65 u más alto y 0,3 u más cerca que el 11, medido en la 165/171/158; por eso se bajan y acercan el 11 y el 17.   // ejes 1 · 11 · 17 (el 17 y el motor 100 más bajos que el 11 en 42 mm, ESTIMADO ±10 mm: medido en las Fig. 158, 165 y 171, donde el piñón 4 y el centro del disco caen ≈0,4 u bajo lo que daba la fila); motor 100 sobre el 17 (160 mm entre los ejes 17-11 y 200 mm entre el 11 y el 1 (subido de 176 tras superponer la lámina: el P24 caía 40 mm a la izquierda), motor a 160 sobre el 17: medidos sobre la lámina 171, ESTIMADO ±10 %; el tensor absorbe la holgura de la HTD 800-5M)
   const zo = (o) => Zm - o / 100;                // z local de un plano a o mm del observador
   const dzo = (o) => (34 - o) / 100;             // dz de un plato P130/P110 cuya correa queda en o
   const sx = (xl) => -100 * xl;                  // x del contorno de placa (mm) desde x local
@@ -299,11 +302,11 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
   const SP9 = [[-4.25, -1], [-.9, -1], [-.9, 2.2]], SP27 = [-2.8, -1];   // pernos 9 y distanciador 27 (x local, y)
   // Placa 4 (Fig. 20, crop_fig20h1_placa4): 2 agujeros grandes con círculo de 6 tornillos (ejes 17 y 11), ranura desde el borde superior, agujeros chicos.
   // La ranura cae sobre el eje 17 (fondo a la altura del eje del motor, que pasa por ella): D por p.80 y la 171. Los 4 tornillos de la brida del motor y el contorno son ESTIMADOS.
-  const h4 = [[sx(X17), 0, 40], [sx(X11), 0, 40], ...c6(sx(X17), 0), ...c6(sx(X11), 0),
+  const h4 = [[sx(X17), 100 * Y17, 40], [sx(X11), 100 * Y11, 40], ...c6(sx(X17), 100 * Y17), ...c6(sx(X11), 100 * Y11),
     ...[[-55, -55], [55, -55], [-55, 55], [55, 55]].map(([dx, dy]) => [sx(X17) + dx, 100 * YM + dy, 5]),
-    ...[...SP9, SP27].map(([x, y]) => [sx(x), 100 * y, 9]), [sx(-4.4), 190, 5], [sx(-4.4), 120, 5], [sx(-.7), 190, 5], [sx(-.7), 120, 5], [sx(-2.0), 200, 5]];
+    ...[...SP9, SP27].map(([x, y]) => [sx(x), 100 * y, 9]), [sx(-4.4), 190 + 100 * Y11, 5], [sx(-4.4), 120 + 100 * Y11, 5], [sx(-.7), 190 + 100 * Y11, 5], [sx(-.7), 120 + 100 * Y11, 5], [sx(-2.0), 200 + 100 * Y11, 5]];
   const pl4 = nuevo(raiz);
-  chapaD(pl4, contorno([[40, -120], [460, -120], [460, 240], [392, 240], [392, 145], [368, 145], [368, 240], [40, 240]], h4), PB, CHAPA);
+  chapaD(pl4, contorno([[40, -185], [460, -185], [460, 175], [392, 175], [392, 80], [368, 80], [368, 175], [40, 175]], h4), PB, CHAPA);
   pz(pl4, '4', '1420202004', 'Placa del eje motriz', FIG, 'Agujeros de los ejes 17 y 11 con 6 tornillos y ranura desde el borde superior: de la lámina (p.80). Contorno y agujero del motor: ESTIMADOS'); verComo(pl4);
   motriz.push([pl4, 0]);
   // Placa 6 (Träger): soporte grande pegado a la pared, con repisa abajo y dos aletas ranuradas a un lado (Fig. 18 h01 y 171). Medidas ESTIMADAS.
@@ -342,55 +345,60 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
   motriz.push([eje1, 6.5], [tubo2, 3.4], [h7, 5], [f6, 4.2], [g24, 2.2]);
   // Eje 17 (P130 + cubo 16, por la cara de los platos; brida 5 por la cara del motor) y eje 11 (brida 10 y P130 por la cara de los platos; P56 25 y anillo 26 detrás)
   const g18 = [[X17, OP.p17, '17', '1420202019', 1.6, 5, '1420202005', -8, -40, 25, -2.6], [X11, OP.p11, '11', '1420202011', 2.4, 10, '1420202010', 8, 32, -5, -5.2]].map(([x, o, eje, nroEje, largo, bpos, bnro, ofl, otub, ocen, dist]) => {
-    const g = nuevo(dm); g.position.x = x; p130(g, dzo(o));
+    const y = eje === '17' ? Y17 : Y11, g = nuevo(dm); g.position.set(x, y, 0); p130(g, dzo(o));
     pz(g, '18', '1420202020', `Polea dentada P130-5M-25 · Eje motriz (SM6), eje ${eje}`, FIG, 'Cubo partido, ranura y 2 tornillos M10 (pos. 112). Plano a lo largo del eje: ESTIMADO' + (eje === '11' ? '. Es el más cercano al observador (pasa por delante del U-soporte 12)' : '. Queda detrás del U-soporte 12'));
     motriz.push([g, dist]);
-    const w = en(cil(.115, largo, M.steel, 20), x, 0, zo(ocen)); dm.add(w); pz(w, eje, nroEje, 'Eje', FIG, 'Largo estimado');
+    const w = en(cil(.115, largo, M.steel, 20), x, y, zo(ocen)); dm.add(w); pz(w, eje, nroEje, 'Eje', FIG, 'Largo estimado');
     motriz.push([w, eje === '17' ? -.4 : -1]);
-    const br = nuevo(dm); br.add(en(cil(.62, .1, M.alloy), x, 0, zo(ofl)), en(cil(.4, eje === '17' ? .75 : .6, M.alloy), x, 0, zo(otub)));
+    const br = nuevo(dm); br.add(en(cil(.62, .1, M.alloy), x, y, zo(ofl)), en(cil(.4, eje === '17' ? .75 : .6, M.alloy), x, y, zo(otub)));
     pz(br, String(bpos), bnro, 'Cojinete embridado', FIG, eje === '17' ? 'Por la cara del motor de la placa 4' : 'Por la cara de los platos de la placa 4 (lectura de la Fig. 20; corrige el «detrás» del encargo)');
     motriz.push([br, eje === '17' ? 1 : -1.5]);
     return g;
   });
-  const p25 = nuevo(dm); p25.position.x = X11; rueda(p25, 56, zo(OP.p56), .25, true, true);
+  const p25 = nuevo(dm); p25.position.set(X11, Y11, 0); rueda(p25, 56, zo(OP.p56), .25, true, true);
   pz(p25, '25', '1420204002', 'Polea dentada P56-5M-25 (anillo opresor 26)', FIG, 'En el eje 11, detrás de la placa 4; mueve la P110 por la correa 105. La correa 31 del motor trifásico (Fig. 18) queda junto a ella: conflicto sin resolver en las láminas');
-  const a26 = nuevo(dm); a26.add(en(cil(.2, .13, M.steel), X11, 0, zo(OP.p56 - 25)));
+  const a26 = nuevo(dm); a26.add(en(cil(.2, .13, M.steel), X11, Y11, zo(OP.p56 - 25)));
   pz(a26, '26', '1420204003', 'Anillo opresor de la P56 (con tornillo 111)', FIG, 'Medidas estimadas');
-  const h16 = nuevo(dm); h16.position.x = X17; h16.add(exc('pinon8', M.dark, [6, 0, 0], 0, [0, 0, Zm - (OP.p11 - 34) / 100]));
+  const h16 = nuevo(dm); h16.position.set(X17, Y17, 0); h16.add(exc('pinon8', M.dark, [6, 0, 0], 0, [0, 0, Zm - (OP.p11 - 34) / 100]));
   pz(h16, '16', '1420202017', 'Cubo de apriete con piñón (26 dientes)', FIG, 'Al extremo del eje 17, delante del U-soporte; su correa va al P130 del eje 11');
   // motor paso a paso 100 + refrigeración 21 + junta 99, detrás de la placa 4 (el cuerpo mide ≈260 mm hacia la pared)
   const m100 = exc('motor9', M.dark, [0, 0, 0], 0, [X17, YM, Zm]); dm.add(m100); pz(m100, '100', '41702013', 'Motor paso a paso (junta pos. 99)', FIG, 'Sitio en la placa ESTIMADO (sobre el eje 17, como en la lámina 171)');
+  const YB = Y11 + SEP;   // el bloque conserva la altura calcada de su contorno en las Fig. 165/171 (1,6 u sobre el eje 11), no la del eje del motor
   const ref = nuevo(dm);
   {  // bloque partido que abraza el motor (Fig. 26): 2 mitades, 3 codos GEK 6-1/8, tubito vertical entre dos codos y 2 espárragos largos
     const medio = (sg) => { const s = new THREE.Shape(); s.moveTo(-.78, sg * .02); s.lineTo(-.72, sg * .02); s.absarc(0, sg * .02, .72, sg > 0 ? Math.PI : -Math.PI, 0, sg > 0); s.lineTo(.78, sg * .02); s.lineTo(.78, sg * .78); s.lineTo(-.78, sg * .78); s.closePath(); return s; };
-    for (const sg of [1, -1]) { const geo = new THREE.ExtrudeGeometry(medio(sg), { depth: 1.1, bevelEnabled: false, curveSegments: 24 }); const m = en(new THREE.Mesh(geo, M.alloy), X17, YM, zo(-25)); m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), gris)); ref.add(m); }
+    for (const sg of [1, -1]) { const geo = new THREE.ExtrudeGeometry(medio(sg), { depth: 1.1, bevelEnabled: false, curveSegments: 24 }); const m = en(new THREE.Mesh(geo, M.alloy), X17, YB, zo(-25)); m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), gris)); ref.add(m); }
     const zz = zo(-55), xi = X17 - .78;
-    ref.add(en(cilY(.04, .8, M.steel), xi - .12, YM, zz));                                   // tubito vertical
-    for (const sg of [1, -1]) ref.add(en(cilX(.06, .2, M.steel), xi - .05, YM + sg * .4, zz), en(cilY(.06, .14, M.steel), xi - .12, YM + sg * .36, zz));   // codos 1 y 2
-    ref.add(en(cilX(.06, .2, M.steel), xi - .05, YM - .4, zo(-105)), en(cilY(.06, .14, M.steel), xi - .12, YM - .44, zo(-105)));   // codo 3 (puerto trasero inferior, Fig. 26 pos. 7)
-    ref.add(en(cilX(.05, .32, M.steel, 10), xi - .1, YM + .4, zo(-105)), en(cilX(.07, .06, M.steel, 6), xi - .26, YM + .4, zo(-105)));   // racor de manguera pos. 6
-    for (const sg of [1, -1]) ref.add(en(cilY(.05, .08, M.steel, 10), X17 + .1, YM + sg * .79, zo(-60)));   // tapones pos. 5
+    ref.add(en(cilY(.04, .8, M.steel), xi - .12, YB, zz));                                   // tubito vertical
+    for (const sg of [1, -1]) ref.add(en(cilX(.06, .2, M.steel), xi - .05, YB + sg * .4, zz), en(cilY(.06, .14, M.steel), xi - .12, YB + sg * .36, zz));   // codos 1 y 2
+    ref.add(en(cilX(.06, .2, M.steel), xi - .05, YB - .4, zo(-105)), en(cilY(.06, .14, M.steel), xi - .12, YB - .44, zo(-105)));   // codo 3 (puerto trasero inferior, Fig. 26 pos. 7)
+    ref.add(en(cilX(.05, .32, M.steel, 10), xi - .1, YB + .4, zo(-105)), en(cilX(.07, .06, M.steel, 6), xi - .26, YB + .4, zo(-105)));   // racor de manguera pos. 6
+    for (const sg of [1, -1]) ref.add(en(cilY(.05, .08, M.steel, 10), X17 + .1, YB + sg * .79, zo(-60)));   // tapones pos. 5
     for (const [x, o] of [[-.5, -45], [.5, -105]]) {   // espárragos largos con tuerca
-      ref.add(en(cilY(.04, 1.75, M.steel, 10), X17 + x, YM, zo(o)), en(kit.part(new THREE.CylinderGeometry(.09, .09, .08, 6), M.steel, { outline: false }), X17 + x, YM + .86, zo(o)));
+      ref.add(en(cilY(.04, 1.75, M.steel, 10), X17 + x, YB, zo(o)), en(kit.part(new THREE.CylinderGeometry(.09, .09, .08, 6), M.steel, { outline: false }), X17 + x, YB + .86, zo(o)));
     }
   }
-  pz(ref, '21', '1420202035', 'Refrigeración del motor: bloque partido, 3 codos GEK 6-1/8, tubito y 2 espárragos', '20 y 26', 'Forma de la lámina 171 y de la Fig. 26 (p.94); medidas ESTIMADAS. No es neumática');
+  pz(ref, '21', '1420202035', 'Refrigeración del motor: bloque partido, 3 codos GEK 6-1/8, tubito y 2 espárragos', '20 y 26', 'Forma de la lámina 171 y de la Fig. 26 (p.94); medidas ESTIMADAS. No es neumática. Altura: contorno calcado de la 165/171, ≈42 mm sobre el eje del motor 100 (el centro del disco y el piñón 4 quedan más bajos en las mismas láminas): diferencia NO resuelta');
   const h15 = nuevo(dm); h15.position.set(X17, YM, 0); h15.add(exc('pinon8', M.dark, [6, 0, 0], 0, [0, 0, Zm - (OP.p17 - 34) / 100]), en(cil(.09, .75, M.steel, 12), 0, 0, zo(20)));
   pz(h15, '15', '1761304008', 'Cubo de apriete con piñón (26 dientes) del motor 100', FIG, 'Delante de la placa 4, en el plano del P130 del eje 17');
   // Plato perforado con su sensor de pulso (Fig. 165, kit 7 SK «Elektrischer Zusatz»): sobre el eje del motor 100, delante del piñón 15 (ventana en L fija a la placa 4)
-  const DISCO = 75;
+  const DISCO = 58, RD = .8;   // RD: radio medido sobre la Fig. 165 (elipse del disco ≈0,78 de la del P130 derecho, que mide Ø206 mm) → Ø ≈160 mm
   const disco = nuevo(dm); disco.position.set(X17, YM, 0);
-  { const sh = new THREE.Shape(); sh.absarc(0, 0, .46, 0, 2 * Math.PI);
-    for (let k = 0; k < 6; k++) { const a = (k + .5) * Math.PI / 3; sh.holes.push(new THREE.Path().absarc(.29 * Math.cos(a), .29 * Math.sin(a), .1, 0, 2 * Math.PI, true)); }
-    forma(disco, sh, .06, zo(DISCO + 3), M.alloy); disco.add(en(cil(.11, .14, M.steel, 16), 0, 0, zo(DISCO)), en(cil(.09, .3, M.steel, 12), 0, 0, zo(DISCO - 18))); }
-  pz(disco, '—', 'sin número', 'Plato perforado de 6 agujeros con cubo (sensor de pulso)', '165', 'Kit 7 SK, sin nº de parte propio (la Fig. 165 solo lista 10, 20, 40); forma tomada de la Fig. 165. Diámetro (≈0,45 del P130) y espesor ESTIMADOS');
+  { const sh = new THREE.Shape(); sh.absarc(0, 0, RD, 0, 2 * Math.PI);
+    for (let k = 0; k < 6; k++) { const a = (k + .5) * Math.PI / 3; sh.holes.push(new THREE.Path().absarc(.55 * Math.cos(a), .55 * Math.sin(a), .14, 0, 2 * Math.PI, true)); }
+    forma(disco, sh, .06, zo(DISCO + 3), M.alloy); disco.add(en(cil(.13, .14, M.steel, 16), 0, 0, zo(DISCO + 6))); }   // cubo: el eje es el del motor (dentro del piñón 15)
+  pz(disco, '—', 'sin número', 'Plato perforado de 6 agujeros con cubo (sensor de pulso)', '165', 'Kit 7 SK, sin nº de parte propio (la Fig. 165 solo lista 10, 20, 40). Va en el eje del motor 100 (el centro del disco coincide con el del piñón 15 en las Fig. 165, 171 y 158), delante de la placa 4 y detrás del brazo del U-soporte. Diámetro (≈0,78 del P130, medido en la lámina), espesor y plano a lo largo del eje ESTIMADOS');
   const sensor = nuevo(dm);
-  { const ang = new THREE.Shape([[-.3, -.6], [.3, -.6], [.3, .6], [-.3, .6]].map((v) => new THREE.Vector2(...v)));
-    ang.holes.push(new THREE.Path([[-.15, -.3], [.15, -.3], [.15, 0], [-.15, 0]].map((v) => new THREE.Vector2(...v))));
-    const hoja = nuevo(sensor); hoja.position.set(X17 - .55, YM - .45, 0); forma(hoja, ang, .05, zo(10), chapaPlaca);   // hoja contra la placa 4 con su ventana
-    sensor.add(en(caja(.14, .05, 1.0, M.steel), X17 - .17, YM - .9, zo(60)), en(caja(.1, .64, .08, M.steel), X17 - .17, YM - .59, zo(108)),
-      en(cil(.07, .45, M.dark, 16), X17 - .17, YM - .24, zo(102)), en(cil(.045, .16, M.steel, 10), X17 - .17, YM - .24, zo(128)), en(cilY(.025, .5, M.dark, 8), X17 - .17, YM - .46, zo(133))); }
-  pz(sensor, '—', 'sin número', 'Sensor de pulso con racor y cable, sobre soporte angular en L con ventana', '165', 'Kit 7 SK, sin nº de parte propio; forma tomada de la Fig. 165; medidas y fijación ESTIMADAS');
+  {  // hoja en L con ventana fijada a la placa 4, a la izquierda del disco (Fig. 165), sobre el brazo tensor 22: pata vertical + pata baja; el sensor va en su extremo, delante del disco, sobre el círculo de agujeros
+    const pts = [[-.55, .55], [-.15, .55], [-.15, -.15], [.55, -.15], [.55, -.55], [-.55, -.55]];
+    const ang = new THREE.Shape(pts.map((v) => new THREE.Vector2(...v)));
+    ang.holes.push(new THREE.Path([[-.45, -.4], [-.25, -.4], [-.25, -.05], [-.45, -.05]].map((v) => new THREE.Vector2(...v))));
+    const hoja = nuevo(sensor); hoja.position.set(X17 - .8, YM - .35, 0); forma(hoja, ang, .05, zo(25), chapaPlaca);   // apoyada sobre la cara del brazo tensor 22 (o = 20 mm), sin tocar la placa
+    const xh = X17 - .45, yh = YM - .32;   // cabeza del sensor: a .45 u a la izquierda y .32 u bajo el centro del disco (sobre el círculo de agujeros), 30 mm delante de su cara
+    sensor.add(en(caja(.14, .14, .66, M.steel), X17 - 1.0, yh, zo(58)), en(caja(.6, .12, .12, M.steel), X17 - .72, yh, zo(92)),   // soporte desde la hoja (fuera del radio del disco) y brazo hasta la cabeza
+      en(cil(.14, .12, M.steel, 16), xh, yh, zo(92)), en(cil(.1, .5, M.dark, 16), xh, yh, zo(112)),   // abrazadera y cuerpo cilíndrico
+      en(cil(.06, .2, M.steel, 10), xh, yh, zo(145)), en(cilY(.03, .55, M.dark, 8), xh, yh - .3, zo(152))); }   // racor y cable
+  pz(sensor, '—', 'sin número', 'Sensor de pulso con racor y cable, sobre soporte angular en L con ventana', '165', 'Kit 7 SK, sin nº de parte propio; forma tomada de la Fig. 165. Medidas y fijación ESTIMADAS: en la lámina el soporte en L se confunde con el brazo tensor 22 y con el borde de la ranura de la placa 4, así que la hoja se apoya sobre el brazo; la cabeza queda a ≈0,45 u a la izquierda y ≈0,3 u bajo el centro del disco');
   motriz.push([disco, -7.8], [sensor, -6.2]);
   motriz.push([p25, 2.8], [a26, 3.6], [h16, -6.8], [m100, 1.6], [ref, 3.6], [h15, -1.6]);
   // correas 105 y tensores 22 (3 de cada una). Recorrido deducido de las 3 etapas de la Fig. 20.
@@ -409,14 +417,14 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
     motriz.push([c, dc], [t, dt]);
     return [c, t];
   };
-  lazoT([X17, YM], paso(26), [X17, 0], paso(130), -1, zo(OP.p17), () => osc100 * paso(26), 'Del piñón 15 del motor 100 al P130 del eje 17 (deducido)', -2.6, -.9);
-  const [c16, t16] = lazoT([X17, 0], paso(26), [X11, 0], paso(130), -1, zo(OP.p11), () => g17 * paso(26), 'Del cubo 16 (eje 17) al P130 del eje 11 (deducido)', -5.0, -3.8);
-  lazoT([X11, 0], paso(56), [X1, 0], paso(110), -1, zo(OP.p56), () => g11 * paso(56), 'De la P56 25 (eje 11) a la P110 24 (eje 1) (deducido)', 2.4, 3.2);
+  lazoT([X17, YM], paso(26), [X17, Y17], paso(130), -1, zo(OP.p17), () => osc100 * paso(26), 'Del piñón 15 del motor 100 al P130 del eje 17 (deducido)', -2.6, -.9);
+  const [c16, t16] = lazoT([X17, Y17], paso(26), [X11, Y11], paso(130), -1, zo(OP.p11), () => g17 * paso(26), 'Del cubo 16 (eje 17) al P130 del eje 11 (deducido)', -5.0, -3.8);
+  lazoT([X11, Y11], paso(56), [X1, 0], paso(110), 1, zo(OP.p56), () => g11 * paso(56), 'De la P56 25 (eje 11) a la P110 24 (eje 1) (deducido)', 2.4, 3.2);
   // U-soporte 12: por delante del plato del eje 17 y por detrás del del eje 11 (lámina 171); lleva el cojinete del extremo del eje 17
-  const h12 = nuevo(dm), uy = [-.3, .6];
-  h12.add(en(caja(3.8, uy[1] - uy[0], .08, M.steel), -2.65, (uy[0] + uy[1]) / 2, zo(OP.web)));
-  for (const x of [-4.55, -.75]) h12.add(en(caja(.08, uy[1] - uy[0], OP.web / 100, M.steel), x, (uy[0] + uy[1]) / 2, zo(OP.web / 2)));
-  h12.add(en(new THREE.Mesh(new THREE.TorusGeometry(.2, .06, 10, 24), M.steel), X17, 0, zo(OP.web + 6)));
+  const h12 = nuevo(dm), uy = [Y17 - .3, Y11 + .6];
+  h12.add(en(caja(3.95, uy[1] - uy[0], .08, M.steel), -2.275, (uy[0] + uy[1]) / 2, zo(OP.web)));
+  for (const x of [-4.25, -.3]) h12.add(en(caja(.08, uy[1] - uy[0], OP.web / 100, M.steel), x, (uy[0] + uy[1]) / 2, zo(OP.web / 2)));
+  h12.add(en(new THREE.Mesh(new THREE.TorusGeometry(.2, .06, 10, 24), M.steel), X17, Y17, zo(OP.web + 6)));
   pz(h12, '12', '1420202012', 'Soporte en U', FIG, 'Pasa por delante del plato del eje 17 y por detrás del del eje 11 (D por la lámina 171). Medidas ESTIMADAS');
   motriz.push([h12, -3.6]);
   // Encoder pos. 14 (44600581) en su soporte 10 (1425700048): cuelga del extremo del eje 1 (Fig. 158). P24-5M-09 en el eje, P56-5M-09 en el encoder, correa 12 HTD 500-5M-09.
@@ -433,19 +441,22 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
   pz(c12, '12', '37750001', 'Correa dentada HTD 500-5M-09', '158 h02', 'Del P24 del eje 1 a la P56 del encoder');
   motriz.push([pe24, -7.2], [pe56, -7.2], [enc, -6.2], [sop, -4.6], [c12, -7.4]);
   // Variante «7 SK» (Fig. 158): piñón pos. 4 (1420202030) + correa 13 HTD 835-5M-25 (37750021) en lugar del cubo 16 y su correa 105.
-  // NC si la 13 sustituye a una de las 3 correas 105: se dibuja oculta, en el mismo sitio, y se activa con variante7SK(true).
-  const v7 = nuevo(dm); v7.visible = false; v7.position.x = X17;
+  // La sustitución es DEDUCIDA de 3 láminas (Fig. 158 h02, 165 y 171 h03 dibujan el piñón 4 y la correa 13 y no el cubo 16 ni su correa 105): visible por defecto;
+  // variante7SK(false) vuelve a la versión de la Fig. 20 (cubo 16 + correa 105 + tensor 22).
+  const v7 = nuevo(dm); v7.position.set(X17, Y17, 0);
   v7.add(exc('pinon8', M.dark, [6, 0, 0], 0, [0, 0, Zm - (OP.p11 - 34) / 100]));
-  pz(v7, '4', '1420202030', 'Cubo fijador con piñón (variante 7 SK)', '158 h02', 'NC: no se sabe si sustituye al cubo 16 y a una de las 3 correas 105; por eso va oculto (variante7SK)');
-  const c13 = correa(dm, [[[X17, 0], paso(26)], [[X11, 0], paso(130)]], zo(OP.p11), .25, () => g17 * paso(26)); c13.visible = false;
-  pz(c13, '13', '37750021', 'Correa dentada HTD 835-5M-25 (variante 7 SK)', '158 h02', 'NC: ver pos. 4');
+  pz(v7, '4', '1420202030', 'Cubo fijador con piñón (variante 7 SK)', '158 h02', 'DEDUCIDO de 3 láminas (Fig. 158, 165 y 171): sustituye al cubo 16 (pos. 16) y a su correa 105; la Fig. 20 dibuja el cubo 16. Se cambia de versión con __tras.tras.variante7SK(false)');
+  const c13 = correa(dm, [[[X17, Y17], paso(26)], [[X11, Y11], paso(130)]], zo(OP.p11), .25, () => g17 * paso(26));
+  pz(c13, '13', '37750021', 'Correa dentada HTD 835-5M-25 (variante 7 SK)', '158 h02', 'DEDUCIDO de 3 láminas: reemplaza a la correa 105 del cubo 16 (ver pos. 4). A 160 mm entre ejes no cierra 835 mm (NC: sin tensor propio en las láminas)');
+  motriz.push([v7, -6.8], [c13, -5.0]);
+  h16.visible = c16.visible = t16.visible = false;   // el cubo 16, su correa 105 y su tensor 22 solo se ven con variante7SK(false)
   // ángulo 9 con el tornillo tensor 60 en la punta exterior (Fig. 20 hoja 02: oreja del soporte 6)
   const a9 = nuevo(raiz); bloque(a9, ['ang', aM - 252, aM - 246, B6 - 30, B6 + 30, zM + 40, zM + 180], OSC); bloque(a9, ['ang', aM - 252, aM - 190, B6 - 30, B6 + 30, zM + 174, zM + 180], OSC);
   barra(a9, mm(aM - 270, B6, zM + 90), mm(aM - 170, B6, zM + 90), K * 6, M.steel.color?.getHex() ?? OSC, 6);
   pz(a9, '9', '1420200002', 'Ángulo del tensado del conjunto (tornillo 60)', '18 y 20', 'Ubicación estimada');
 
   // ── Motor trifásico (Fig. 18 pos. 63 = Fig. 33), delante de la placa 4, con la correa 31 hasta la polea 25
-  const BAJA = 2.13, LADO = X11 + 2.04;   // arriba a la derecha del eje 11, centros a 295 mm (correa 800-5M-15), en diagonal; antes iba a la izquierda, donde ahora está el motor 100
+  const BAJA = Y11 + 2.13, LADO = X11 + 2.04;   // arriba a la derecha del eje 11, centros a 295 mm (correa 800-5M-15), en diagonal; antes iba a la izquierda, donde ahora está el motor 100
   const brida = nuevo(dm); brida.position.x = LADO;
   { const s = new THREE.Shape(); s.moveTo(-.9, -.6); s.lineTo(.6, -.9); s.quadraticCurveTo(1.05, 0, .75, .85); s.lineTo(-.55, .85); s.lineTo(-.95, .3); s.closePath();
     s.holes.push(new THREE.Path().absarc(0, 0, .5, 0, Math.PI * 2, true));
@@ -464,10 +475,10 @@ export function trasera({ THREE, kit, mm, K, E, malla, bloque, barra, tubo, tapa
   // eje del motor hasta la P28, que ahora comparte plano con la P56 25 (m3 va escalado en z: se corrige la posición y el largo)
   m3.add(en(cil(.09, 1.3 / .96, M.steel, 12), 0, BAJA, (Zm + .95 + .96 * (Zm + 1.4) - (Zm + .9)) / .96));
   for (let k = 0; k < 4; k++) m3.add(en(cil(.07, .1, M.dark, 6), .57 * Math.cos(k * Math.PI / 2 + .79), BAJA + .57 * Math.sin(k * Math.PI / 2 + .79), Zm + 1.38));
-  const p4 = nuevo(dm); p4.position.set(LADO, BAJA, 0); rueda(p4, 28, zo(OP.p56 - 21), .15, true);  pz(p4, '4', '1420601001', 'Polea dentada P28-5M-15', '33', 'Va junto a la P56 25 (comparten plano); el eje del motor trifásico cruza hasta ella: ESTIMADO');
+  const p4 = nuevo(dm); p4.position.set(LADO, BAJA, 0); rueda(p4, 28, zo(OP.p56 - 25), .15, true);  pz(p4, '4', '1420601001', 'Polea dentada P28-5M-15', '33', 'Va junto a la P56 25 (comparten plano); el eje del motor trifásico cruza hasta ella: ESTIMADO');
   for (const [z, r, pos, nro] of [[Zm + 1.3, .17, '3', '1420206001'], [Zm + 1.04, .22, '5', '73121007']]) { const g = nuevo(dm); g.add(en(cil(r, .07, M.steel), LADO, BAJA, z)); pz(g, pos, nro, 'Arandela del eje del motor', '33'); trifasico.push([g, pos === '3' ? .6 : -1.4]); }
   let gEje = 0;
-  const c31 = correa(dm, [[[X11, 0], paso(56)], [[LADO, BAJA], paso(28)]], zo(OP.p56 - 21), .15, () => gEje * paso(56));
+  const c31 = correa(dm, [[[X11, Y11], paso(56)], [[LADO, BAJA], paso(28)]], zo(OP.p56 - 25), .15, () => gEje * paso(56));
   pz(c31, '31', '37750006', 'Correa dentada HTD 800-5M-15', '18');
   trifasico.push([m3, -3], [brida, -1.4], [p4, -.5], [c31, -2.8]);
   conjuntos.push({ nombre: 'Eje motriz', eje: [0, 0, 1], unidad: U, piezas: motriz }, { nombre: 'Motor trifásico', eje: [0, 0, 1], unidad: U, piezas: trifasico });

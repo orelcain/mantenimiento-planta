@@ -460,14 +460,9 @@ for (const c of tras.conjuntos) desp.registrar(c);
 const caja = (id, px, z, fondo, color, sacar) => prisma(grupo(id, sacar), px, z, fondo, color);
 grupo('12', [-60, 110, 150]);   // el expulsador y la cinta exterior van en el modelo del excavador (bExp cambia de expulsador)
 grupo('9', [0, 150, 190]);   // el excavador A (modelo ya hecho) se monta más abajo
-caja('10', [[472, 553], [498, 568], [498, 628], [472, 613]], -150, 30, OSC, [-60, 190, 120]);
-caja('10', [[505, 553], [525, 565], [525, 620], [505, 608]], -150, 30, OSC);
-tubo(grupo('7', [60, 200, 160]), [P(545, 622, -90), P(590, 628, -60), P(630, 615, -80), P(662, 598, -150)], 19, OSC);
-caja('6', [[585, 678], [665, 722], [665, 745], [585, 702]], -60, 55, OSC, [120, 130, 170]);
-caja('6', [[620, 640], [690, 682], [690, 705], [620, 662]], -150, 40, INOX);
-caja('5', [[640, 752], [700, 745], [712, 790], [668, 800]], -55, 55, OSC, [190, 90, 200]);
-caja('4', [[678, 762], [730, 740], [736, 800], [690, 815]], -30, 40, AZUL, [260, 60, 220]);
-caja('3', [[736, 640], [772, 622], [778, 770], [742, 785]], -165, 22, INOX, [150, 190, 80]);
+// Los volúmenes-base de estas herramientas se QUITARON: eran cajas provisorias que no representaban la pieza real. Se vuelven a
+// modelar de verdad, una por una, desde el catálogo 499 (grupo 10 Fig. 88 · 7 Fig. 69 · 6 Fig. 54 · 5 Fig. 49 · 4 Fig. 41 · 3 Fig. 35/99).
+for (const [id, sacar] of [['10', [-60, 190, 120]], ['7', [60, 200, 160]], ['6', [120, 130, 170]], ['5', [190, 90, 200]], ['4', [260, 60, 220]], ['3', [150, 190, 80]]]) grupo(id, sacar);
 
 // ── 96 · Toma de vacío
 const vac = grupo('96', [0, 200, 0]);
@@ -531,6 +526,7 @@ const INFO = {
 };
 const PIN_MM = { '1': [2900, 614, 800], '2': [E.traPlaca41, 1010, 1450], '67': [1560, 0, 1300], '96': [1830, 840, 2250] };
 const pins = document.getElementById('pins'), ficha = document.getElementById('ficha');
+const SIN_MODELO = new Set(['3', '4', '5', '6', '7', '10']);   // herramientas por modelar de verdad: sin número en pantalla
 const marcas = Object.entries(INFO).map(([id, d]) => {
   const b = document.createElement('button'); b.textContent = id; b.title = d[0]; if (d[4]) b.className = 'real';
   b.onclick = () => abrir(id); pins.append(b); return { b, id, p: PIN_MM[id] ? mm(...PIN_MM[id]) : aMM(P(...d[3])) };
@@ -833,7 +829,7 @@ renderer.setAnimationLoop((ahora) => {
   for (const m of marcas) {
     const q = m.p.clone().add(grupos[m.id].obj.position).project(vc);
     m.b.style.left = (q.x + 1) / 2 * innerWidth + 'px'; m.b.style.top = (1 - q.y) / 2 * innerHeight + 'px';
-    m.b.hidden = $('bPanel').getAttribute('aria-pressed') === 'true';
+    m.b.hidden = SIN_MODELO.has(m.id) || $('bPanel').getAttribute('aria-pressed') === 'true';   // sin número hasta modelar la herramienta
   }
 });
 </script>
