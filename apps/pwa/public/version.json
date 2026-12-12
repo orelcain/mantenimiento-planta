@@ -1,7 +1,7 @@
 {
-  "version": "4.70.0",
-  "buildDate": "2026-12-10",
-  "buildTimestamp": 1796949486765,
+  "version": "4.71.0",
+  "buildDate": "2026-12-12",
+  "buildTimestamp": 1797053656473,
   "features": [
     "Centro de Aprendizaje: «Taller Baader 142», visor 3D de la máquina y avance del desarrollo por fecha",
     "Monitor: Camino a la meta muestra la misma cascada que «Dónde se fueron las piezas» (las mismas cifras), y su detalle abre con la cascada y debajo las detenciones con sus notas",

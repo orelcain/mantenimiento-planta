@@ -32,6 +32,8 @@ const VARIANTES = {
   inicio: ['fe.inic.extrema', 'fecha de inicio extrema'],
   fin: ['fe.fin extrema', 'fecha de fin extrema'],
   aviso: ['notificacion', 'aviso'],
+  creadoPor: ['creado por', 'autor'],
+  centroCoste: ['centro de coste', 'ce.coste', 'centro coste', 'ce.coste respons.', 'centro de coste responsable'],
 } as const
 
 const REQUERIDAS: { clave: keyof typeof VARIANTES; nombre: string }[] = [
@@ -62,6 +64,10 @@ export interface OrdenSap {
   noEjecutada: boolean
   /** «Notificación» (aviso) de la orden; '' si no trae o el archivo no tiene la columna. */
   aviso: string
+  /** Usuario SAP que creó la orden; '' sin columna «Creado por». */
+  creadoPor?: string
+  /** Centro de coste de la orden; '' sin columna. */
+  centroCoste?: string
 }
 
 export interface AnalisisIw39 {
@@ -132,6 +138,8 @@ export function analizaIw39(columnas: readonly string[], filas: readonly string[
       notificada: status.includes('NOTI'),
       noEjecutada: status.includes('NEJE'),
       aviso: celda(fila, i.aviso),
+      creadoPor: celda(fila, i.creadoPor),
+      centroCoste: celda(fila, i.centroCoste),
     })
   }
 
