@@ -1095,6 +1095,65 @@ export async function listShoplogixShiftParentsForMonth(
     .filter((x): x is ShoplogixShiftParent => x !== null)
 }
 
+/** Estados de una máquina dentro de un turno, sin el resto del doc. */
+export interface ShiftMachineStates {
+  machineid: string
+  states: UpstreamMachineState[]
+}
+
+/**
+ * Estados (produciendo, paros, colación) de cada máquina de UN turno. Lo usa la
+ * rueda de ventanas para ubicar la última pieza y las colaciones de cada Baader.
+ * Turnos congelados se sirven desde caché si están completos. `null` ante error.
+ */
+export async function listShiftMachineStates(
+  plantSlug: PlantSlug,
+  shiftDocId: string,
+): Promise<ShiftMachineStates[] | null> {
+  const ref = collection(db, `shoplogix/${plantSlug}/shifts/${shiftDocId}/machines`)
+  const parsed = parseShiftDocId(shiftDocId)
+  let snap: QuerySnapshot<DocumentData> | null = null
+  if (parsed && isFrozenDateKey(parsed.dateKey)) {
+    snap = await tryGetDocsFromCache(ref, PLANT_MACHINES[plantSlug].length)
+  }
+  if (!snap) snap = await getDocs(ref).catch(() => null)
+  if (!snap) return null
+  return snap.docs.map(d => {
+    const raw = d.data() as FirestoreData
+    return {
+      machineid: String(raw.machineid ?? d.id),
+      states: Array.isArray(raw.states) ? raw.states.map(x => deserializeState(x as FirestoreData)) : [],
+    }
+  })
+}
+
+/**
+ * Docs PADRE de los turnos entre dos dateKeys, inclusive. UNA query de rango,
+ * igual que la del mes. La usa la rueda de ventanas para traer la semana real
+ * (ventana efectiva de cada turno); los estados de cada máquina se piden
+ * aparte, turno a turno, con `listShiftMachineStates`.
+ *
+ * `null` solo ante error de red.
+ */
+export async function listShoplogixShiftParentsForRange(
+  fromDateKey: string,
+  toDateKey: string,
+  plantSlug: PlantSlug,
+): Promise<ShoplogixShiftParent[] | null> {
+  const shiftsRef = collection(db, `shoplogix/${plantSlug}/shifts`)
+  const snap = await getDocs(query(
+    shiftsRef,
+    where(documentId(), '>=', `${fromDateKey}_`),
+    where(documentId(), '<=', `${toDateKey}_` + SHIFT_DOC_RANGE_END),
+  )).catch(() => null)
+
+  if (!snap) return null
+
+  return snap.docs
+    .map(d => parseShiftParent(d.id, d.data() as FirestoreData))
+    .filter((x): x is ShoplogixShiftParent => x !== null)
+}
+
 /**
  * IDs de documentos shift que existen en Firestore entre dos dateKeys, inclusive.
  *
