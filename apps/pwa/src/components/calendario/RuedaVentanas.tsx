@@ -8,6 +8,7 @@ import { RuedaPlanta } from './RuedaPlanta'
 import { CargaTrabajo } from './CargaTrabajo'
 import { EditorMaquinas } from './EditorMaquinas'
 import { CargaRapida } from './CargaRapida'
+import { HorarioReal } from './HorarioReal'
 import { SugerirIntervencion } from './SugerirIntervencion'
 import { apilar, desapilar, restaurar, type PasoHistorial } from '@/services/historialRueda'
 import { CONFIG_CARGA_POR_DEFECTO, tareasIniciales, type ConfigCarga, type TareaMantencion } from '@/services/ruedaCarga'
@@ -776,6 +777,15 @@ export function RuedaVentanas({ disponibles }: RuedaVentanasProps = {}) {
           <SugerirIntervencion
             maquina={maquina}
             disponibles={disponibles}
+            onAplicar={(m) => {
+              tomarSnapshot()
+              snapshotTomadoRef.current = false
+              setState((p) => ({ ...p, maquinas: p.maquinas.map((x) => (x.id === m.id ? invalidarSiCambioElHorario(x, m) : x)) }))
+            }}
+          />
+
+          <HorarioReal
+            maquina={maquina}
             onAplicar={(m) => {
               tomarSnapshot()
               snapshotTomadoRef.current = false

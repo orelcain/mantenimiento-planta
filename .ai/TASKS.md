@@ -6,6 +6,9 @@ No tomes una tarea que ya está EN CURSO por otro.
 
 ## En curso
 
+- [ ] **Calendario de mantención: horario real en la rueda de ventanas** — EN REVISIÓN — claude (rama `claude/rueda-horario-real`).
+  Ocupación por semana desde Shoplogix o desde el horario de planta; higiene desde la última pieza y en colaciones (largo de referencia editable). PR #1614.
+
 - [ ] **SAP en planta: buscador por código SAP o palabras + ficha del repuesto** — EN REVISIÓN (PR borrador) — claude (rama `claude/buscador-sap-en-planta`).
   Pestaña «Buscar» en Análisis: stock SAP y de bodega PWA, último cambio (MB51) con su orden (IW39), quién (bitácora),
   dónde va, línea de vida. Destino reutilizable `/admin/sap?codigo=<SAP>` para enlazar desde Repuestos o el visor 3D.
