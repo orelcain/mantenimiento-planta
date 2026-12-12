@@ -11,6 +11,12 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Sigue: ...
 ```
 
+## 2026-12-11 · Claude · Taller Baader 142: avance del visor (PR #1607)
+- Hecho: `actualizar-taller-b142.mjs` desde `inkworks/ficha`: trasera, despiece, láminas, conjunto del eje motriz, plato/segmento HTD. Se agregó a mano `maquina/sap-b142.json` (solo códigos y descripciones del Maestro; el script no lo copia y el visor lo pide con fetch).
+- Verificación: audits y colisiones de rutas OK, CI build OK, deploy OK; visor.html, sap-b142.json y trasera-b142.js responden 200 en producción (v4.70.0).
+- Estado: HECHO
+- Sigue: 4 códigos del eje motriz con descripción cruzada en sap-b142.json (1420202020, 1420204001, 44600581, 1420204012), sin corregir. Hay que hacer que el script copie sap-b142.json. WORKLOG ya pesa >200 KB: compactar.
+
 ## 2026-12-11 · Claude · Taller Baader 142: expulsador Knuro
 - Hecho: base de pared, soporte de guías, varillas y paleta rehechos según la lámina y videos de planta; tamaños estimados.
 - Archivos: `apps/pwa/public/taller-b142/maquina/`.
