@@ -38,6 +38,7 @@ import { useRepuestoFavoritos } from './useRepuestoFavoritos'
 import { planDeEntrega, type PlanDeEntrega } from './solicitudDeRepuesto'
 import { useAuthStore } from '@/store'
 import { uploadBodegaPhoto, deleteBodegaPhoto } from '@/services/storage'
+import { exigirClave } from '@/services/claveAccion/exigirClave'
 import type { GlobalSearchResult } from '@/hooks/repuestos/useGlobalSearch'
 import type { MaterialClase } from '@/types/repuestos'
 import { conTotalesPorSap, diferencia, type PlanAjuste } from '@/utils/repuestos/inventarioTabla'
@@ -530,6 +531,8 @@ export function useBodega(catalogRepuestos: GlobalSearchResult[]) {
   const saveStock = useCallback(async (codigoSAP: string, data: BodegaStockData) => {
     const key = codigoSAP.trim()
     if (!key) return
+    // La PWA queda abierta en planta con la sesión admin: cambiar stock pide la clave.
+    await exigirClave('para cambiar el stock')
     const existing = bodegaOverlays.get(key)
     if (existing) {
       await updateDoc(doc(db, BODEGA_COL, existing.id), { ...data, ...denormNombre(key), updatedAt: serverTimestamp() })
@@ -558,6 +561,7 @@ export function useBodega(catalogRepuestos: GlobalSearchResult[]) {
     const overlay = bodegaOverlays.get(key)
     const plan = planDeEntrega(cantidad, overlay)
     if (plan.accion !== 'descontar' || !overlay) return plan
+    await exigirClave('para descontar la entrega del stock')
     await updateDoc(doc(db, BODEGA_COL, overlay.id), { stockActual: plan.stockDespues, updatedAt: serverTimestamp() })
     await addDoc(collection(db, BODEGA_COL, overlay.id, 'movimientos'), {
       bodegaItemId: overlay.id, tipo: 'salida', cantidad, stockResultante: plan.stockDespues,
@@ -577,6 +581,7 @@ export function useBodega(catalogRepuestos: GlobalSearchResult[]) {
   ) => {
     const key = item.codigoSAP.trim()
     if (!key) throw new Error('Sin código SAP')
+    await exigirClave('para cambiar el stock')
 
     let nuevoStock: number
     if (mov.tipo === 'entrada') nuevoStock = item.stockActual + mov.cantidad
@@ -633,6 +638,7 @@ export function useBodega(catalogRepuestos: GlobalSearchResult[]) {
   ) => {
     const key = item.codigoSAP.trim()
     if (!key) throw new Error('Sin código SAP')
+    await exigirClave('para guardar el conteo en el stock')
     const anterior = item.stockActual
     const bodegaDocId = item.bodegaId || key
     const sello = {
@@ -909,6 +915,7 @@ export function useBodega(catalogRepuestos: GlobalSearchResult[]) {
     userName: string,
     onProgreso?: (hechos: number, total: number) => void,
   ): Promise<{ actualizados: number; creados: number; cuadran: number }> => {
+    await exigirClave('para llevar el inventario al stock')
     let actualizados = 0, creados = 0, hechos = 0
     const total = plan.cambian.length
     for (const a of plan.cambian) {
@@ -994,6 +1001,7 @@ export function useBodega(catalogRepuestos: GlobalSearchResult[]) {
     if (!n) throw new Error('Escribe el nombre.')
     const sap = linea.codigoSAP.trim()
     if (!sap) throw new Error('Esta línea no tiene SAP.')
+    await exigirClave('para guardar el nombre en la ficha del repuesto')
     const batch = writeBatch(db)
     batch.update(doc(db, 'repuestos', linea.fichaId || sap), {
       textoBreve: n,
@@ -1021,6 +1029,7 @@ export function useBodega(catalogRepuestos: GlobalSearchResult[]) {
     userId: string,
     userName: string
   ) => {
+    await exigirClave('para cerrar el inventario y ajustar el stock')
     const conteos = await loadConteos(inventarioId)
     const contados = conteos.filter(c => c.stockFisico !== null)
 
@@ -1076,6 +1085,8 @@ export function useBodega(catalogRepuestos: GlobalSearchResult[]) {
     userName: string,
     onProgress?: (done: number, total: number) => void
   ) => {
+    // Una vez al inicio: los movimientos que siguen caen dentro de la ventana de la clave.
+    if (batchItems.length > 0) await exigirClave('para cambiar el stock')
     let done = 0
     for (const { item, cantidad } of batchItems) {
       await registrarMovimiento(item, { tipo, cantidad, motivo }, userId, userName)

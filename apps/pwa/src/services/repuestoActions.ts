@@ -24,6 +24,7 @@
  *   — más simple y seguro que invocar un LLM para un caso que hoy es raro.
  */
 import { collection, addDoc, doc, getDoc, updateDoc, getDocs, query, where, limit, Timestamp } from 'firebase/firestore'
+import { exigirClave } from '@/services/claveAccion/exigirClave'
 import { db } from './firebase'
 import { logger } from '@/lib/logger'
 import { writeAuditLog } from './auditLog'
@@ -466,6 +467,7 @@ export async function executeVincularRepuesto(
     const ref = doc(db, 'repuestos', draft.existenteId)
     const snap = await getDoc(ref)
     if (!snap.exists()) return { success: false, error: 'El repuesto ya no existe en el maestro.' }
+    await exigirClave('para asignar el repuesto a este equipo')
     const data = snap.data()
     const equipos: string[] = Array.isArray(data.equipos) ? data.equipos : []
     const equiposCodigos: string[] = Array.isArray(data.equiposCodigos) ? data.equiposCodigos : []
@@ -496,6 +498,7 @@ export async function executeEditRepuesto(
     const snap = await getDoc(ref)
     if (!snap.exists()) return { success: false, error: 'El repuesto ya no existe en el maestro.' }
     const anterior = snap.data().codigoFabricante || ''
+    await exigirClave('para guardar el cambio en la ficha del repuesto')
     await updateDoc(ref, { codigoFabricante: draft.codigoFabricante, updatedAt: Timestamp.now() })
     await addHistorial(draft.existenteId, 'codigoFabricante', anterior, draft.codigoFabricante)
     await writeAuditLog({

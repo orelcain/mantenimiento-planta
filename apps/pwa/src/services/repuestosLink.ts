@@ -1,4 +1,5 @@
 import { arrayRemove, arrayUnion, collection, doc, getDocs, updateDoc } from '@/services/firestoreTracked'
+import { exigirClave } from '@/services/claveAccion/exigirClave'
 import { db } from './firebase'
 
 /**
@@ -32,6 +33,7 @@ export async function getRepuestosMaestro(): Promise<RepuestoMaestroItem[]> {
 }
 
 export async function linkRepuestoEquipo(repuestoId: string, nodeId: string, codigo: string): Promise<void> {
+  await exigirClave('para asignar el repuesto a este equipo')
   await updateDoc(doc(db, 'repuestos', repuestoId), {
     equipos: arrayUnion(nodeId),
     equiposCodigos: arrayUnion((codigo || '').trim() || `s/c:${nodeId}`),
@@ -41,6 +43,7 @@ export async function linkRepuestoEquipo(repuestoId: string, nodeId: string, cod
 }
 
 export async function unlinkRepuestoEquipo(repuestoId: string, nodeId: string): Promise<void> {
+  await exigirClave('para quitar el repuesto de este equipo')
   await updateDoc(doc(db, 'repuestos', repuestoId), { equipos: arrayRemove(nodeId) })
   const it = cache?.find((x) => x.id === repuestoId)
   if (it) it.equipos = it.equipos.filter((e) => e !== nodeId)

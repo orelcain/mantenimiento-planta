@@ -364,4 +364,9 @@ Una entrada por bloque de trabajo. La más reciente arriba. Formato:
 - Verificación: vitest 306/306, tsc, eslint; render normal y «aplanado» simulado lado a lado.
 - Estado: EN REVISIÓN (PR)
 - Sigue: test 5 de Orel desde el PC del trabajo (Outlook nuevo con «Combinar formato»).
-
+
+## 2026-12-12 · Claude · Clave por acción para borrar repuestos y cambiar stock o fichas
+- Hecho: pedido de Danilo (la PWA queda abierta en planta con la sesión admin y los técnicos buscan repuestos). Nuevo `exigirClave(motivo)` (services/claveAccion) con un único ReAuthConfirmDialog montado en App (`ClaveAccionHost`). Lo llaman las escrituras: useRepuestoCrud (editar ficha, borrar), useBodega (saveStock, movimientos, lote, conteo rápido, salida por entrega, ajuste y cierre de inventario, nombre confirmado), repuestosLink (asignar/quitar equipo) y ARIA (vincular, editar código fabricante). Buscar y leer no cambian. Tras confirmar, 2 min de gracia que se renuevan con cada escritura (la carga rápida pide la clave una vez); cambiar de usuario la vuelve a pedir. Cancelar no escribe nada.
+- Sin clave (a propósito): crear repuesto, solicitudes/pedidos de técnicos, «nombre común» desde la bitácora, registrar SAP de un alta, fotos de bodega.
+- Verificación: vitest 7663/7663 (+12 nuevos), tsc, eslint, audit-piel. Sin prueba en navegador.
+- Estado: EN REVISIÓN (PR borrador)

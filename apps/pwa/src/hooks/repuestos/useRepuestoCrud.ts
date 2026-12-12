@@ -30,6 +30,7 @@ import { logger } from '@/lib/logger'
 import { useAuthStore } from '@/store/authStore'
 import { writeAuditLog, moveToTrash } from '@/services/auditLog'
 import { computeAreaIds } from '@/hooks/repuestos/useHierarchyPaths'
+import { exigirClave } from '@/services/claveAccion/exigirClave'
 import type { Repuesto, RepuestoFormData, HistorialCambio } from '@/types/repuestos'
 
 export function useRepuestoCrud() {
@@ -112,6 +113,8 @@ export function useRepuestoCrud() {
     data: Partial<Repuesto>,
     originalData?: Repuesto,
   ) => {
+    // La PWA queda abierta en planta con la sesión admin: editar la ficha pide la clave.
+    await exigirClave('para guardar el cambio en la ficha del repuesto')
     const updateData: Record<string, unknown> = { ...data, updatedAt: Timestamp.now() }
     // Si esta actualización toca `equipos`, recalcular areaIds — si no se
     // recalcula acá, mover un repuesto de equipo/área lo dejaría invisible
@@ -143,6 +146,7 @@ export function useRepuestoCrud() {
 
   // ── Eliminar (soft delete → papelera) ──
   const deleteRepuesto = useCallback(async (colPath: string, id: string) => {
+    await exigirClave('para borrar este repuesto')
     const docRef = doc(db, colPath, id)
     const snap = await getDoc(docRef)
     if (!snap.exists()) throw new Error('Repuesto no encontrado')
